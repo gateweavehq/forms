@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { request } from "node:http";
 import { join, resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare, type V4ModuleDefinition } from "miniflare";
 
@@ -142,6 +143,27 @@ export async function startForms({
 			return new Response(empty ? null : await response.arrayBuffer(), {
 				status: response.status,
 				headers,
+			});
+		},
+		/** Sends the headers of an upload and waits for the Worker's response before its body. */
+		async postHeaders(path: string, headers: HeadersInit): Promise<number> {
+			const url = new URL(path, await mf.ready);
+			return new Promise((resolve, reject) => {
+				const upload = request(
+					url,
+					{ method: "POST", headers: Object.fromEntries(new Headers(headers)), agent: false },
+					(response) => {
+						response.on("error", reject);
+						response.on("end", () => {
+							resolve(response.statusCode ?? 0);
+							upload.destroy();
+						});
+						response.resume();
+					},
+				);
+				upload.on("error", reject);
+				upload.setTimeout(5_000, () => upload.destroy(new Error("No response to upload headers")));
+				upload.flushHeaders();
 			});
 		},
 		/** The D1 database, for looking at what was stored. */

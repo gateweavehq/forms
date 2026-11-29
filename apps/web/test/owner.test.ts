@@ -227,10 +227,19 @@ describe("bringing a form in", () => {
 		expect(await formRow(own.id)).toMatchObject({ title: "Plants at home" });
 	});
 
-	it("refuses an upload once the body passes the size limit", async () => {
+	it("refuses an announced upload larger than a form before reading its body", async () => {
 		const cookie = await signUp(forms);
-		const upload = new Blob([JSON.stringify({ kind: "definition", text: "x".repeat(4_100_000) })]);
-		// Stream without a length so the test receives the response after the Worker reads the body.
+		const headers =
+			as(cookie, {
+				headers: { "Content-Type": "application/json", "Content-Length": "4000001" },
+			}).headers ?? {};
+		expect(await forms.postHeaders("/api/owner/preview", headers)).toBe(413);
+	});
+
+	it("refuses an upload without a size header once it passes the limit", async () => {
+		const cookie = await signUp(forms);
+		const upload = new Blob([JSON.stringify({ kind: "definition", text: "x".repeat(4_000_000) })]);
+		// A stream carries no declared length, so the Worker has to count the bytes it reads.
 		const response = await forms.fetch(
 			"/api/owner/preview",
 			as(cookie, { method: "POST", body: upload.stream() }),
