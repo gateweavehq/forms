@@ -19,6 +19,10 @@ export interface Statement {
 /** A form that has a row and takes answers. An example served from its file has no row. */
 const FORM_OPEN = "EXISTS (SELECT 1 FROM form WHERE id = ?2 AND state = 'open')";
 
+/** A marked send owns one slot in its form, regardless of the answers in a later request. */
+const DETACHED_SAVE_UNUSED = `(?4 IS NULL OR NOT EXISTS (
+	SELECT 1 FROM detached_answer WHERE form_id = ?2 AND save_id IS ?4))`;
+
 /**
  * Starts a response to a form that has a row: its definition, kept once per content, and the
  * response. Both only while the form is still there and open. The last statement is the
@@ -62,10 +66,26 @@ export function keepApartStatement(row: {
 	id: number;
 	formId: string;
 	answers: string;
+	save?: string;
 }): Statement {
 	return {
-		sql: `INSERT INTO detached_answer (id, form_id, answers) SELECT ?1, ?2, ?3 WHERE ${FORM_OPEN}`,
-		params: [row.id, row.formId, row.answers],
+		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
+			WHERE ${FORM_OPEN} AND ${DETACHED_SAVE_UNUSED}`,
+		params: [row.id, row.formId, row.answers, row.save ?? null],
+	};
+}
+
+/** Stores what an example served from its file keeps apart. There is no form row to ask. */
+export function keepApartExampleStatement(row: {
+	id: number;
+	formId: string;
+	answers: string;
+	save?: string;
+}): Statement {
+	return {
+		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
+			WHERE ${DETACHED_SAVE_UNUSED}`,
+		params: [row.id, row.formId, row.answers, row.save ?? null],
 	};
 }
 

@@ -1,0 +1,1 @@
+ALTER TABLE `detached_answer` ADD `save_id` text;

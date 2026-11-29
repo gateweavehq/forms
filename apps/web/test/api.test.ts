@@ -555,12 +555,53 @@ describe("answers a form keeps apart", () => {
 		expect(all).toHaveLength(before + 1);
 		const row = all.find(({ answers }) => String(answers).includes("reader@example.test"));
 		// No response id, no time, no device: only what was entered, and which form it was for.
-		expect(Object.keys(row ?? {}).sort()).toEqual(["answers", "form_id", "id"]);
+		expect(Object.keys(row ?? {}).sort()).toEqual(["answers", "form_id", "id", "save_id"]);
+		expect(row?.save_id).toBeNull();
 		expect(row?.form_id).toBe("home-baking");
 		expect(JSON.parse(String(row?.answers))).toEqual({
 			contact: { option: "yes" },
 			email: "reader@example.test",
 		});
+	});
+
+	it("stores the same marked send once when its reply is lost", async () => {
+		const headers = {
+			"Content-Type": "application/json",
+			"X-Detached-Save": "x0123456789abcdef0123456789abcdef",
+		};
+		const body = JSON.stringify({ answers: { email: "repeat@example.test" } });
+		for (const _ of [1, 2]) {
+			const sent = await forms.fetch("/api/forms/home-baking/detached", {
+				method: "POST",
+				headers,
+				body,
+			});
+			expect(sent.status).toBe(201);
+		}
+		const matches = (await rows("detached_answer")).filter(
+			({ answers, save_id }) =>
+				String(answers).includes("repeat@example.test") &&
+				save_id === "x0123456789abcdef0123456789abcdef",
+		);
+		expect(matches).toHaveLength(1);
+		const changedBody = JSON.stringify({ answers: { email: "changed@example.test" } });
+		const reused = await forms.fetch("/api/forms/home-baking/detached", {
+			method: "POST",
+			headers,
+			body: changedBody,
+		});
+		expect(reused.status).toBe(409);
+		const changed = await forms.fetch("/api/forms/home-baking/detached", {
+			method: "POST",
+			headers: { ...headers, "X-Detached-Save": "x11111111111111111111111111111111" },
+			body: changedBody,
+		});
+		expect(changed.status).toBe(201);
+		expect(
+			(await rows("detached_answer")).filter(
+				({ save_id }) => save_id === "x0123456789abcdef0123456789abcdef",
+			),
+		).toHaveLength(1);
 	});
 
 	it("are not numbered in the order they arrive", async () => {

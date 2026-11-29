@@ -8,6 +8,7 @@ import {
 	completeResponse,
 	createResponse,
 	definitionOf,
+	detachedSaveMarkOf,
 	findResponse,
 	mayWithdraw,
 	Refusal,
@@ -58,6 +59,9 @@ const progressBody = z.strictObject({
  * of different versions, and a header the Worker does not know is one it does not read.
  */
 const SAVE_HEADER = "X-Save";
+
+/** The separate mark of one send of answers kept apart. It never shares a response save's mark. */
+const DETACHED_SAVE_HEADER = "X-Detached-Save";
 
 const detachedBody = z.strictObject({ answers: z.record(z.string().max(64), z.unknown()) });
 
@@ -286,7 +290,12 @@ export function postDetached(request: Request, formId: string): Promise<Response
 			form.definition.id,
 			"Many people are sending this right now. Try again in a minute.",
 		);
-		await saveDetached(createDb(env.DB), form, body.answers);
+		await saveDetached(
+			createDb(env.DB),
+			form,
+			body.answers,
+			detachedSaveMarkOf(request.headers.get(DETACHED_SAVE_HEADER)),
+		);
 		return json({ stored: true }, 201);
 	});
 }

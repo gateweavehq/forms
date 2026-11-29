@@ -133,6 +133,13 @@ export const detachedAnswer = sqliteTable(
 		formId: text("form_id").notNull(),
 		/** The answers as JSON, keyed by question id. */
 		answers: text("answers").notNull(),
+		/**
+		 * The random mark of the send that stored this row, while the form is open. It is made
+		 * only for these answers, never shared with a response answer's save mark, and is dropped
+		 * when the form closes: a lost reply can be told from a second answer until then, and
+		 * nothing of the try remains afterwards.
+		 */
+		saveId: text("save_id"),
 	},
 	(table) => [index("detached_answer_form_idx").on(table.formId)],
 );
