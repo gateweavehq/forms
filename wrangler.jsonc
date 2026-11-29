@@ -97,7 +97,11 @@
 		"demo": {
 			"name": "gateweave-forms-demo",
 			"routes": [{ "pattern": "forms-demo.gateweave.com", "custom_domain": true }],
-			"vars": { "FORMS_DEMO": "1", "TURNSTILE_HOSTNAME": "forms-demo.gateweave.com" },
+			"vars": {
+				"FORMS_DEMO": "1",
+				"GATEWEAVE_ENVIRONMENT": "cloud",
+				"TURNSTILE_HOSTNAME": "forms-demo.gateweave.com"
+			},
 			"triggers": { "crons": ["0 * * * *"] },
 			"ratelimits": [
 				{ "name": "START_LIMIT", "namespace_id": "4778", "simple": { "limit": 120, "period": 60 } },

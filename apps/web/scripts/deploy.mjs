@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
 import { checkDemoSecrets } from "./demo-secrets.mjs";
+import { assertNoConfiguredTestKeys, smokeDemoTurnstile } from "./turnstile-smoke.mjs";
 
 const require = createRequire(import.meta.url);
 // Wrangler runs from the repository root: wrangler.jsonc is there, and so is the build's pointer
@@ -74,6 +75,12 @@ function listWorkerSecrets() {
 
 const migrate = () => wrangler(["d1", "migrations", "apply", "DB", "--remote"]);
 
+if (process.env.CLOUDFLARE_ENV === "demo") {
+	assertNoConfiguredTestKeys({
+		TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
+		TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+	});
+}
 run("vite", "vite", ["build"], web);
 // Refuses a build that serves the example forms (see check-deploy.mjs).
 execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
@@ -102,3 +109,7 @@ if (existingSecrets !== null) {
 	}
 }
 if (!exists) migrate();
+if (process.env.CLOUDFLARE_ENV === "demo") {
+	await smokeDemoTurnstile("https://forms-demo.gateweave.com");
+	console.log("The public demo serves a real Turnstile site key.");
+}

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join, resolve } from "node:path";
 import { convertV4MiniflareOptions, Miniflare, type V4ModuleDefinition } from "miniflare";
+import turnstileTestKeys from "../src/lib/turnstile-test-keys.json";
 
 const app = resolve(import.meta.dirname, "..");
 const serverDir = join(app, "dist/server");
@@ -94,6 +95,16 @@ export async function startForms({
 							const sent = new URLSearchParams(await request.text());
 							const secret = settings.TURNSTILE_SECRET_KEY;
 							const token = sent.get("response");
+							if (sent.get("secret") === turnstileTestKeys.alwaysFail.secretKey) {
+								return Response.json({ success: false, "error-codes": ["invalid-input-response"] });
+							}
+							if (sent.get("secret") === turnstileTestKeys.timeoutOrDuplicate.secretKey) {
+								return Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] });
+							}
+							if (sent.get("secret") === turnstileTestKeys.alwaysPass.secretKey) {
+								// Cloudflare's always-pass test token has no action and names example.com.
+								return Response.json({ success: true, hostname: "example.com" });
+							}
 							const checked =
 								secret !== undefined && sent.get("secret") === secret && token !== "wrong-token";
 							return Response.json({

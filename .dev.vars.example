@@ -13,9 +13,9 @@ BETTER_AUTH_SECRET=
 # Without it, anyone who reaches the server can sign up.
 # SIGN_UP_ALLOW=you@example.com, colleague@example.org
 
-# The public demo's switch and Turnstile settings are for Gateweave's own deployment. They are
-# documented here because the demo environment declares them; a self-hosted deployment uses neither.
+# To work on the public demo locally, uncomment FORMS_DEMO. The published Cloudflare test pair
+# below is for local development only; the deployed demo refuses it.
 # FORMS_DEMO=1
-# TURNSTILE_SITE_KEY=
-# TURNSTILE_SECRET_KEY=
-# TURNSTILE_HOSTNAME=forms-demo.gateweave.com
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+TURNSTILE_HOSTNAME=forms-demo.gateweave.com

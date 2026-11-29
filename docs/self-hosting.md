@@ -77,8 +77,11 @@ demo uses a separate database and an account-managed Turnstile widget. Its first
 may happen before the Turnstile secrets exist: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`
 are deliberately not required deploy secrets: the automatic first deploy has no Turnstile values
 to write. Until they are set on the deployed Worker, Start fails closed with a 503 and no
-response is created. `BETTER_AUTH_SECRET` is generated on that first deploy when the Worker is
-new, and later deploys refuse to replace a Worker that does not have it.
+response is created. Cloudflare's published test keys are for local development only: the deployed
+demo refuses to answer on them, the deploy refuses any it can see in its own environment, and the
+post-deploy smoke fails unless the live demo page serves a real site key. `BETTER_AUTH_SECRET` is
+generated on that first deploy when the Worker is new, and later deploys refuse to replace a
+Worker that does not have it.
 
 A form cannot be opened for answers until its definition names who runs it (`controller`: a
 name and a way to reach them), which a form's Settings page can fill in. A form that was

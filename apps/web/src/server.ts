@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import handler from "@tanstack/react-start/server-entry";
 import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
+import { refuseProductionDemoTurnstileTestKeys } from "./server/turnstile";
 
 /**
  * A deployment without its database or its secret cannot keep responses or sign anyone in, so it
@@ -16,6 +17,7 @@ function notSetUp() {
 
 export default {
 	async fetch(request) {
+		refuseProductionDemoTurnstileTestKeys(env);
 		if (!env.DB || !env.BETTER_AUTH_SECRET) return notSetUp();
 		const nonce = newNonce();
 		const response = await handler.fetch(request, { context: { nonce } });
