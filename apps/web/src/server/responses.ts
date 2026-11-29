@@ -326,13 +326,17 @@ export async function saveProgress(
 	const writable = (responseAt: number, questionAt: number, itemAt: number, saveAt: number) =>
 		`(?${saveAt} IS NULL OR EXISTS (SELECT 1 FROM response_save WHERE response_id = ?${responseAt} AND question_id = ?${questionAt} AND item_id = ?${itemAt} AND save_id IS ?${saveAt} AND pending = 1))`;
 	const mark = progress.save ?? null;
+	// During rollout the previous Worker can save an answer without recording its mark in
+	// the ledger. If its row still proves the save was applied, record it as already done.
+	const currentAnswerWithMark = `SELECT 1 FROM answer WHERE response_id = ?1
+		AND question_id = ?2 AND item_id = ?3 AND save_id IS ?5`;
 	const begin: Statement = {
 		sql: `INSERT INTO response_save (response_id, question_id, item_id, save_id, pending)
-			SELECT ?1, ?2, ?3, ?5, 1
+			SELECT ?1, ?2, ?3, ?5,
+				CASE WHEN EXISTS (${currentAnswerWithMark} AND value IS ?4) THEN 0 ELSE 1 END
 			WHERE ?5 IS NOT NULL AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)
 			ON CONFLICT (response_id, question_id, item_id, save_id) DO UPDATE SET pending = 1
-			WHERE EXISTS (SELECT 1 FROM answer WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3
-				AND save_id IS ?5 AND value IS NOT ?4)`,
+			WHERE EXISTS (${currentAnswerWithMark} AND value IS NOT ?4)`,
 		params: [row.id, checked.questionId, checked.itemId, checked.value, mark],
 	};
 	const upsert: Statement = {
@@ -464,9 +468,6 @@ export async function completeResponse(
 			.update(response)
 			.set({ completedAt: now, updatedAt: now })
 			.where(and(eq(response.id, row.id), isNull(response.completedAt))),
-		// A save mark is needed only to recognise retries of an open response. Completion is
-		// the last point one can apply, so its rows end in the same batch.
-		db.delete(responseSave).where(eq(responseSave.responseId, row.id)),
 		// Deleted, not kept with a mark: a mark is something every export and every count
 		// would have to remember, and one that forgot would report them as given.
 		...stale.map(({ questionId, itemId }) =>

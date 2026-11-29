@@ -388,9 +388,10 @@ added, no change counted, no answer put back, no position moved, and the reply i
 `saved`. Because the mark is remembered apart from the answer, this still holds when another
 device's save of the same answer arrived in between. The answer's row also keeps the mark of
 the save that last wrote it (`answer.save_id`), which is what lets a row written before the
-ledger recognise the same save after migration. The ledger rows are internal only: exports and
-results never read them, and they are deleted when the response is completed, withdrawn or
-deleted, or removed by the demo's retention.
+ledger recognise the same save after migration. The migration backfills open responses. The
+database clears the ledger on completion, including when a request handled by the previous Worker
+finishes during rollout. Withdrawal, deletion and demo retention clear those rows with the response.
+Exports and results read the answers themselves.
 
 - **In a header, and never a reason to refuse.** The body of a save is read strictly, and a
   key it does not know is a 400, which the page's queue takes for an answer that cannot be
