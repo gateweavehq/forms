@@ -159,7 +159,7 @@ describe("a respondent's answer that could not be saved", () => {
 		// One line for the write that failed, sent once: the text, with the answer as `?4`.
 		expect(failed.failures.map(({ kind }) => kind)).toEqual([gone("answer")]);
 		expect(failed.failures[0]?.statement).toMatch(
-			/^INSERT INTO answer \(.*\) SELECT \?1, \?2, \?3, \?4, .*; UPDATE response SET /,
+			/^INSERT INTO response_save .*; INSERT INTO answer \(.*\) SELECT \?1, \?2, \?3, \?4, .*; UPDATE response SET /,
 		);
 		expect(failed.logged).not.toContain("is sent again");
 		expect(failed.logged).toContain("responses: DatabaseError");

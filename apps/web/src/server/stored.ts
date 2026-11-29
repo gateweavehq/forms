@@ -1,5 +1,5 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
-import { answer, detachedAnswer, response } from "./db/schema";
+import { answer, detachedAnswer, response, responseSave } from "./db/schema";
 
 /**
  * How long D1 keeps its own history (Time Travel), in days: 30 on the Workers Paid plan, which
@@ -9,7 +9,7 @@ import { answer, detachedAnswer, response } from "./db/schema";
 export const HISTORY_DAYS = 30;
 
 /** The tables that hold what a respondent gives, under the names the page knows them by. */
-const RESPONDENT_TABLES = { response, answer, detachedAnswer };
+const RESPONDENT_TABLES = { response, answer, responseSave, detachedAnswer };
 
 /**
  * Every column of the tables that hold what a respondent gives, by the names the schema gives
@@ -21,6 +21,7 @@ export function storedColumns() {
 	return {
 		response: Object.keys(getTableColumns(response)),
 		answer: Object.keys(getTableColumns(answer)),
+		responseSave: Object.keys(getTableColumns(responseSave)),
 		detachedAnswer: Object.keys(getTableColumns(detachedAnswer)),
 	};
 }

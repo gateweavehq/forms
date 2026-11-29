@@ -340,6 +340,10 @@ things stand in the way of a flood, and a third is planned:
 - `answer`: one row per response, question and item, with the value as JSON, the active time and
   the number of changes. The server counts a change in the statement that writes the answer.
   `save_id` is the mark of the save that last wrote the row (see below).
+- `response_save`: one row per marked answer save, while its response is open: the response,
+  question, item and random mark, with a flag that is true only inside the batch applying it.
+  It is how a retry is known after another device's save replaced the answer since. No answer,
+  no time, nothing about the person or device.
 - `detached_answer`: a random key, the form id, the answers, and while the form is open the
   random mark of the send that stored the row (see below). The mark names no response and is
   dropped when the form closes or with the row.
@@ -377,16 +381,17 @@ again when no reply came, and the database may have committed it all the same: a
 the commit, a connection dropped on the way back. The page cannot tell the two apart, so the
 server does. The queue gives each save of an answer a mark when it is given (`saveMark`,
 `lib/client.ts`: 16 random bytes, as 32 hex characters), sent in the request's `X-Save` header
-and the same on every sending. The answer's row keeps the mark of the save that last wrote it
-(`answer.save_id`), and the statement that writes the answer changes nothing when the row
-already has that mark and that value: no time added, no change counted, the answer's own
-`updated_at` left alone. A save that writes nothing deletes nothing: the statements that take
-back what a status closed ask the same question, and run before the answer's in the same
-batch, since after it the row has the mark either way. One delete stays after it: the saved
-answer's own row, when its question is one the response no longer asks and rules another (a
-tab left open, a second device). That row is there only once it is written, so it is written
-and taken back in the same batch, sent once or again. The position is stored as always, by the
-batch's last statement, and the reply is the same `saved`.
+and the same on every sending. The batch that writes it first records the mark in
+`response_save` as pending; every write of the batch asks for that pending row, and the last
+statement clears the flag. A second arrival of the same mark finds it already applied: no time
+added, no change counted, no answer put back, no position moved, and the reply is the same
+`saved`. Because the mark is remembered apart from the answer, this still holds when another
+device's save of the same answer arrived in between. The answer's row also keeps the mark of
+the save that last wrote it (`answer.save_id`), which is what lets a row written before the
+ledger recognise the same save after migration. The migration backfills open responses. The
+database clears the ledger on completion, including when a request handled by the previous Worker
+finishes during rollout. Withdrawal, deletion and demo retention clear those rows with the response.
+Exports and results read the answers themselves.
 
 - **In a header, and never a reason to refuse.** The body of a save is read strictly, and a
   key it does not know is a 400, which the page's queue takes for an answer that cannot be
@@ -411,12 +416,12 @@ batch's last statement, and the reply is the same `saved`.
   keeps working, and keeps the old behaviour, until it is loaded again. A row written before
   the column existed has no mark, so the first marked save of that answer is applied, and
   recognised from then on.
-- **What it does not catch.** The row keeps one mark, the last. Two devices on the same card,
-  where one's save is stored and its reply lost, the other's save of the same answer arrives
-  next, and only then the first is sent again: that resend is taken for a new save, adds its
-  time a second time and puts its answer back. It needs two devices on one question within
-  the seconds a retry takes. Keeping every mark would catch it, at the price of a row per
-  save.
+- **What it does not catch.** A save first written by a Worker from before the ledger, while
+  a deployment rolls out, can still be missed after another device's save came between. A save
+  without a mark keeps the old behaviour. And a request that uses the same mark for a different
+  answer cannot be told from the first save's retry once the row itself no longer proves the
+  difference; no page of ours sends one, and recognising it would mean keeping answer text or a
+  fingerprint of it in the ledger.
 - **A mark with another answer is a save like any other.** No page of ours sends a mark a
   second time with a different value (the queue marks a save once and never changes it). A
   request that does is stored, counted and takes back what it closes, as a save without a

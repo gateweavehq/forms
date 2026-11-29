@@ -7,7 +7,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { type ImportReport, importTally } from "@gateweave/forms-tally-import";
-import { and, count, eq, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, inArray, ne, notExists, sql } from "drizzle-orm";
 import type { CurrentUser } from "./auth";
 import { type Database, runBatch } from "./db";
 import {
@@ -16,6 +16,7 @@ import {
 	detachedAnswer,
 	form as forms,
 	response,
+	responseSave,
 	retiredFormId,
 	user as users,
 } from "./db/schema";
@@ -452,10 +453,20 @@ export async function deleteResponse(
 	row: FormRow,
 	responseId: string,
 ): Promise<boolean> {
-	// The answers go with it: `answer` refers to `response` with ON DELETE CASCADE.
-	const removed = await db
-		.delete(response)
-		.where(and(eq(response.id, responseId), eq(response.formId, row.id)));
+	// The answers go with it: `answer` and `response_save` refer to `response` with ON
+	// DELETE CASCADE, and the save marks are deleted by name as well.
+	const [, removed] = await db.batch([
+		db.delete(responseSave).where(
+			inArray(
+				responseSave.responseId,
+				db
+					.select({ id: response.id })
+					.from(response)
+					.where(and(eq(response.id, responseId), eq(response.formId, row.id))),
+			),
+		),
+		db.delete(response).where(and(eq(response.id, responseId), eq(response.formId, row.id))),
+	]);
 	return removed.meta.changes > 0;
 }
 
@@ -490,6 +501,14 @@ export async function holdings(db: Database, row: FormRow) {
 export async function deleteAllResponses(db: Database, row: FormRow): Promise<void> {
 	await allOrNothing(() =>
 		db.batch([
+			db
+				.delete(responseSave)
+				.where(
+					inArray(
+						responseSave.responseId,
+						db.select({ id: response.id }).from(response).where(eq(response.formId, row.id)),
+					),
+				),
 			db.delete(response).where(eq(response.formId, row.id)),
 			db.delete(detachedAnswer).where(eq(detachedAnswer.formId, row.id)),
 		]),

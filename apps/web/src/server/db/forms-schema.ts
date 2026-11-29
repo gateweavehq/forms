@@ -121,6 +121,37 @@ export const answer = sqliteTable(
 );
 
 /**
+ * A marked answer save the database has applied. The row is how a retry is still recognised
+ * after another device's save replaced the answer since: the answer's own row can hold only
+ * its last save's mark. It holds no answer, no time and nothing about the person or device.
+ * It is needed only while the response is open, and goes with the response.
+ *
+ * `pending` is true only inside the batch that applies the save. The batch makes the row in
+ * that state, asks for it in every statement that writes something, and clears it last: two
+ * identical saves can neither both apply nor one leave its mark behind unwritten.
+ */
+export const responseSave = sqliteTable(
+	"response_save",
+	{
+		responseId: text("response_id")
+			.notNull()
+			.references(() => response.id, { onDelete: "cascade" }),
+		questionId: text("question_id").notNull(),
+		/** The item the answer is about, for a block's question. Empty otherwise. */
+		itemId: text("item_id").notNull().default(""),
+		/** The random mark the page made for this save. */
+		saveId: text("save_id").notNull(),
+		/** Whether the batch that first applies this save is the one writing now. */
+		pending: integer("pending", { mode: "boolean" }).notNull(),
+	},
+	(table) => [
+		primaryKey({
+			columns: [table.responseId, table.questionId, table.itemId, table.saveId],
+		}),
+	],
+);
+
+/**
  * The answers a form keeps apart, such as an email address for the results. A row has no
  * response id and no time, and its key is a random number, not the next one: SQLite numbers
  * rows in the order they arrive otherwise, and that order alone would pair each row with the

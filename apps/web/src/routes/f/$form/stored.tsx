@@ -94,6 +94,11 @@ function StoredPage() {
 				<Columns table="answer" columns={columns.answer} />
 			</section>
 
+			<section className="flex flex-col gap-2">
+				<h2 className={heading}>{t.tables.responseSave}</h2>
+				<Columns table="responseSave" columns={columns.responseSave} />
+			</section>
+
 			{keepsApart && (
 				<section className="flex flex-col gap-2">
 					<h2 className={heading}>{t.tables.detachedAnswer}</h2>

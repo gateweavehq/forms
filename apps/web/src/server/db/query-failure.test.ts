@@ -652,7 +652,9 @@ describe("a respondent's answers", () => {
 		const [failure, ...others] = failures();
 		expect(others).toEqual([]);
 		expect(failure?.kind).toBe("D1_ERROR");
-		expect(failure?.statement).toMatch(/^INSERT INTO answer \(.*\) SELECT \?1, \?2, \?3, \?4, /);
+		expect(failure?.statement).toMatch(
+			/^INSERT INTO response_save .*; INSERT INTO answer \(.*\) SELECT \?1, \?2, \?3, \?4, /,
+		);
 		// Nothing was stored, and nothing says it was: the page sends it again.
 		const stored = () =>
 			real

@@ -4,7 +4,14 @@ import { SaveQueue } from "../lib/save-queue";
 import { createDb } from "./db";
 import { faulty, migratedD1 } from "./db/faulty-d1";
 import { unownedForm, withOwnedForm } from "./db/made-up";
-import { createResponse, findResponse, readAnswers, saveProgress } from "./responses";
+import {
+	completeResponse,
+	createResponse,
+	findResponse,
+	readAnswers,
+	saveProgress,
+	withdrawResponse,
+} from "./responses";
 
 // A save the database committed, whose reply never reached the page. The page cannot tell that
 // from a save that failed, so its queue sends it again. The row came out right before: one
@@ -56,6 +63,13 @@ async function stored(d1: D1Database, responseId: string): Promise<AnswerRow[]> 
 		.bind(responseId)
 		.all<AnswerRow>();
 	return results;
+}
+
+function positionOf(d1: D1Database, responseId: string) {
+	return d1
+		.prepare("SELECT position, updated_at FROM response WHERE id = ?")
+		.bind(responseId)
+		.first<{ position: string; updated_at: number }>();
 }
 
 /** A response to the made-up tea form, on a database that fails when told to. */
@@ -283,24 +297,31 @@ describe("a response open on two devices", () => {
 		]);
 	});
 
-	it("cannot recognise a resend that another device's save of the same answer came before", async () => {
-		// What the row keeps is its last save's mark, not every mark it ever had. So this order,
-		// which takes two devices on one card and a lost reply between them, still counts the
-		// phone's time twice and puts its answer back. It is said in docs/architecture.md; this
-		// test is here so that the limit is known, and changes only on purpose.
+	it("recognises a resend that another device's save of the same answer came before", async () => {
+		// The regression FRM-7 names: the phone's first save reaches the database, its reply is
+		// lost, the desk writes the answer before the phone's retry arrives. The retry must not
+		// put its older answer back or count its time again.
 		const response = await begun(real, "tea-two-devices-between");
 		const { db, form, row, id } = response;
-		const phone = { answer: { question: "why", value: WHY, activeMs: 900 }, save: "a".repeat(32) };
+		const phone = {
+			answer: { question: "why", value: WHY, activeMs: 900 },
+			position: "q:drink",
+			save: "a".repeat(32),
+		};
 		const desk = {
 			answer: { question: "why", value: "No reason", activeMs: 700 },
+			position: "q:why",
 			save: "d".repeat(32),
 		};
 		await saveProgress(db, form.definition, row, phone);
 		await saveProgress(db, form.definition, row, desk);
+		const newerPosition = await positionOf(real, id);
 		await saveProgress(db, form.definition, row, phone);
 		expect(await stored(real, id)).toEqual([
-			{ question_id: "why", value: JSON.stringify(WHY), active_ms: 2_500, changes: 2 },
+			{ question_id: "why", value: '"No reason"', active_ms: 1_600, changes: 1 },
 		]);
+		expect(newerPosition?.position).toBe("q:why");
+		expect(await positionOf(real, id)).toEqual(newerPosition);
 	});
 });
 
@@ -350,5 +371,116 @@ describe("a response begun before the column for the mark existed", () => {
 		} finally {
 			await old.dispose();
 		}
+	});
+});
+
+describe("the applied-save rows", () => {
+	const count = async (d1: D1Database, responseId: string) =>
+		(
+			await d1
+				.prepare("SELECT COUNT(*) AS n FROM response_save WHERE response_id = ?")
+				.bind(responseId)
+				.first<{ n: number }>()
+		)?.n ?? 0;
+
+	const storeWithPreviousWorker = (d1: D1Database, id: string, mark: string) =>
+		d1
+			.prepare(
+				`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at, save_id)
+				VALUES (?, 'why', '', ?, 900, 0, 1, ?)`,
+			)
+			.bind(id, JSON.stringify(WHY), mark)
+			.run();
+
+	it("backfills marks only for open responses and recognises a pre-migration resend", async () => {
+		const old = await migratedD1("resent-save-ledger-migration-test", { before: "0009_" });
+		try {
+			const response = await begun(old.d1, "tea-before-ledger");
+			const { db, form, row, id } = response;
+			const completed = await begun(old.d1, "tea-complete-before-ledger");
+			const mark = "a".repeat(32);
+			await storeWithPreviousWorker(old.d1, id, mark);
+			await storeWithPreviousWorker(old.d1, completed.id, mark);
+			await old.d1
+				.prepare("UPDATE response SET completed_at = 2 WHERE id = ?")
+				.bind(completed.id)
+				.run();
+			await old.migrateRest();
+			expect(await count(old.d1, id)).toBe(1);
+			expect(await count(old.d1, completed.id)).toBe(0);
+
+			const phone = { answer: { question: "why", value: WHY, activeMs: 900 }, save: mark };
+			const desk = {
+				answer: { question: "why", value: "No reason", activeMs: 700 },
+				save: "d".repeat(32),
+			};
+			await saveProgress(db, form.definition, row, desk);
+			await saveProgress(db, form.definition, row, phone);
+			expect(await stored(old.d1, id)).toEqual([
+				{ question_id: "why", value: '"No reason"', active_ms: 1_600, changes: 1 },
+			]);
+		} finally {
+			await old.dispose();
+		}
+	});
+
+	it("recognises a retry after the previous Worker stored its answer without the ledger", async () => {
+		const { db, form, row, id } = await begun(real, "tea-old-worker-save");
+		const mark = "b".repeat(32);
+		await storeWithPreviousWorker(real, id, mark);
+		await real
+			.prepare("UPDATE response SET position = ?, updated_at = ? WHERE id = ?")
+			.bind("q:why", 2, id)
+			.run();
+		expect(await count(real, id)).toBe(0);
+		await saveProgress(db, form.definition, row, {
+			answer: { question: "why", value: WHY, activeMs: 900 },
+			position: "q:drink",
+			save: mark,
+		});
+		expect(await positionOf(real, id)).toEqual({ position: "q:why", updated_at: 2 });
+		expect(await stored(real, id)).toEqual([
+			{ question_id: "why", value: JSON.stringify(WHY), active_ms: 900, changes: 0 },
+		]);
+		expect(await count(real, id)).toBe(1);
+	});
+
+	it("removes marks when the previous Worker completes a response", async () => {
+		const { db, form, row, id } = await begun(real, "tea-old-worker-complete");
+		await saveProgress(db, form.definition, row, {
+			answer: { question: "why", value: WHY, activeMs: 100 },
+			save: "c".repeat(32),
+		});
+		expect(await count(real, id)).toBe(1);
+		await real.prepare("UPDATE response SET completed_at = 2 WHERE id = ?").bind(id).run();
+		expect(await count(real, id)).toBe(0);
+	});
+
+	it("go when the response is completed or withdrawn", async () => {
+		const completed = await begun(real, "tea-ledger-complete");
+		const save = {
+			answer: { question: "why", value: WHY, activeMs: 100 },
+			save: "c".repeat(32),
+		};
+		await saveProgress(completed.db, completed.form.definition, completed.row, save);
+		expect(await count(real, completed.id)).toBe(1);
+		await completeResponse(completed.db, completed.form.definition, completed.row);
+		expect(await count(real, completed.id)).toBe(0);
+
+		const withdrawn = await begun(real, "tea-ledger-withdraw");
+		await saveProgress(withdrawn.db, withdrawn.form.definition, withdrawn.row, {
+			answer: { question: "why", value: WHY, activeMs: 100 },
+			save: "b".repeat(32),
+		});
+		expect(await count(real, withdrawn.id)).toBe(1);
+		expect(
+			await withdrawResponse(
+				withdrawn.db,
+				withdrawn.form.definition,
+				withdrawn.row,
+				withdrawn.form,
+			),
+		).toBe("withdrawn");
+		expect(await count(real, withdrawn.id)).toBe(0);
 	});
 });
