@@ -75,6 +75,12 @@ const exported = async (name: string, query = "") => {
 	return response;
 };
 
+/** Cells after the response id, which CSV escapes when it begins with a hyphen. */
+function responseCells(lines: string[], id: string): string {
+	const prefix = `${id.startsWith("-") ? "'" : ""}${id},`;
+	return lines.find((line) => line.startsWith(prefix))?.slice(prefix.length) ?? "";
+}
+
 /** The text of an element with this `data-testid`. React writes numbers between comments. */
 function shown(html: string, testId: string): string {
 	const found = html.match(new RegExp(`data-testid="${testId}"[^>]*>(.*?)</`));
@@ -233,9 +239,7 @@ describe("an answer that was taken back", () => {
 		const text = await (await exported("responses")).text();
 		expect(text).not.toContain(ESCAPED);
 		// And its four seconds are not in the response's time: one answer at a second.
-		expect(text.split("\r\n").find((line) => line.startsWith(`${third.id},`))).toMatch(
-			/^[\w-]+,phone,[^,]+Z,,1,bright,/,
-		);
+		expect(responseCells(text.split("\r\n"), third.id)).toMatch(/^phone,[^,]+Z,,1,bright,/);
 	});
 
 	it("goes from the server when the answer it hung on is changed, without finishing", async () => {
@@ -280,13 +284,13 @@ describe("the exports", () => {
 			].join(","),
 		);
 		expect(lines).toHaveLength(5);
-		const row = (id: string) => lines.find((line) => line.startsWith(`${id},`)) ?? "";
+		const row = (id: string) => responseCells(lines, id);
 		// Five answers at a second each.
-		expect(row(first.id)).toMatch(/^[\w-]+,phone,[^,]+Z,[^,]+Z,5,bright,3,,,,gave-up,/);
+		expect(row(first.id)).toMatch(/^phone,[^,]+Z,[^,]+Z,5,bright,3,,,,gave-up,/);
 		expect(row(first.id)).toContain(',gave-up,"It dried out, twice",now,');
-		expect(row(second.id)).toMatch(/,desk,[^,]+Z,[^,]+Z,3,dim,7,,,,now,,/);
+		expect(row(second.id)).toMatch(/^desk,[^,]+Z,[^,]+Z,3,dim,7,,,,now,,/);
 		// Not completed: the fourth cell is empty.
-		expect(row(third.id)).toMatch(/^[\w-]+,phone,[^,]+Z,,1,bright,/);
+		expect(row(third.id)).toMatch(/^phone,[^,]+Z,,1,bright,/);
 		expect(lines.join()).not.toContain("example.test");
 	});
 
