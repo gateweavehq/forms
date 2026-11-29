@@ -1,9 +1,11 @@
 # Changelog
 
 Notable changes to Gateweave Forms, newest first. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). There is no tagged release yet.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.0] - 2026-11-29
+
+The first public release.
 
 ### Added
 
@@ -12,6 +14,8 @@ Notable changes to Gateweave Forms, newest first. The format follows
   withdraw a response when the form allows it. Kept-apart answers are stored separately.
 - Password accounts, owned forms, settings, results by definition, response views and CSV exports.
 - A single Cloudflare Worker with D1, a staging deployment path, and CI and browser tests.
+- A public demo of the made-up forms, with sign-up closed, a Turnstile check on Start and daily
+  deletion of demo answers.
 
 ### Fixed
 
