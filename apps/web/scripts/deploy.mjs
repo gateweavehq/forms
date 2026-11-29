@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
+import { checkDemoSecrets } from "./demo-secrets.mjs";
 
 const require = createRequire(import.meta.url);
 // Wrangler runs from the repository root: wrangler.jsonc is there, and so is the build's pointer
@@ -81,13 +82,9 @@ execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
 });
 const existingSecrets = listWorkerSecrets();
 if (process.env.CLOUDFLARE_ENV === "demo") {
-	const secrets = new Set(JSON.parse(existingSecrets ?? "[]").map(({ name }) => name));
-	const missing = ["BETTER_AUTH_SECRET", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"].filter(
-		(name) => !secrets.has(name),
+	checkDemoSecrets(
+		existingSecrets === null ? null : JSON.parse(existingSecrets).map(({ name }) => name),
 	);
-	if (missing.length > 0) {
-		throw new Error(`Set the demo Worker secrets before deploying: ${missing.join(", ")}.`);
-	}
 }
 const exists = databaseExists();
 if (exists) migrate();

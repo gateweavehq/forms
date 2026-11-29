@@ -73,9 +73,12 @@ Gateweave's staging is deployed by `.github/workflows/deploy.yml` after every gr
 is set to `1`. Each environment in `wrangler.jsonc` names its Worker, its
 domain and its database's id, and the account id is the repository secret
 `CLOUDFLARE_ACCOUNT_ID`. A fork has no credentials, so the workflow does nothing there. The
-demo uses a separate database and an account-managed Turnstile widget. Set
-`BETTER_AUTH_SECRET`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` on the demo Worker
-before enabling deploys. The deploy script checks the three names before applying migrations.
+demo uses a separate database and an account-managed Turnstile widget. Its first deploy
+may happen before the Turnstile secrets exist: `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`
+are deliberately not required deploy secrets: the automatic first deploy has no Turnstile values
+to write. Until they are set on the deployed Worker, Start fails closed with a 503 and no
+response is created. `BETTER_AUTH_SECRET` is generated on that first deploy when the Worker is
+new, and later deploys refuse to replace a Worker that does not have it.
 
 A form cannot be opened for answers until its definition names who runs it (`controller`: a
 name and a way to reach them), which a form's Settings page can fill in. A form that was

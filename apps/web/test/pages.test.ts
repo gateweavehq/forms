@@ -17,6 +17,7 @@ describe("the pages", () => {
 		const html = await home.text();
 		expect(html).toContain("Bread at home");
 		expect(html).toContain('href="/f/home-baking"');
+		expect(html).not.toContain("Made-up forms, answers deleted after a day.");
 	});
 
 	it("serves a form's first page with its consent, and none of its questions", async () => {
@@ -28,6 +29,27 @@ describe("the pages", () => {
 		// The page is rendered on the server, and a press on Start before its script has run would
 		// submit the form the browser's own way. So the button arrives disabled.
 		expect(html).toMatch(/<button[^>]*disabled[^>]*>Start<\/button>/);
+		expect(html).not.toContain('data-testid="turnstile"');
+	});
+
+	it("renders no Turnstile outside the demo, even where its settings are present", async () => {
+		const ordinary = await startForms({
+			settings: {
+				TURNSTILE_SITE_KEY: "site-key",
+				TURNSTILE_SECRET_KEY: "turnstile-secret",
+				TURNSTILE_HOSTNAME: "forms.example.test",
+			},
+		});
+		try {
+			const page = await ordinary.fetch("/f/home-baking");
+			expect(page.status).toBe(200);
+			expect(await page.text()).not.toContain('data-testid="turnstile"');
+			expect(page.headers.get("Content-Security-Policy") ?? "").not.toContain(
+				"https://challenges.cloudflare.com",
+			);
+		} finally {
+			await ordinary.dispose();
+		}
 	});
 
 	it("answers 404 for a form that does not exist", async () => {
@@ -57,6 +79,7 @@ describe("the pages", () => {
 		expect(policy).toContain("style-src 'self'");
 		expect(policy).toContain("frame-ancestors 'none'");
 		expect(policy).not.toContain("unsafe");
+		expect(policy).not.toContain("https://challenges.cloudflare.com");
 		expect(page.headers.get("Cache-Control")).toBe("private, no-store");
 		expect(page.headers.get("X-Content-Type-Options")).toBe("nosniff");
 		// Every inline script of the page carries the nonce the policy names.

@@ -30,6 +30,7 @@ export const strings = {
 		noAccount: "No account yet?",
 		haveAccount: "Already have an account?",
 		closedNote: "This server takes new accounts from a list. Use the address that is on it.",
+		demoClosedNote: "This is the public demo. It takes no accounts; the made-up forms need none.",
 		closed:
 			"This server takes new accounts from a list, and this address cannot make one. If it already has an account, sign in.",
 		tooMany: "Too many tries. Wait a minute and try again.",

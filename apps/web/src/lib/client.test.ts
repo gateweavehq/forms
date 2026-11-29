@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { type Progress, sendProgress } from "./client";
+import { type Progress, sendProgress, startResponse } from "./client";
 import { SaveQueue } from "./save-queue";
 
 // A page and the Worker that answers it are not always of one version: while a deployment
@@ -60,6 +60,22 @@ function queueOf() {
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+});
+
+describe("starting a response as the page sends it", () => {
+	it("sends the Turnstile token it was given, and no empty one", async () => {
+		const sent: unknown[] = [];
+		vi.stubGlobal("fetch", async (_path: string, init: RequestInit) => {
+			sent.push(JSON.parse(String(init.body)));
+			return Response.json({ id: "response-id", secret: "response-secret" });
+		});
+
+		await startResponse("home-baking", "desk", true, "a-token");
+		expect(sent[0]).toEqual({ device: "desk", consent: true, turnstile: "a-token" });
+		await startResponse("home-baking", "desk", true);
+		expect(sent[1]).toEqual({ device: "desk", consent: true });
+		expect(sent[1]).not.toHaveProperty("turnstile");
+	});
 });
 
 describe("a save as the page sends it", () => {

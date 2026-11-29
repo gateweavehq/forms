@@ -1,0 +1,43 @@
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { unstable_readConfig } from "wrangler";
+
+const root = resolve(import.meta.dirname, "../../..");
+const configPath = join(root, "wrangler.jsonc");
+
+function config(environment?: string) {
+	return unstable_readConfig({ config: configPath, env: environment });
+}
+
+describe("the demo deployment's configuration", () => {
+	it("keeps the cron and examples switch on the demo only", () => {
+		for (const environment of [undefined, "staging"]) {
+			const selected = config(environment);
+			expect(selected.triggers?.crons ?? []).toEqual([]);
+			expect(selected.vars?.FORMS_DEMO).toBeUndefined();
+		}
+		const demo = config("demo");
+		expect(demo.triggers?.crons).toEqual(["0 * * * *"]);
+		expect(demo.vars?.FORMS_DEMO).toBe("1");
+	});
+
+	it("selects each environment's own Worker and database", () => {
+		const staging = config("staging");
+		expect(staging.name).toBe("gateweave-forms-staging");
+		expect(staging.d1_databases?.[0]?.database_name).toBe("gateweave-forms-staging-eu");
+		const demo = config("demo");
+		expect(demo.name).toBe("gateweave-forms-demo");
+		expect(demo.d1_databases?.[0]?.database_name).toBe("gateweave-forms-demo-eu");
+	});
+
+	it("lets the demo's first deploy happen before its Turnstile secrets exist", () => {
+		expect(config("demo").secrets?.required).toEqual(["BETTER_AUTH_SECRET"]);
+	});
+
+	it("uses pnpm's run command for the demo deploy, not its built-in deploy target", () => {
+		const workflow = readFileSync(join(root, ".github/workflows/deploy.yml"), "utf8");
+		expect(workflow).toContain("run: pnpm --filter @gateweave/forms-web run deploy");
+		expect(workflow).not.toContain("run: pnpm --filter @gateweave/forms-web deploy\n");
+	});
+});
