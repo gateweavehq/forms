@@ -127,6 +127,12 @@ describe("starting a response", () => {
 		expect(strange.status).toBe(400);
 		const extra = await post("/api/forms/quick-feedback/responses", { device: "desk", name: "A" });
 		expect(extra.status).toBe(400);
+		// Turnstile is part of Start only in the demo. Everywhere else it is an unknown field.
+		const token = await post("/api/forms/quick-feedback/responses", {
+			device: "desk",
+			turnstile: "valid-token",
+		});
+		expect(token.status).toBe(400);
 		// What a form on another site could post without the browser asking first.
 		const plain = await forms.fetch("/api/forms/quick-feedback/responses", {
 			method: "POST",

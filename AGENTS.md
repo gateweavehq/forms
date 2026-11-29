@@ -129,7 +129,10 @@ silently.
 17. **An id with answers under it cannot be taken**, by anyone, examples included. Responses
     can outlive their form, and whoever took the id would be shown them. And a build that
     serves the examples is never deployed: every script that deploys runs
-    `scripts/check-deploy.mjs` between building and deploying.
+    `scripts/check-deploy.mjs` between building and deploying. The one deliberate exception is
+    Gateweave's public demo environment, which serves the made-up examples behind its banner,
+    closed sign-up, Turnstile check and daily deletion; no other deployment may carry the demo
+    switch.
 18. **Taking answers back is the server's decision, and leaves a number.** A finished response
     can be withdrawn with its secret while its form is open and the definition it began under
     says `until-closed`; the statements that delete ask again (`withdrawResponse`). A closed

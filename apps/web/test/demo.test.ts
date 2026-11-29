@@ -47,6 +47,12 @@ describe("the public demo", () => {
 		expect(policy).toContain("frame-src https://challenges.cloudflare.com");
 	});
 
+	it("puts its Turnstile check on Start", async () => {
+		const page = await forms.fetch("/f/home-baking");
+		expect(page.status).toBe(200);
+		expect(await page.text()).toContain('data-testid="turnstile"');
+	});
+
 	it("closes sign-up even without an allow-list setting", async () => {
 		const response = await authPost(forms, "/sign-up/email", newPerson());
 		expect(response.status).toBe(403);
@@ -69,18 +75,32 @@ describe("the public demo", () => {
 		expect(started.status).toBe(201);
 	});
 
-	it("refuses to start while its Turnstile secrets are not set", async () => {
-		const unready = await startForms({ settings: { FORMS_DEMO: "1" } });
-		try {
-			const response = await unready.fetch("/api/forms/home-baking/responses", {
-				method: "POST",
-				headers: json,
-				body: JSON.stringify({ device: "desk", consent: true, turnstile: "valid-token" }),
-			});
-			expect(response.status).toBe(503);
-		} finally {
-			await unready.dispose();
+	it("refuses to start while any Turnstile setting is not set", async () => {
+		for (const missing of ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY", "TURNSTILE_HOSTNAME"]) {
+			const present = Object.fromEntries(
+				Object.entries(settings).filter(([key]) => key !== missing),
+			);
+			const unready = await startForms({ settings: present });
+			try {
+				const response = await unready.fetch("/api/forms/home-baking/responses", {
+					method: "POST",
+					headers: json,
+					body: JSON.stringify({ device: "desk", consent: true, turnstile: "valid-token" }),
+				});
+				expect(response.status).toBe(503);
+			} finally {
+				await unready.dispose();
+			}
 		}
+	});
+
+	it("shows a demo-only sign-in notice and no account creation", async () => {
+		const page = await forms.fetch("/login");
+		expect(page.status).toBe(200);
+		const html = await page.text();
+		expect(html).toContain("This is the public demo. It takes no accounts");
+		expect(html).not.toContain("Create account");
+		expect(html).not.toContain("Use the address that is on it");
 	});
 
 	it("deletes responses over a day old on its cron, with their answers", async () => {

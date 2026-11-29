@@ -30,6 +30,9 @@ const createBody = z.strictObject({
 	device: z.enum(["phone", "tablet", "desk"]),
 	/** Has to be `true` for a form with a consent step: nothing is stored before it is given. */
 	consent: z.boolean().optional(),
+});
+
+const demoCreateBody = createBody.extend({
 	/** The demo's proof that a browser a person is using started the response. */
 	turnstile: z.string().min(1).max(4096).optional(),
 });
@@ -142,7 +145,7 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 		// A draft does not exist for a respondent yet. A closed form does, and says so.
 		if (form.state === "draft") throw new Refusal(404, "There is no such form.");
 		if (form.state === "closed") throw new Refusal(403, "This form is closed.");
-		const body = await readBody(request, createBody);
+		const body = await readBody(request, demoMode() ? demoCreateBody : createBody);
 		await withinCeiling(
 			env.START_LIMIT,
 			form.definition.id,
@@ -152,15 +155,16 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 			throw new Refusal(400, "This form starts once its consent is given.");
 		}
 		if (demoMode()) {
-			if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_HOSTNAME) {
+			if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_SITE_KEY || !env.TURNSTILE_HOSTNAME) {
 				throw new Refusal(503, "This form cannot be started right now. Try again later.");
 			}
-			if (!body.turnstile) {
+			const turnstile = (body as { turnstile?: string }).turnstile;
+			if (!turnstile) {
 				throw new Refusal(403, "This form first checks that a person is starting it.");
 			}
 			const passed = await turnstilePasses(
 				env.TURNSTILE_SECRET_KEY,
-				body.turnstile,
+				turnstile,
 				env.TURNSTILE_HOSTNAME,
 			);
 			if (passed === undefined) {

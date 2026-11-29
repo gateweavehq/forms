@@ -69,4 +69,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # scripts/deploy.mjs migrates first when the database already exists, as the demo's does.
       - name: Deploy
-        run: pnpm --filter @gateweave/forms-web deploy
+        run: pnpm --filter @gateweave/forms-web run deploy

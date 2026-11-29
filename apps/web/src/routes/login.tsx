@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { z } from "zod";
 import { LiveButton } from "#/components/live-button";
 import { authClient } from "#/lib/auth-client";
+import { getDemoMode } from "#/lib/demo";
 import { safeRedirect } from "#/lib/redirect";
 import { getSignUpClosed, getUser } from "#/lib/session";
 import { strings } from "#/lib/strings";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/login")({
 	beforeLoad: async ({ search }) => {
 		if (await getUser()) throw redirect({ href: safeRedirect(search.redirect) ?? "/forms" });
 	},
-	loader: async () => ({ signUpClosed: await getSignUpClosed() }),
+	loader: async () => ({ signUpClosed: await getSignUpClosed(), demo: await getDemoMode() }),
 	head: () => ({ meta: [{ title: `${strings.auth.signIn} · ${strings.product}` }] }),
 	component: LoginPage,
 });
@@ -42,14 +43,14 @@ function refusal(error: { code?: string | undefined; status: number }): string {
 }
 
 function LoginPage() {
-	const { signUpClosed } = Route.useLoaderData();
+	const { signUpClosed, demo } = Route.useLoaderData();
 	const search = Route.useSearch();
 	const next = safeRedirect(search.redirect) ?? "/forms";
 	const router = useRouter();
 	const [mode, setMode] = useState<"sign-in" | "sign-up">(search.mode ?? "sign-in");
 	const [error, setError] = useState<string>();
 	const [pending, setPending] = useState(false);
-	const signingIn = mode === "sign-in";
+	const signingIn = demo || mode === "sign-in";
 
 	async function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -78,7 +79,11 @@ function LoginPage() {
 				</h1>
 				<p className="text-muted-foreground">{strings.auth.lead}</p>
 			</div>
-			{signUpClosed && <p className="text-sm text-muted-foreground">{strings.auth.closedNote}</p>}
+			{signUpClosed && (
+				<p className="text-sm text-muted-foreground">
+					{demo ? strings.auth.demoClosedNote : strings.auth.closedNote}
+				</p>
+			)}
 			<form onSubmit={onSubmit} className="flex flex-col gap-4">
 				{!signingIn && (
 					<label className="flex flex-col gap-1.5 font-medium">
@@ -110,19 +115,21 @@ function LoginPage() {
 					{signingIn ? strings.auth.signIn : strings.auth.signUp}
 				</LiveButton>
 			</form>
-			<p className="text-sm text-muted-foreground">
-				{signingIn ? strings.auth.noAccount : strings.auth.haveAccount}{" "}
-				<button
-					type="button"
-					className="min-h-11 font-medium text-foreground underline underline-offset-4"
-					onClick={() => {
-						setMode(signingIn ? "sign-up" : "sign-in");
-						setError(undefined);
-					}}
-				>
-					{signingIn ? strings.auth.signUp : strings.auth.signIn}
-				</button>
-			</p>
+			{!demo && (
+				<p className="text-sm text-muted-foreground">
+					{signingIn ? strings.auth.noAccount : strings.auth.haveAccount}{" "}
+					<button
+						type="button"
+						className="min-h-11 font-medium text-foreground underline underline-offset-4"
+						onClick={() => {
+							setMode(signingIn ? "sign-up" : "sign-in");
+							setError(undefined);
+						}}
+					>
+						{signingIn ? strings.auth.signUp : strings.auth.signIn}
+					</button>
+				</p>
+			)}
 		</main>
 	);
 }

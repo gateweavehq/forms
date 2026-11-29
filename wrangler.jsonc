@@ -114,7 +114,7 @@
 				}
 			],
 			"secrets": {
-				"required": ["BETTER_AUTH_SECRET", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"]
+				"required": ["BETTER_AUTH_SECRET"]
 			},
 			"d1_databases": [
 				{
