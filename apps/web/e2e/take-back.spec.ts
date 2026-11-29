@@ -83,6 +83,28 @@ test("takes a finished response back from the end page, after asking once more",
 	await expect(page.getByRole("heading", { name: "These answers cannot be found" })).toBeVisible();
 });
 
+test("shows a lost withdrawal reply as deleted when the response is already gone", async ({
+	page,
+}) => {
+	await start(page);
+	await skipTo(page, "Thank you");
+	await page.route("**/api/responses/*", async (route) => {
+		if (route.request().method() !== "DELETE") {
+			await route.continue();
+			return;
+		}
+		const response = await route.fetch();
+		await route.fulfill({ response, status: 500 });
+	});
+
+	await takeBack(page).click();
+	await page.getByRole("button", { name: "Yes, delete my answers" }).click();
+	await expect(page.getByRole("heading", { name: "Your answers were deleted" })).toBeVisible();
+	await expect(page.getByText("Your answers could not be deleted", { exact: false })).toHaveCount(
+		0,
+	);
+});
+
 test("lets a second device with the address take the answers back, and tells the first", async ({
 	page,
 	browser,
@@ -99,12 +121,11 @@ test("lets a second device with the address take the answers back, and tells the
 	await expect(other.getByRole("heading", { name: "Your answers were deleted" })).toBeVisible();
 	expect(await status(page, address)).toBe(404);
 
-	// The first device still shows the button. Pressing it finds nothing left, and says so.
+	// The first device still shows the button. Pressing it finds nothing left, so the withdrawal
+	// it asked for is shown as done, not as a false failure.
 	await takeBack(page).click();
 	await page.getByRole("button", { name: "Yes, delete my answers" }).click();
-	await expect(
-		page.getByText("Your answers could not be taken back from here", { exact: false }),
-	).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Your answers were deleted" })).toBeVisible();
 	await expect(takeBack(page)).toHaveCount(0);
 });
 

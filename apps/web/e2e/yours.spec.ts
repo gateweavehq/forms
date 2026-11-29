@@ -31,6 +31,30 @@ test("withdraws a response that is not finished, and its answers are gone", asyn
 	await expect(page.getByText("You started this form on this device")).toHaveCount(0);
 });
 
+test("shows a lost withdrawal reply as deleted when the response is already gone", async ({
+	page,
+}) => {
+	await start(page);
+	await page.route("**/api/responses/*", async (route) => {
+		if (route.request().method() !== "DELETE") {
+			await route.continue();
+			return;
+		}
+		const response = await route.fetch();
+		await route.fulfill({ response, status: 500 });
+	});
+
+	await openYourAnswers(page);
+	const dialog = page.getByRole("dialog");
+	await dialog.getByRole("button", { name: "Delete my answers" }).click();
+	await dialog.getByRole("button", { name: "Yes, delete them" }).click();
+
+	await expect(page.getByRole("heading", { name: "Your answers were deleted" })).toBeVisible();
+	await expect(page.getByText("Your answers could not be deleted", { exact: false })).toHaveCount(
+		0,
+	);
+});
+
 test("forgets a response on this device, and leaves it where it is stored", async ({ page }) => {
 	await start(page);
 	const url = new URL(page.url());
