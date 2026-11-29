@@ -55,6 +55,34 @@ test("shows a lost withdrawal reply as deleted when the response is already gone
 	);
 });
 
+test("shows a withdrawal error when the response cannot be checked again", async ({ page }) => {
+	await start(page);
+	await openYourAnswers(page);
+	const dialog = page.getByRole("dialog");
+	await dialog.getByRole("button", { name: "Delete my answers" }).click();
+
+	let checkedAgain = false;
+	await page.route("**/api/responses/*", async (route) => {
+		if (route.request().method() === "DELETE") {
+			const response = await route.fetch();
+			expect(response.ok()).toBe(true);
+			await route.abort();
+		} else if (route.request().method() === "GET") {
+			checkedAgain = true;
+			await route.fulfill({ status: 503 });
+		} else {
+			await route.continue();
+		}
+	});
+
+	await dialog.getByRole("button", { name: "Yes, delete them" }).click();
+	await expect(
+		dialog.getByText("Your answers could not be deleted", { exact: false }),
+	).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Your answers were deleted" })).toHaveCount(0);
+	expect(checkedAgain).toBe(true);
+});
+
 test("forgets a response on this device, and leaves it where it is stored", async ({ page }) => {
 	await start(page);
 	const url = new URL(page.url());

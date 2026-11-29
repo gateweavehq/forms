@@ -421,10 +421,10 @@ batch's last statement, and the reply is the same `saved`.
   mark would: it is answered `saved`, so it has to be, and only a save whose mark and value
   the row both has is taken for one applied before.
 - **The other writes.** Completing twice changes nothing: the second finds the response
-  complete and answers as the first did. Withdrawing twice deletes and counts once; the
-  second request gets the 404 of a response that is not there, since nothing is kept that
-  could say it was just withdrawn, and the page then says the server would not do it although
-  it did. A kept-apart answer sent twice (the person presses "send" again after a reply that
+  complete and answers as the first did. Withdrawing twice deletes and counts once. If a
+  withdrawal request fails, the page asks for the response again. A 404 confirms that the
+  response is gone. The page shows the withdrawal error if the response is still there or
+  the check fails. A kept-apart answer sent twice (the person presses "send" again after a reply that
   never came) is stored as two rows: the row has nothing to recognise a resend by, on
   purpose, and giving it something is a decision about that table, not made here.
 
