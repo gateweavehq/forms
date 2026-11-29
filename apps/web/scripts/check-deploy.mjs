@@ -13,8 +13,12 @@ import { fileURLToPath } from "node:url";
 /** What is wrong with a built Worker's config for deploying, or nothing. */
 export function deployProblem(config) {
 	const value = config?.vars?.FORMS_EXAMPLES;
-	if (value === undefined || value === "" || value === "0") return undefined;
-	return `This build has FORMS_EXAMPLES set to ${JSON.stringify(value)}, which serves the example forms to anyone. It is a build for local development or the browser tests. Build again without FORMS_E2E in the environment, and deploy that.`;
+	if (value !== undefined && value !== "" && value !== "0") {
+		return `This build has FORMS_EXAMPLES set to ${JSON.stringify(value)}, which serves the example forms to anyone. It is a build for local development or the browser tests. Build again without FORMS_E2E in the environment, and deploy that.`;
+	}
+	if (config?.vars?.FORMS_DEMO === "1" && config.name !== "gateweave-forms-demo") {
+		return "FORMS_DEMO requires the separate gateweave-forms-demo Worker.";
+	}
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

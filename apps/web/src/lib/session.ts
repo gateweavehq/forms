@@ -13,5 +13,5 @@ export const getUser = createServerFn({ method: "GET" }).handler(async () => {
 export const getSignUpClosed = createServerFn({ method: "GET" }).handler(async () => {
 	const { env } = await import("cloudflare:workers");
 	const { signUpIsClosed } = await import("#/lib/sign-up-allow");
-	return signUpIsClosed(env.SIGN_UP_ALLOW);
+	return env.FORMS_DEMO === "1" || signUpIsClosed(env.SIGN_UP_ALLOW);
 });

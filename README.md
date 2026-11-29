@@ -153,6 +153,7 @@ Guidance for contributors and coding agents is in [AGENTS.md](AGENTS.md). See al
 | `BETTER_AUTH_URL`    | Optional. The app's own URL, which requests that change something must match |
 | `SIGN_UP_ALLOW`      | Optional. Who may make an account: whole addresses, comma-separated          |
 | `FORMS_EXAMPLES`     | `"1"` serves the forms in `examples/`. For development and tests only        |
+| `FORMS_DEMO`         | `"1"` is the public demo's switch. Not for a self-hosted deployment          |
 
 `pnpm dev:setup` writes a `.dev.vars` with a random secret. On a deployment, set
 `BETTER_AUTH_URL` and `SIGN_UP_ALLOW`: without the second, anyone who reaches the server can make

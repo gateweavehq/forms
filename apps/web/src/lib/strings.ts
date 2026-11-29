@@ -5,6 +5,9 @@
 export const strings = {
 	product: "Gateweave Forms",
 	tagline: "Long surveys that people finish.",
+	demo: {
+		banner: "Made-up forms, answers deleted after a day.",
+	},
 	/** At the end of a form's page: whose tool this is, in a few quiet words. */
 	madeWith: {
 		label: "Made with Gateweave Forms",
@@ -346,6 +349,9 @@ export const strings = {
 		failed: "The form could not be started. Check your connection and try again.",
 		/** The form's ceiling on new responses a minute was reached. */
 		busy: "Many people are starting this form right now. Wait a minute and press Start again.",
+		/** The demo's check has not answered yet. */
+		turnstileNeeded: "Wait for the check that you are a person, then start.",
+		turnstileFailed: "The check that you are a person could not be made. Try again.",
 		resumeTitle: "You started this form on this device",
 		resume: "Continue where you stopped",
 		startOver:

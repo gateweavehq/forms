@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
+import { demoMode } from "./demo";
 import { findForm } from "./forms";
 import {
 	completeResponse,
@@ -17,6 +18,7 @@ import {
 	saveProgress,
 	withdrawResponse,
 } from "./responses";
+import { turnstilePasses } from "./turnstile";
 
 /** The most bytes a respondent's request may have. A long text answer is a few kilobytes. */
 const MAX_BODY = 64_000;
@@ -28,6 +30,8 @@ const createBody = z.strictObject({
 	device: z.enum(["phone", "tablet", "desk"]),
 	/** Has to be `true` for a form with a consent step: nothing is stored before it is given. */
 	consent: z.boolean().optional(),
+	/** The demo's proof that a browser a person is using started the response. */
+	turnstile: z.string().min(1).max(4096).optional(),
 });
 
 const progressBody = z.strictObject({
@@ -146,6 +150,28 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 		);
 		if (form.definition.consent && body.consent !== true) {
 			throw new Refusal(400, "This form starts once its consent is given.");
+		}
+		if (demoMode()) {
+			if (!env.TURNSTILE_SECRET_KEY || !env.TURNSTILE_HOSTNAME) {
+				throw new Refusal(503, "This form cannot be started right now. Try again later.");
+			}
+			if (!body.turnstile) {
+				throw new Refusal(403, "This form first checks that a person is starting it.");
+			}
+			const passed = await turnstilePasses(
+				env.TURNSTILE_SECRET_KEY,
+				body.turnstile,
+				env.TURNSTILE_HOSTNAME,
+			);
+			if (passed === undefined) {
+				throw new Refusal(503, "This form cannot be started right now. Try again later.");
+			}
+			if (!passed) {
+				throw new Refusal(
+					403,
+					"This form could not check that a person is starting it. Try again.",
+				);
+			}
 		}
 		return json(await createResponse(createDb(env.DB), form, body.device), 201);
 	});

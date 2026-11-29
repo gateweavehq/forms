@@ -88,6 +88,42 @@
 					"migrations_dir": "apps/web/migrations"
 				}
 			]
+		},
+		// The public demo is the one deliberate exception to the rule that the examples are never
+		// deployed. It is closed to sign-up, says the answers are made up and deleted after a day,
+		// checks Turnstile before a response starts, and removes old responses every hour. Its two
+		// Turnstile values are Worker secrets: even the site key is not written here, so a fork or a
+		// self-hoster cannot accidentally reuse Gateweave's widget.
+		"demo": {
+			"name": "gateweave-forms-demo",
+			"routes": [{ "pattern": "forms-demo.gateweave.com", "custom_domain": true }],
+			"vars": { "FORMS_DEMO": "1", "TURNSTILE_HOSTNAME": "forms-demo.gateweave.com" },
+			"triggers": { "crons": ["0 * * * *"] },
+			"ratelimits": [
+				{ "name": "START_LIMIT", "namespace_id": "4778", "simple": { "limit": 120, "period": 60 } },
+				{
+					"name": "DETACHED_LIMIT",
+					"namespace_id": "4779",
+					"simple": { "limit": 60, "period": 60 }
+				},
+				{ "name": "AUTH_LIMIT", "namespace_id": "4780", "simple": { "limit": 10, "period": 60 } },
+				{
+					"name": "AUTH_SENDER_LIMIT",
+					"namespace_id": "4781",
+					"simple": { "limit": 30, "period": 60 }
+				}
+			],
+			"secrets": {
+				"required": ["BETTER_AUTH_SECRET", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"]
+			},
+			"d1_databases": [
+				{
+					"binding": "DB",
+					"database_name": "gateweave-forms-demo-eu",
+					"database_id": "ab639a75-339d-4e67-bff3-bcb2225bf5d7",
+					"migrations_dir": "apps/web/migrations"
+				}
+			]
 		}
 	}
 }

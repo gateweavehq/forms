@@ -11,10 +11,16 @@ export const getForm = createServerFn({ method: "GET" })
 	.validator(z.string().min(1).max(64))
 	.handler(async ({ data: id }) => {
 		const { findForm } = await import("#/server/forms");
+		const { turnstileSiteKey } = await import("#/server/demo");
 		const form = await findForm(id);
 		if (!form) return null;
-		if (form.state === "draft") return { state: form.state, definition: null };
-		return { state: form.state, definition: form.definition };
+		if (form.state === "draft")
+			return { state: form.state, definition: null, turnstileSiteKey: null };
+		return {
+			state: form.state,
+			definition: form.definition,
+			turnstileSiteKey: turnstileSiteKey() ?? null,
+		};
 	});
 
 /**

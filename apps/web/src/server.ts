@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import handler from "@tanstack/react-start/server-entry";
+import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
 
 /**
@@ -20,6 +21,11 @@ export default {
 		const response = await handler.fetch(request, { context: { nonce } });
 		// Vite's dev server adds inline scripts of its own for hot reload, which have no nonce.
 		if (import.meta.env.DEV) return response;
-		return withSecurityHeaders(request, response, nonce);
+		return withSecurityHeaders(request, response, nonce, demoMode());
+	},
+	async scheduled() {
+		// Only the demo may keep its examples; anywhere else a stray trigger changes nothing.
+		if (!env.DB || !demoMode()) return;
+		await deleteExpiredDemoResponses();
 	},
 } satisfies ExportedHandler<Cloudflare.Env>;

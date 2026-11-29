@@ -13,6 +13,8 @@ deployment stores, and what deleting does, is in [data.md](data.md).
 | `BETTER_AUTH_URL`    | Optional. The app's own URL, which requests that change something must match |
 | `SIGN_UP_ALLOW`      | Optional. Who may make an account: whole addresses, comma-separated          |
 | `FORMS_EXAMPLES`     | Never on a deployment. `"1"` serves the made-up forms in `examples/`         |
+| `FORMS_DEMO`         | Never for self-hosting. `"1"` is Gateweave's public demo switch              |
+| `TURNSTILE_*`        | The demo's Turnstile settings. Not used outside it                           |
 
 Set `BETTER_AUTH_URL` and `SIGN_UP_ALLOW` on anything that is reachable from outside. Without
 `SIGN_UP_ALLOW`, anyone who reaches the server can make an account and bring forms in. No email
@@ -67,9 +69,13 @@ The top level of `wrangler.jsonc` is what this deploys. To deploy an environment
 ### Gateweave's own environments
 
 Gateweave's staging is deployed by `.github/workflows/deploy.yml` after every green build of
-`main`, as Track's is: the staging environment in `wrangler.jsonc` names its Worker, its domain
-and its database's id, and the account id is the repository secret `CLOUDFLARE_ACCOUNT_ID`. A
-fork has no credentials, so the workflow does nothing there.
+`main`. Demo deploys follow the same trigger once the repository variable `FORMS_DEMO_ENABLED`
+is set to `1`. Each environment in `wrangler.jsonc` names its Worker, its
+domain and its database's id, and the account id is the repository secret
+`CLOUDFLARE_ACCOUNT_ID`. A fork has no credentials, so the workflow does nothing there. The
+demo uses a separate database and an account-managed Turnstile widget. Set
+`BETTER_AUTH_SECRET`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` on the demo Worker
+before enabling deploys. The deploy script checks the three names before applying migrations.
 
 A form cannot be opened for answers until its definition names who runs it (`controller`: a
 name and a way to reach them), which a form's Settings page can fill in. A form that was

@@ -15,5 +15,16 @@ declare namespace Cloudflare {
 		 * never on a deployment.
 		 */
 		FORMS_EXAMPLES?: string;
+		/**
+		 * `"1"` makes this the public demo: it serves the examples, closes sign-up, asks
+		 * Turnstile before a response starts, and its cron deletes what responses hold.
+		 */
+		FORMS_DEMO?: string;
+		/** Public key of the demo's Turnstile widget. */
+		TURNSTILE_SITE_KEY?: string;
+		/** Secret the demo checks the widget's tokens with. */
+		TURNSTILE_SECRET_KEY?: string;
+		/** Hostname a good token has to have been made on. */
+		TURNSTILE_HOSTNAME?: string;
 	}
 }

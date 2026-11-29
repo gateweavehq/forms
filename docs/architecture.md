@@ -129,7 +129,10 @@ and whoever took the id next would otherwise be shown them. It is a `draft` (its
 link says it is not open), `open`, or `closed` (no new responses; those begun can finish).
 
 The files in `examples/` are served only where `FORMS_EXAMPLES` is `"1"`, which development and
-the tests set. On a deployment a form exists because someone brought it in.
+the tests set, or where `FORMS_DEMO` is `"1"` on Gateweave's public demo. Any other deployment
+serves neither switch: a form exists because someone brought it in. The demo is the deliberate
+exception, closed to sign-up and with its own retention cron; `scripts/check-deploy.mjs` still
+refuses a build carrying the development switch itself.
 
 ### API
 

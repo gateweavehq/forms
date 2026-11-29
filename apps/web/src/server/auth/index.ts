@@ -28,14 +28,15 @@ function buildAuth() {
 			`SIGN_UP_ALLOW: ignored ${list.ignored.join(", ")}. Only whole addresses are taken until addresses can be verified.`,
 		);
 	}
+	const demo = env.FORMS_DEMO === "1";
 	return createAuth({
 		db,
 		secret: env.BETTER_AUTH_SECRET,
 		baseURL,
 		// A deployed Worker answers over HTTPS. Local dev has no certificate.
 		secureCookies: !baseURL && !import.meta.env.DEV,
-		mayMakeAccount: (email) => mayMakeAccount(env.SIGN_UP_ALLOW, email),
-		signUpClosed: list.closed,
+		mayMakeAccount: (email) => !demo && mayMakeAccount(env.SIGN_UP_ALLOW, email),
+		signUpClosed: demo || list.closed,
 		allowTry: async (key) => (await env.AUTH_LIMIT.limit({ key })).success,
 	});
 }
