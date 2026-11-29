@@ -12,3 +12,10 @@ BETTER_AUTH_SECRET=
 # read mail there. A listed address belongs to whoever signs up with it first.
 # Without it, anyone who reaches the server can sign up.
 # SIGN_UP_ALLOW=you@example.com, colleague@example.org
+
+# The public demo's switch and Turnstile settings are for Gateweave's own deployment. They are
+# documented here because the demo environment declares them; a self-hosted deployment uses neither.
+# FORMS_DEMO=1
+# TURNSTILE_SITE_KEY=
+# TURNSTILE_SECRET_KEY=
+# TURNSTILE_HOSTNAME=forms-demo.gateweave.com
