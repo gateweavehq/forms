@@ -387,14 +387,14 @@ describe("a statement that arrives after what it was decided on has changed", ()
 		});
 		expect((await setState(cookie, id, "closed")).status).toBe(200);
 
-		expect(await run(statements)).toEqual([0, 0, 0]);
+		expect(await run(statements)).toEqual([0, 0, 0, 0]);
 		expect(await count("response", "id", started.id)).toBe(1);
 		expect(await count("answer", "response_id", started.id)).toBe(1);
 		expect(await withdrawnCount(id)).toEqual([0]);
 
 		// The same statements, with the form open again, do what they say.
 		expect((await setState(cookie, id, "open")).status).toBe(200);
-		expect(await run(statements)).toEqual([1, 1, 1]);
+		expect(await run(statements)).toEqual([1, 1, 0, 1]);
 		expect(await count("response", "id", started.id)).toBe(0);
 		expect(await withdrawnCount(id)).toEqual([1]);
 	});
@@ -410,7 +410,7 @@ describe("a statement that arrives after what it was decided on has changed", ()
 			afterCompletion: false,
 		});
 		await complete(started);
-		expect(await run(statements)).toEqual([0, 0, 0]);
+		expect(await run(statements)).toEqual([0, 0, 0, 0]);
 		expect(await count("response", "id", started.id)).toBe(1);
 		expect(await withdrawnCount(id)).toEqual([0]);
 	});

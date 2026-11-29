@@ -400,6 +400,7 @@ export const strings = {
 		tables: {
 			response: "Once for your response",
 			answer: "For each answer you give",
+			responseSave: "For each time an answer is saved",
 			detachedAnswer: "Kept apart from your answers",
 		},
 		detachedLead:
@@ -434,6 +435,15 @@ export const strings = {
 				updatedAt: "When you gave the answer or last changed it.",
 				saveId:
 					"A random code your browser made for the last time this answer was saved, so that an answer sent twice over a poor connection is counted once. It is replaced each time, and it identifies neither you nor your device.",
+			},
+			responseSave: {
+				responseId: "Which response the saved answer belongs to.",
+				questionId: "Which question it answers.",
+				itemId: "Which item it is about, where a question is asked about several.",
+				saveId:
+					"A random code your browser made for one save, so that the same save sent twice over a poor connection is counted once even when another device saved in between. It identifies neither you nor your device.",
+				pending:
+					"Whether that save is being written right now. It is never a yes once the save's write has finished.",
 			},
 			detachedAnswer: {
 				id: "A random number. It is not a count, so it does not say in which order rows arrived.",

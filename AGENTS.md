@@ -59,9 +59,10 @@ silently.
 2. **The server decides.** Every answer is checked against the definition in
    `apps/web/src/server/responses.ts` before it is stored, and the server counts changes itself.
    What the browser checks is for the person's benefit only. The page's queue sends a save
-   again when no reply came, so a save applies once: the queue marks it, the
-   statement that writes the answer keeps the mark on the row (`answer.save_id`) and changes
-   nothing for a mark and value the row already has. The mark travels in the `X-Save` header,
+   again when no reply came, so a save applies once: the queue marks it, and the database
+   remembers each applied mark in `response_save` while the response is open, since the
+   answer's row (`answer.save_id`) can hold only the last one. A retry with an applied mark
+   changes nothing. The mark travels in the `X-Save` header,
    never in the body, and one that is missing or malformed is no mark: a page and the Worker
    can be of different versions, and the failure must be a time counted twice, never an
    answer refused. Nothing new goes into the body of a save for the same reason.

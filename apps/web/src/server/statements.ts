@@ -118,6 +118,10 @@ export function withdrawStatements(withdrawal: {
 			params: [withdrawal.responseId, may],
 		},
 		{
+			sql: `DELETE FROM response_save WHERE response_id = ?1 AND ${still}`,
+			params: [withdrawal.responseId, may],
+		},
+		{
 			sql: `DELETE FROM response WHERE id = ?1 AND ${allowed}`,
 			params: [withdrawal.responseId, may],
 		},
@@ -133,6 +137,10 @@ export function demoRetentionStatements(cutoff: number): Statement[] {
 	return [
 		{
 			sql: "DELETE FROM answer WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
+			params: [cutoff],
+		},
+		{
+			sql: "DELETE FROM response_save WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
 			params: [cutoff],
 		},
 		{ sql: "DELETE FROM response WHERE created_at < ?1", params: [cutoff] },
@@ -193,6 +201,11 @@ export function deleteFormStatements(form: { id: string; ownerId: string }): Sta
 	return [
 		{
 			sql: `DELETE FROM answer WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
+				AND ${OWNED}`,
+			params: [form.id, form.ownerId],
+		},
+		{
+			sql: `DELETE FROM response_save WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
 				AND ${OWNED}`,
 			params: [form.id, form.ownerId],
 		},

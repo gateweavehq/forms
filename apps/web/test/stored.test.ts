@@ -46,6 +46,7 @@ describe("the page that says what is stored", () => {
 		const inDatabase = [
 			...(await columnsOf("response", "response")),
 			...(await columnsOf("answer", "answer")),
+			...(await columnsOf("response_save", "responseSave")),
 			...(await columnsOf("detached_answer", "detachedAnswer")),
 		];
 		expect(described(html).sort()).toEqual(inDatabase.sort());
@@ -79,7 +80,12 @@ describe("the page that says what is stored", () => {
 		for (const pageName of Object.values(onPage)) {
 			expect(html).toContain(`data-stored="${pageName}.`);
 		}
-		expect(Object.keys(onPage).sort()).toEqual(["answer", "detached_answer", "response"]);
+		expect(Object.keys(onPage).sort()).toEqual([
+			"answer",
+			"detached_answer",
+			"response",
+			"response_save",
+		]);
 	});
 
 	it("says of the response's time of change everything that moves it", async () => {
@@ -162,7 +168,9 @@ describe("the page that says what is stored", () => {
 		expect(html).not.toContain("detachedAnswer.");
 		expect(html).toContain("You can take your answers back yourself until you finish.");
 		expect(described(html)).toHaveLength(
-			(await columnsOf("response", "r")).length + (await columnsOf("answer", "a")).length,
+			(await columnsOf("response", "r")).length +
+				(await columnsOf("answer", "a")).length +
+				(await columnsOf("response_save", "s")).length,
 		);
 	});
 

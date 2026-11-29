@@ -20,7 +20,13 @@ import {
 } from "@gateweave/forms-schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { type Database, runBatch } from "./db";
-import { answer, definition as definitions, detachedAnswer, response } from "./db/schema";
+import {
+	answer,
+	definition as definitions,
+	detachedAnswer,
+	response,
+	responseSave,
+} from "./db/schema";
 import type { Form } from "./forms";
 import { randomToken, sealSecret, secretMatches } from "./secret";
 import {
@@ -312,23 +318,36 @@ export async function saveProgress(
 	// SQLite evaluates every right-hand side of the update against the row as it was.
 	// The answer is a value of the statement (`?4`), never part of its text: the text is what a
 	// failure logs.
-	// The update's own WHERE is what recognises a save that was applied before: the row has its
-	// mark and its value already, so nothing of the row changes, its time least of all. A row
-	// with no mark (written before the column, or by an older page) and a save with none never
-	// match, and neither does a mark that comes with another value.
+	//
+	// A save the database already applied has its mark in `response_save`. The answer's row alone
+	// cannot say so after another device's save wrote the answer since, so the batch first makes
+	// the mark pending, every write asks for that pending row, and the last statement clears it.
+	// One whose row was already there stays a read that changes nothing and is answered as saved.
+	const writable = (responseAt: number, questionAt: number, itemAt: number, saveAt: number) =>
+		`(?${saveAt} IS NULL OR EXISTS (SELECT 1 FROM response_save WHERE response_id = ?${responseAt} AND question_id = ?${questionAt} AND item_id = ?${itemAt} AND save_id IS ?${saveAt} AND pending = 1))`;
 	const mark = progress.save ?? null;
+	const begin: Statement = {
+		sql: `INSERT INTO response_save (response_id, question_id, item_id, save_id, pending)
+			SELECT ?1, ?2, ?3, ?5, 1
+			WHERE ?5 IS NOT NULL AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)
+			ON CONFLICT (response_id, question_id, item_id, save_id) DO UPDATE SET pending = 1
+			WHERE EXISTS (SELECT 1 FROM answer WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3
+				AND save_id IS ?5 AND value IS NOT ?4)`,
+		params: [row.id, checked.questionId, checked.itemId, checked.value, mark],
+	};
 	const upsert: Statement = {
 		sql: `INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at, save_id)
 			SELECT ?1, ?2, ?3, ?4, ?5, 0, ?6, ?7
 			WHERE EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)
+				AND ${writable(1, 2, 3, 7)}
 			ON CONFLICT (response_id, question_id, item_id) DO UPDATE SET
 				changes = answer.changes + (CASE WHEN answer.value IS NOT NULL AND answer.value IS NOT excluded.value THEN 1 ELSE 0 END),
 				value = excluded.value,
 				active_ms = answer.active_ms + excluded.active_ms,
 				updated_at = excluded.updated_at,
 				save_id = excluded.save_id
-			WHERE excluded.save_id IS NULL OR answer.save_id IS NOT excluded.save_id
-				OR answer.value IS NOT excluded.value`,
+			WHERE (excluded.save_id IS NULL OR answer.save_id IS NOT excluded.save_id
+				OR answer.value IS NOT excluded.value) AND ${writable(1, 2, 3, 7)}`,
 		params: [
 			row.id,
 			checked.questionId,
@@ -341,13 +360,11 @@ export async function saveProgress(
 	};
 	const place: Statement = {
 		sql: `UPDATE response SET updated_at = ?2, position = COALESCE(?3, position)
-			WHERE id = ?1 AND completed_at IS NULL`,
-		params: [row.id, now, progress.position ?? null],
+			WHERE id = ?1 AND completed_at IS NULL AND ${writable(1, 4, 5, 6)}`,
+		params: [row.id, now, progress.position ?? null, checked.questionId, checked.itemId, mark],
 	};
-	// What the answer closes goes only with the answer. Each of these asks what the upsert asks:
-	// when the row already has this mark and this value, the save was applied before and is
-	// skipped, and a save that writes nothing deletes nothing either. That is why they run
-	// before the upsert, in the same batch: after it, the row has the mark whichever happened.
+	// What the answer closes goes only with the answer. A retry whose mark is already applied
+	// must not take the rows back a second time, so each delete asks for the same pending save.
 	const isSaved = (each: { questionId: string; itemId: string }) =>
 		each.questionId === checked.questionId && each.itemId === checked.itemId;
 	const taken = stale
@@ -356,36 +373,51 @@ export async function saveProgress(
 			({ questionId, itemId }): Statement => ({
 				sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3
 					AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)
-					AND (?4 IS NULL OR NOT EXISTS (SELECT 1 FROM answer
-						WHERE response_id = ?1 AND question_id = ?5 AND item_id = ?6
-							AND save_id IS ?4 AND value IS ?7))`,
-				params: [
-					row.id,
-					questionId,
-					itemId,
-					mark,
-					checked.questionId,
-					checked.itemId,
-					checked.value,
-				],
+					AND ${writable(1, 4, 5, 6)}`,
+				params: [row.id, questionId, itemId, checked.questionId, checked.itemId, mark],
 			}),
 		);
 	// The answer being saved can be one the flow does not ask: its own question is closed (a
 	// tab left open, a second device), and since it rules another it is in its own list. Its
 	// row must not stay, and it is there only once the upsert has run. So this one delete comes
-	// after the upsert, and asks nothing about the mark: sent again, the row is written and
-	// taken back again, and nothing is left either time.
+	// after the upsert, under the same pending save.
 	const takenBack = stale.filter(isSaved).map(
 		({ questionId, itemId }): Statement => ({
 			sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3
-				AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)`,
-			params: [row.id, questionId, itemId],
+				AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)
+				AND ${writable(1, 2, 3, 4)}`,
+			params: [row.id, questionId, itemId, mark],
 		}),
 	);
+	const finish: Statement = {
+		sql: `UPDATE response_save SET pending = 0
+			WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3 AND save_id IS ?4 AND pending = 1`,
+		params: [row.id, checked.questionId, checked.itemId, mark],
+	};
 	// Together or not at all: an answer without its place would resume one step behind. The
-	// place is the last statement, and its count is what says the response was still open.
-	const placed = (await runBatch(db, [...taken, upsert, ...takenBack, place])).at(-1);
-	if (placed === 0) throw new Refusal(409, "This response is complete.");
+	// place is next to last, before the mark is cleared, and its count is what says the response
+	// was still open and this save was not already applied.
+	const placed = (await runBatch(db, [begin, ...taken, upsert, ...takenBack, place, finish])).at(
+		-2,
+	);
+	if (placed === 0) {
+		const applied =
+			mark === null
+				? undefined
+				: await db
+						.select({ saveId: responseSave.saveId })
+						.from(responseSave)
+						.where(
+							and(
+								eq(responseSave.responseId, row.id),
+								eq(responseSave.questionId, checked.questionId),
+								eq(responseSave.itemId, checked.itemId),
+								eq(responseSave.saveId, mark),
+							),
+						)
+						.get();
+		if (!applied) throw new Refusal(409, "This response is complete.");
+	}
 }
 
 /** For each definition, the ids of the questions some other question's rule looks at. */
@@ -432,6 +464,9 @@ export async function completeResponse(
 			.update(response)
 			.set({ completedAt: now, updatedAt: now })
 			.where(and(eq(response.id, row.id), isNull(response.completedAt))),
+		// A save mark is needed only to recognise retries of an open response. Completion is
+		// the last point one can apply, so its rows end in the same batch.
+		db.delete(responseSave).where(eq(responseSave.responseId, row.id)),
 		// Deleted, not kept with a mark: a mark is something every export and every count
 		// would have to remember, and one that forgot would report them as given.
 		...stale.map(({ questionId, itemId }) =>
