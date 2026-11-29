@@ -48,7 +48,7 @@ const exampleForms = readExamples();
 
 /** The examples, when this deployment serves them. */
 export function examples(): Definition[] {
-	return env.FORMS_EXAMPLES === "1" ? [...exampleForms.values()] : [];
+	return env.FORMS_EXAMPLES === "1" || env.FORMS_DEMO === "1" ? [...exampleForms.values()] : [];
 }
 
 /** The hash that names a definition's content: SHA-256 of its JSON, in hex. */

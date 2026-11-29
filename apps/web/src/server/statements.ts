@@ -105,6 +105,22 @@ export function withdrawStatements(withdrawal: {
 }
 
 /**
+ * Deletes the demo's old responses. The answers go first and by name, not left to the table's
+ * ON DELETE. What is kept apart has no time by design, so the demo deletes all of it every
+ * time: never with an added time that would pair it more closely with its response.
+ */
+export function demoRetentionStatements(cutoff: number): Statement[] {
+	return [
+		{
+			sql: "DELETE FROM answer WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
+			params: [cutoff],
+		},
+		{ sql: "DELETE FROM response WHERE created_at < ?1", params: [cutoff] },
+		{ sql: "DELETE FROM detached_answer", params: [] },
+	];
+}
+
+/**
  * Gives a form a new definition: the definition's row, and the form pointing at it. Both only
  * while the form is still there, still this account's, and (for a definition that does not say
  * who runs the form) not open. The row is conditional as well as the pointer: a definition

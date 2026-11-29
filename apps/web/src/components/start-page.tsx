@@ -15,6 +15,7 @@ import { AboutForm } from "./about-form";
 import { Button } from "./button";
 import { MadeWith } from "./card-frame";
 import { RichTextView } from "./rich-text";
+import { Turnstile } from "./turnstile";
 import { consentAddress } from "./your-answers";
 
 /**
@@ -24,10 +25,13 @@ import { consentAddress } from "./your-answers";
 export function StartPage({
 	definition,
 	closed = false,
+	turnstileSiteKey,
 }: {
 	definition: Definition;
 	/** The form takes no new responses. One already begun on this device can still be finished. */
 	closed?: boolean;
+	/** The demo's Turnstile key. Where it is set, Start waits for the token it makes. */
+	turnstileSiteKey?: string | null;
 }) {
 	const navigate = useNavigate();
 	const { consent } = definition;
@@ -37,6 +41,8 @@ export function StartPage({
 	// The page arrives as HTML before its script runs. Until then a press on Start would submit
 	// the form the browser's own way and reload the page, so the button waits for the script.
 	const [ready, setReady] = useState(false);
+	const [turnstileToken, setTurnstileToken] = useState<string>();
+	const [turnstileReset, setTurnstileReset] = useState(0);
 	const box = useRef<HTMLInputElement>(null);
 	const problemId = useId();
 
@@ -60,6 +66,10 @@ export function StartPage({
 			box.current?.focus();
 			return;
 		}
+		if (turnstileSiteKey && !turnstileToken) {
+			setProblem(strings.start.turnstileNeeded);
+			return;
+		}
 		setStarting(true);
 		setProblem(undefined);
 		try {
@@ -67,11 +77,15 @@ export function StartPage({
 				definition.id,
 				deviceClass(window.innerWidth),
 				consent !== undefined,
+				turnstileToken,
 			);
 			rememberResponse(definition.id, started);
 			await open(started);
 		} catch (error) {
 			setStarting(false);
+			setTurnstileToken(undefined);
+			// A token is good once, so a start that failed gets the widget again for the next one.
+			setTurnstileReset((reset) => reset + 1);
 			const busy = error instanceof RequestFailed && error.status === 429;
 			setProblem(busy ? strings.start.busy : strings.start.failed);
 		}
@@ -148,6 +162,17 @@ export function StartPage({
 							</>
 						) : (
 							<p className="text-muted-foreground">{strings.start.saved}</p>
+						)}
+						{!closed && turnstileSiteKey && (
+							<Turnstile
+								key={turnstileReset}
+								siteKey={turnstileSiteKey}
+								onToken={setTurnstileToken}
+								onProblem={() => {
+									setTurnstileToken(undefined);
+									setProblem(strings.start.turnstileFailed);
+								}}
+							/>
 						)}
 						{problem && (
 							<p id={problemId} role="alert" className="font-medium text-destructive">

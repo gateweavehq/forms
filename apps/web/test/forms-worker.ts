@@ -59,6 +59,7 @@ export async function startForms({
 			handleStructuredLogs: (log) => {
 				logs.push(log);
 			},
+			unsafeTriggerHandlers: true,
 			workers: [
 				{
 					name: "forms",
@@ -86,8 +87,23 @@ export async function startForms({
 							simple: { limit: sendersPerMinute, period: 60 },
 						},
 					},
-					outboundService: (request: Request) => {
+					outboundService: async (request: Request) => {
 						outbound.push(request.url);
+						if (request.url === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
+							const sent = new URLSearchParams(await request.text());
+							const secret = settings.TURNSTILE_SECRET_KEY;
+							const token = sent.get("response");
+							const checked =
+								secret !== undefined && sent.get("secret") === secret && token !== "wrong-token";
+							return Response.json({
+								success: checked,
+								action: token === "wrong-action-token" ? "other-action" : "start-response",
+								hostname:
+									token === "wrong-hostname-token"
+										? "other.example.test"
+										: settings.TURNSTILE_HOSTNAME,
+							});
+						}
 						return new Response("Outbound requests are blocked in this test", { status: 502 });
 					},
 				},
@@ -133,6 +149,14 @@ export async function startForms({
 		logs,
 		/** URLs the Worker tried to fetch from outside. */
 		outbound,
+		/** Runs the Worker's scheduled handler once, as its cron does. */
+		async scheduled(time = Date.now()): Promise<void> {
+			const response = await mf.dispatchFetch(
+				new URL(`/cdn-cgi/local/scheduled?time=${time}&cron=0%20*%20*%20*%20*`, origin),
+				{ method: "POST" },
+			);
+			if (response.status !== 200) throw new Error(`The scheduled run failed: ${response.status}`);
+		},
 		dispose: () => mf.dispose(),
 	};
 }

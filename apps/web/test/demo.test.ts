@@ -1,0 +1,165 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { authPost, newPerson } from "./accounts";
+import { type Forms, startForms } from "./forms-worker";
+
+const json = { "Content-Type": "application/json" };
+const settings = {
+	FORMS_DEMO: "1",
+	TURNSTILE_SITE_KEY: "site-key",
+	TURNSTILE_SECRET_KEY: "turnstile-secret",
+	TURNSTILE_HOSTNAME: "forms-demo.gateweave.com",
+};
+
+let forms: Forms;
+
+beforeAll(async () => {
+	forms = await startForms({ settings });
+});
+afterAll(() => forms.dispose());
+
+function post(path: string, body: unknown) {
+	return forms.fetch(path, {
+		method: "POST",
+		headers: json,
+		body: JSON.stringify(body),
+	});
+}
+
+function start(token?: string) {
+	return post("/api/forms/home-baking/responses", {
+		device: "desk",
+		consent: true,
+		...(token ? { turnstile: token } : {}),
+	});
+}
+
+describe("the public demo", () => {
+	it("serves the examples behind its banner", async () => {
+		const page = await forms.fetch("/");
+		expect(page.status).toBe(200);
+		const html = await page.text();
+		expect(html).toContain("Made-up forms, answers deleted after a day.");
+		expect(html).toContain("home-baking");
+		const policy = page.headers.get("Content-Security-Policy") ?? "";
+		expect(policy).toContain("script-src 'self' ");
+		expect(policy).toContain("https://challenges.cloudflare.com");
+		expect(policy).toContain("connect-src 'self' https://challenges.cloudflare.com");
+		expect(policy).toContain("frame-src https://challenges.cloudflare.com");
+	});
+
+	it("closes sign-up even without an allow-list setting", async () => {
+		const response = await authPost(forms, "/sign-up/email", newPerson());
+		expect(response.status).toBe(403);
+		expect(await response.text()).toContain("SIGN_UP_CLOSED");
+	});
+
+	it("does not start a response without a Turnstile token Cloudflare accepts", async () => {
+		const before = forms.outbound.length;
+		expect((await start()).status).toBe(403);
+		expect(forms.outbound.length).toBe(before);
+
+		expect((await start("wrong-token")).status).toBe(403);
+		expect(forms.outbound.at(-1)).toBe("https://challenges.cloudflare.com/turnstile/v0/siteverify");
+
+		for (const token of ["wrong-action-token", "wrong-hostname-token"]) {
+			expect((await start(token)).status).toBe(403);
+		}
+
+		const started = await start("valid-token");
+		expect(started.status).toBe(201);
+	});
+
+	it("refuses to start while its Turnstile secrets are not set", async () => {
+		const unready = await startForms({ settings: { FORMS_DEMO: "1" } });
+		try {
+			const response = await unready.fetch("/api/forms/home-baking/responses", {
+				method: "POST",
+				headers: json,
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "valid-token" }),
+			});
+			expect(response.status).toBe(503);
+		} finally {
+			await unready.dispose();
+		}
+	});
+
+	it("deletes responses over a day old on its cron, with their answers", async () => {
+		const started = await start("valid-token");
+		expect(started.status).toBe(201);
+		const response = (await started.json()) as { id: string; secret: string };
+		const saved = await forms.fetch(`/api/responses/${response.id}/progress`, {
+			method: "POST",
+			headers: { ...json, Authorization: `Bearer ${response.secret}` },
+			body: JSON.stringify({
+				answer: { question: "often", value: { option: "weekly" }, activeMs: 1_000 },
+			}),
+		});
+		expect(saved.status).toBe(200);
+		expect(
+			(await post("/api/forms/home-baking/detached", { answers: { email: "a@example.test" } }))
+				.status,
+		).toBe(201);
+
+		const now = Date.now();
+		const old = now - 24 * 60 * 60 * 1000 - 1;
+		await forms.db
+			.prepare("UPDATE response SET created_at = ?, updated_at = ? WHERE id = ?")
+			.bind(old, old, response.id)
+			.run();
+		const recent = await start("valid-token");
+		expect(recent.status).toBe(201);
+		const kept = (await recent.json()) as { id: string };
+
+		await forms.scheduled(now);
+
+		expect(
+			await forms.db
+				.prepare("SELECT count(*) AS n FROM response WHERE id = ?")
+				.bind(response.id)
+				.first<{ n: number }>(),
+		).toEqual({ n: 0 });
+		expect(
+			await forms.db
+				.prepare("SELECT count(*) AS n FROM answer WHERE response_id = ?")
+				.bind(response.id)
+				.first<{ n: number }>(),
+		).toEqual({ n: 0 });
+		expect(
+			await forms.db.prepare("SELECT count(*) AS n FROM detached_answer").first<{ n: number }>(),
+		).toEqual({ n: 0 });
+		expect(
+			await forms.db
+				.prepare("SELECT count(*) AS n FROM response WHERE id = ?")
+				.bind(kept.id)
+				.first<{ n: number }>(),
+		).toEqual({ n: 1 });
+	});
+
+	it("leaves old responses alone anywhere the demo switch is off", async () => {
+		const plain = await startForms();
+		try {
+			const started = await plain.fetch("/api/forms/home-baking/responses", {
+				method: "POST",
+				headers: json,
+				body: JSON.stringify({ device: "desk", consent: true }),
+			});
+			expect(started.status).toBe(201);
+			const response = (await started.json()) as { id: string };
+			const now = Date.now();
+			const old = now - 24 * 60 * 60 * 1000 - 1;
+			await plain.db
+				.prepare("UPDATE response SET created_at = ?, updated_at = ? WHERE id = ?")
+				.bind(old, old, response.id)
+				.run();
+			await plain.scheduled(now);
+			expect(
+				await plain.db
+					.prepare("SELECT count(*) AS n FROM response WHERE id = ?")
+					.bind(response.id)
+					.first<{ n: number }>(),
+			).toEqual({ n: 1 });
+		} finally {
+			await plain.dispose();
+		}
+	});
+});

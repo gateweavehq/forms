@@ -1,10 +1,12 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { Notice } from "#/components/notice";
+import { getDemoMode } from "#/lib/demo";
 import { strings } from "#/lib/strings";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
+	loader: async () => ({ demo: await getDemoMode() }),
 	head: () => ({
 		meta: [
 			{ charSet: "utf-8" },
@@ -25,12 +27,18 @@ export const Route = createRootRoute({
 });
 
 function RootDocument({ children }: { children: ReactNode }) {
+	const { demo } = Route.useLoaderData();
 	return (
 		<html lang="en">
 			<head>
 				<HeadContent />
 			</head>
 			<body>
+				{demo && (
+					<div className="border-b bg-accent px-4 py-2 text-center text-sm font-medium">
+						{strings.demo.banner}
+					</div>
+				)}
 				{children}
 				<Scripts />
 			</body>

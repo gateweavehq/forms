@@ -12,14 +12,16 @@ export function newNonce(): string {
  * Nothing may frame a page yet. Embedding a form in another site is planned, with a list of
  * allowed sites per form, and that list is what will go into `frame-ancestors` then.
  */
-export function contentSecurityPolicy(nonce: string): string {
+export function contentSecurityPolicy(nonce: string, turnstile = false): string {
+	const cloudflare = "https://challenges.cloudflare.com";
 	return [
 		"default-src 'none'",
-		`script-src 'self' 'nonce-${nonce}'`,
+		`script-src 'self' 'nonce-${nonce}'${turnstile ? ` ${cloudflare}` : ""}`,
 		"style-src 'self'",
 		"img-src 'self' data:",
 		"font-src 'self'",
-		"connect-src 'self'",
+		`connect-src 'self'${turnstile ? ` ${cloudflare}` : ""}`,
+		...(turnstile ? [`frame-src ${cloudflare}`] : []),
 		"frame-ancestors 'none'",
 		"base-uri 'none'",
 		"form-action 'self'",
@@ -27,7 +29,12 @@ export function contentSecurityPolicy(nonce: string): string {
 }
 
 /** Adds the headers every response gets, and the ones a page gets, to what the app answered. */
-export function withSecurityHeaders(request: Request, response: Response, nonce: string): Response {
+export function withSecurityHeaders(
+	request: Request,
+	response: Response,
+	nonce: string,
+	turnstile = false,
+): Response {
 	const secured = new Response(response.body, response);
 	const { headers } = secured;
 	headers.set("X-Content-Type-Options", "nosniff");
@@ -44,7 +51,7 @@ export function withSecurityHeaders(request: Request, response: Response, nonce:
 		headers.get("Content-Type")?.startsWith("text/html") &&
 		!headers.has("Content-Security-Policy")
 	) {
-		headers.set("Content-Security-Policy", contentSecurityPolicy(nonce));
+		headers.set("Content-Security-Policy", contentSecurityPolicy(nonce, turnstile));
 		// For browsers that predate `frame-ancestors`.
 		headers.set("X-Frame-Options", "DENY");
 		// The page carries this response's nonce.

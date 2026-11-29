@@ -92,9 +92,16 @@ export async function startResponse(
 	formId: string,
 	device: DeviceClass,
 	consent: boolean,
+	turnstile?: string,
 ): Promise<Started> {
 	const path = `/api/forms/${encodeURIComponent(formId)}/responses`;
-	return startedSchema.parse(await post(path, { device, ...(consent ? { consent } : {}) }));
+	return startedSchema.parse(
+		await post(path, {
+			device,
+			...(consent ? { consent } : {}),
+			...(turnstile ? { turnstile } : {}),
+		}),
+	);
 }
 
 /** A response's answers and position, or nothing when the id or the secret is not right. */
