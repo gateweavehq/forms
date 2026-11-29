@@ -46,6 +46,13 @@ describe("CSV", () => {
 describe("the wide export", () => {
 	const csv = responsesCsv(games, responses);
 
+	it("escapes a response id that starts with a hyphen", () => {
+		const [first] = responses;
+		if (!first) throw new Error("The first response fixture is missing");
+		const exported = responsesCsv(games, [{ ...first, id: "-example" }]);
+		expect(lines(exported)[1]).toMatch(/^'-example,desk,/);
+	});
+
 	it("has a column for each thing asked, an item's questions under the item", () => {
 		expect(lines(csv)[0]).toBe(
 			[
