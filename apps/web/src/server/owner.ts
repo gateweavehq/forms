@@ -7,7 +7,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { type ImportReport, importTally } from "@gateweave/forms-tally-import";
-import { and, count, eq, inArray, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, ne, notExists, sql } from "drizzle-orm";
 import type { CurrentUser } from "./auth";
 import { type Database, runBatch } from "./db";
 import {
@@ -382,7 +382,10 @@ export async function setState(db: Database, row: FormRow, state: FormState): Pr
 		// a retried send from a second one have done their job and are dropped.
 		[changed] = await db.batch([
 			change,
-			db.update(detachedAnswer).set({ saveId: null }).where(eq(detachedAnswer.formId, row.id)),
+			db
+				.update(detachedAnswer)
+				.set({ saveId: null })
+				.where(and(eq(detachedAnswer.formId, row.id), isNotNull(detachedAnswer.saveId))),
 		]);
 	} else {
 		changed = await change;

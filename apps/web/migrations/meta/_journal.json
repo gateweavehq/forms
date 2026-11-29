@@ -71,6 +71,13 @@
       "when": 1795960276106,
       "tag": "0009_response_save_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795964713509,
+      "tag": "0010_detached_live_save_index",
+      "breakpoints": true
     }
   ]
 }

@@ -21,7 +21,7 @@ const FORM_OPEN = "EXISTS (SELECT 1 FROM form WHERE id = ?2 AND state = 'open')"
 
 /** A marked send owns one slot in its form, regardless of the answers in a later request. */
 const DETACHED_SAVE_UNUSED = `(?4 IS NULL OR NOT EXISTS (
-	SELECT 1 FROM detached_answer WHERE form_id = ?2 AND save_id IS ?4))`;
+	SELECT 1 FROM detached_answer WHERE form_id = ?2 AND save_id = ?4))`;
 
 /**
  * Starts a response to a form that has a row: its definition, kept once per content, and the

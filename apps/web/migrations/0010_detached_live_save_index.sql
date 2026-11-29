@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `detached_answer_live_save_idx` ON `detached_answer` (`form_id`,`save_id`) WHERE "detached_answer"."save_id" is not null;
