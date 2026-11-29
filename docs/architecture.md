@@ -585,7 +585,8 @@ makes its database without `createDb`, which refuses a stand-in that is no bindi
   own numbering is the order of arrival, which would pair each row with the response completed
   just before it. A send whose reply is lost can be retried: the page gives it a random mark of
   its own (`X-Detached-Save`, never one of the response answers' save marks), and the server
-  stores the same mark with the same answers once. The mark is not derivable from the response
+  stores the same mark with the same answers once. Changed answers need a new mark, so two rows
+  for the same form never share it. The mark is not derivable from the response
   and is dropped when the form closes, when no new detached answer can arrive, or with the row.
 
 ### What an operator or an owner could still infer

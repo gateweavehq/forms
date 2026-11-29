@@ -584,17 +584,24 @@ describe("answers a form keeps apart", () => {
 				save_id === "x0123456789abcdef0123456789abcdef",
 		);
 		expect(matches).toHaveLength(1);
-		const changed = await forms.fetch("/api/forms/home-baking/detached", {
+		const changedBody = JSON.stringify({ answers: { email: "changed@example.test" } });
+		const reused = await forms.fetch("/api/forms/home-baking/detached", {
 			method: "POST",
 			headers,
-			body: JSON.stringify({ answers: { email: "changed@example.test" } }),
+			body: changedBody,
+		});
+		expect(reused.status).toBe(409);
+		const changed = await forms.fetch("/api/forms/home-baking/detached", {
+			method: "POST",
+			headers: { ...headers, "X-Detached-Save": "x11111111111111111111111111111111" },
+			body: changedBody,
 		});
 		expect(changed.status).toBe(201);
 		expect(
 			(await rows("detached_answer")).filter(
 				({ save_id }) => save_id === "x0123456789abcdef0123456789abcdef",
 			),
-		).toHaveLength(2);
+		).toHaveLength(1);
 	});
 
 	it("are not numbered in the order they arrive", async () => {

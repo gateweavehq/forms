@@ -102,6 +102,12 @@ describe("the send's mark", () => {
 			});
 			expect(sent.status).toBe(201);
 		}
+		const reused = await forms.fetch(`/api/forms/${retryForm}/detached`, {
+			method: "POST",
+			headers,
+			body: JSON.stringify({ answers: { email: address(21) } }),
+		});
+		expect(reused.status).toBe(409);
 		const count = async (save: "marked" | "clear") =>
 			(
 				await forms.db

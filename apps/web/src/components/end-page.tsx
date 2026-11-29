@@ -246,8 +246,9 @@ function DetachedForm({ definition }: { definition: Definition }) {
 			setState("sent");
 		} catch (error) {
 			const status = error instanceof RequestFailed ? error.status : 0;
-			// The form was closed after this person finished. Their response is stored; this
-			// part is not, and trying again would not change that, so it is said and not offered.
+			if (status === 409) sendMark.current = undefined;
+			// Closing clears retry marks. A lost reply may have followed a successful write,
+			// so the page can only report that it received no confirmation for this send.
 			setState(status === 404 ? "closed" : status === 429 ? "busy" : "failed");
 		}
 	};

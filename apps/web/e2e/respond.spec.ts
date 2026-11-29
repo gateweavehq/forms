@@ -481,6 +481,27 @@ test("gives changed detached answers a mark of their own", async ({ page }) => {
 	expect(sends[1]).not.toBe(sends[0]);
 });
 
+test("refreshes the detached send mark after a conflict", async ({ page }) => {
+	await start(page);
+	await skipTo(page, "Thank you");
+	const sends: string[] = [];
+	await page.route("**/api/forms/*/detached", async (route) => {
+		sends.push(route.request().headers()["x-detached-save"] ?? "");
+		if (sends.length === 1) await route.fulfill({ status: 409, json: {} });
+		else await route.continue();
+	});
+
+	await page.getByRole("textbox").fill("conflict@example.test");
+	await page.getByRole("button", { name: "Send" }).click();
+	await expect(page.getByRole("alert")).toBeVisible();
+	await page.getByRole("button", { name: "Send" }).click();
+	await expect(page.getByText("Sent. Thank you.")).toBeVisible();
+
+	expect(sends).toHaveLength(2);
+	for (const mark of sends) expect(mark).toMatch(/^x[0-9a-f]{32}$/);
+	expect(sends[1]).not.toBe(sends[0]);
+});
+
 test("keeps what is on the card when the tab is hidden for good", async ({ page }) => {
 	await start(page);
 	await forward(page);

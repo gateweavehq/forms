@@ -636,7 +636,7 @@ export const strings = {
 		send: "Send",
 		sendFailed: "This could not be sent. Check your connection and try again.",
 		sendBusy: "Many people are sending this right now. Wait a minute and press Send again.",
-		detachedClosed: "This form has closed in the meantime, so this was not stored.",
+		detachedClosed: "The form closed before we could confirm this separate send.",
 		sent: "Sent. Thank you.",
 		/** The person's own answers, to look over. Closed until asked for. */
 		answersTitle: "What you answered",

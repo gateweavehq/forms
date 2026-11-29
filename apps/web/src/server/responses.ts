@@ -537,30 +537,21 @@ export async function saveDetached(
 	}
 	if (Object.keys(kept).length === 0) throw new Refusal(400, "There is nothing to store.");
 	const row = { id: randomRowId(), formId: form.definition.id, answers: stableJson(kept) };
-	const alreadyKept = async () => {
-		if (!save) return false;
-		const found = await db
-			.select({ id: detachedAnswer.id })
-			.from(detachedAnswer)
-			.where(
-				and(
-					eq(detachedAnswer.formId, row.formId),
-					eq(detachedAnswer.answers, row.answers),
-					eq(detachedAnswer.saveId, save),
-				),
-			)
-			.get();
-		return found !== undefined;
-	};
-	if (form.ownerId === null) {
-		await runBatch(db, [keepApartExampleStatement({ ...row, save })]);
-		return;
+	// The statement rechecks that the form is open and reserves the mark in the same write.
+	// Examples have no form row, so only the mark is checked there.
+	const insert = form.ownerId === null ? keepApartExampleStatement : keepApartStatement;
+	const [stored] = await runBatch(db, [insert({ ...row, save })]);
+	if (stored) return;
+
+	const previous = save
+		? await db
+				.select({ answers: detachedAnswer.answers })
+				.from(detachedAnswer)
+				.where(and(eq(detachedAnswer.formId, row.formId), eq(detachedAnswer.saveId, save)))
+				.get()
+		: undefined;
+	if (!previous) throw new Refusal(404, "There is no such form.");
+	if (previous.answers !== row.answers) {
+		throw new Refusal(409, "This send was already used for different answers. Try again.");
 	}
-	// Only while the form is open, asked by the statement: one closed or deleted since it was
-	// read takes no more rows. A row under a deleted form's id would be nobody's to delete.
-	// A send whose reply was lost can arrive again: the same random mark with the same answers
-	// is the row already kept, not another one. The mark is made for these answers alone and
-	// is dropped when the form closes, so it never becomes a way back to the response.
-	const [stored] = await runBatch(db, [keepApartStatement({ ...row, save })]);
-	if (!stored && !(await alreadyKept())) throw new Refusal(404, "There is no such form.");
 }

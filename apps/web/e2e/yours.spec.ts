@@ -124,23 +124,30 @@ test("gives the consent text on a page of its own, to print or keep", async ({ p
 	await expect(page.getByText(CONSENT)).toBeVisible();
 });
 
-test("says so calmly when the form was closed before the address for the results was sent", async ({
-	page,
-}) => {
+test("says when a closed form leaves the separate send unconfirmed", async ({ page }) => {
 	await start(page);
 	await skipTo(page, "Thank you");
-	// As the server answers once the form's owner has closed it: the same as for no form.
-	await page.route("**/api/forms/*/detached", (route) =>
-		route.fulfill({
+	let firstStatus: number | undefined;
+	await page.route("**/api/forms/*/detached", async (route) => {
+		if (firstStatus === undefined) {
+			const stored = await route.fetch();
+			firstStatus = stored.status();
+			await route.fulfill({ response: stored, status: 500 });
+			return;
+		}
+		await route.fulfill({
 			status: 404,
 			contentType: "application/json",
 			body: JSON.stringify({ error: "There is no such form." }),
-		}),
-	);
+		});
+	});
 	await page.getByRole("textbox").fill("reader@example.test");
 	await page.getByRole("button", { name: "Send" }).click();
+	await expect(page.getByRole("alert")).toBeVisible();
+	expect(firstStatus).toBe(201);
+	await page.getByRole("button", { name: "Send" }).click();
 	await expect(page.getByRole("status")).toHaveText(
-		"This form has closed in the meantime, so this was not stored.",
+		"The form closed before we could confirm this separate send.",
 	);
 	// Nothing to try again, and nothing that reads as a fault.
 	await expect(page.getByRole("alert")).toHaveCount(0);
