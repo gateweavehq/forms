@@ -1,4 +1,12 @@
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { isNotNull } from "drizzle-orm";
+import {
+	index,
+	integer,
+	primaryKey,
+	sqliteTable,
+	text,
+	uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { user } from "./auth-schema";
 
 /**
@@ -172,7 +180,12 @@ export const detachedAnswer = sqliteTable(
 		 */
 		saveId: text("save_id"),
 	},
-	(table) => [index("detached_answer_form_idx").on(table.formId)],
+	(table) => [
+		index("detached_answer_form_idx").on(table.formId),
+		uniqueIndex("detached_answer_live_save_idx")
+			.on(table.formId, table.saveId)
+			.where(isNotNull(table.saveId)),
+	],
 );
 
 /**
