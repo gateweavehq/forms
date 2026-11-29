@@ -23,6 +23,7 @@ export async function turnstilePasses(
 			method: "POST",
 			headers: { "Content-Type": "application/x-www-form-urlencoded" },
 			body: new URLSearchParams({ secret, response: token }),
+			redirect: "manual",
 			signal: AbortSignal.timeout(5_000),
 		});
 	} catch {

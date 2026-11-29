@@ -26,7 +26,7 @@ const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render
 let loading: Promise<void> | undefined;
 
 /** Loads Cloudflare's script once. The CSP allows this host only where the demo asks for it. */
-function loadTurnstile(): Promise<void> {
+export function loadTurnstile(): Promise<void> {
 	if (window.turnstile) return Promise.resolve();
 	loading ??= new Promise((resolve, reject) => {
 		const existing = document.getElementById(SCRIPT_ID);
@@ -37,17 +37,18 @@ function loadTurnstile(): Promise<void> {
 			script.src = SCRIPT_SRC;
 			script.async = true;
 			script.defer = true;
-			document.head.appendChild(script);
 		}
 		script.addEventListener("load", () => resolve(), { once: true });
 		script.addEventListener(
 			"error",
 			() => {
+				script.remove();
 				loading = undefined;
 				reject(new Error("turnstile script failed"));
 			},
 			{ once: true },
 		);
+		if (!existing) document.head.appendChild(script);
 	});
 	return loading;
 }

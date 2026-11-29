@@ -29,6 +29,16 @@ describe("the check a deploy runs on its build", () => {
 		expect(check({ vars: { SIGN_UP_ALLOW: "ada@example.test" } }, "other.json").status).toBe(0);
 	});
 
+	it("reserves demo retention and examples for the dedicated Demo Worker", () => {
+		const vars = { FORMS_DEMO: "1" };
+		const staging = check({ name: "gateweave-forms-staging", vars }, "staging-demo.json");
+		expect(staging.status).toBe(1);
+		expect(staging.stderr).toContain(
+			"FORMS_DEMO requires the separate gateweave-forms-demo Worker",
+		);
+		expect(check({ name: "gateweave-forms-demo", vars }, "demo.json").status).toBe(0);
+	});
+
 	it("stops when there is no build to check", () => {
 		const result = check(undefined, "missing.json");
 		expect(result.status).toBe(1);

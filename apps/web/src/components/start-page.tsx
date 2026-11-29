@@ -43,6 +43,7 @@ export function StartPage({
 	const [ready, setReady] = useState(false);
 	const [turnstileToken, setTurnstileToken] = useState<string>();
 	const [turnstileReset, setTurnstileReset] = useState(0);
+	const [turnstileFailed, setTurnstileFailed] = useState(false);
 	const box = useRef<HTMLInputElement>(null);
 	const problemId = useId();
 
@@ -67,6 +68,10 @@ export function StartPage({
 			return;
 		}
 		if (turnstileSiteKey && !turnstileToken) {
+			if (turnstileFailed) {
+				setTurnstileFailed(false);
+				setTurnstileReset((reset) => reset + 1);
+			}
 			setProblem(strings.start.turnstileNeeded);
 			return;
 		}
@@ -167,9 +172,13 @@ export function StartPage({
 							<Turnstile
 								key={turnstileReset}
 								siteKey={turnstileSiteKey}
-								onToken={setTurnstileToken}
+								onToken={(token) => {
+									setTurnstileToken(token);
+									if (token) setTurnstileFailed(false);
+								}}
 								onProblem={() => {
 									setTurnstileToken(undefined);
+									setTurnstileFailed(true);
 									setProblem(strings.start.turnstileFailed);
 								}}
 							/>

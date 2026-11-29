@@ -68,12 +68,14 @@ The top level of `wrangler.jsonc` is what this deploys. To deploy an environment
 
 ### Gateweave's own environments
 
-Gateweave's staging and demo are deployed by `.github/workflows/deploy.yml` after every green
-build of `main`, as Track's is: each environment in `wrangler.jsonc` names its Worker, its
+Gateweave's staging is deployed by `.github/workflows/deploy.yml` after every green build of
+`main`. Demo deploys follow the same trigger once the repository variable `FORMS_DEMO_ENABLED`
+is set to `1`. Each environment in `wrangler.jsonc` names its Worker, its
 domain and its database's id, and the account id is the repository secret
 `CLOUDFLARE_ACCOUNT_ID`. A fork has no credentials, so the workflow does nothing there. The
-demo's Worker secrets are `BETTER_AUTH_SECRET`, `TURNSTILE_SITE_KEY` and
-`TURNSTILE_SECRET_KEY`; its database and widget are account resources outside this repository.
+demo uses a separate database and an account-managed Turnstile widget. Set
+`BETTER_AUTH_SECRET`, `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` on the demo Worker
+before enabling deploys. The deploy script checks the three names before applying migrations.
 
 A form cannot be opened for answers until its definition names who runs it (`controller`: a
 name and a way to reach them), which a form's Settings page can fill in. A form that was

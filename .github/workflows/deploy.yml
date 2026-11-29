@@ -48,7 +48,8 @@ jobs:
     if: >-
       github.repository == 'gateweavehq/forms' &&
       github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.conclusion == 'success'
+      github.event.workflow_run.conclusion == 'success' &&
+      vars.FORMS_DEMO_ENABLED == '1'
     runs-on: ubuntu-latest
     environment:
       name: demo

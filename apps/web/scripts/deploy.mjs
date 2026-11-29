@@ -61,13 +61,12 @@ function databaseExists() {
 	return listed.some(({ name }) => name === database.database_name);
 }
 
-function workerExists() {
+function listWorkerSecrets() {
 	try {
-		ask(["secret", "list", "--format", "json"]);
-		return true;
+		return ask(["secret", "list", "--format", "json"]);
 	} catch (error) {
 		// Anything else, such as a network error, stops the deploy rather than replace a secret.
-		if (/Worker ".+" not found/.test(error.stderr ?? "")) return false;
+		if (/Worker ".+" not found/.test(error.stderr ?? "")) return null;
 		throw error;
 	}
 }
@@ -80,9 +79,19 @@ execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
 	cwd: web,
 	stdio: "inherit",
 });
+const existingSecrets = listWorkerSecrets();
+if (process.env.CLOUDFLARE_ENV === "demo") {
+	const secrets = new Set(JSON.parse(existingSecrets ?? "[]").map(({ name }) => name));
+	const missing = ["BETTER_AUTH_SECRET", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"].filter(
+		(name) => !secrets.has(name),
+	);
+	if (missing.length > 0) {
+		throw new Error(`Set the demo Worker secrets before deploying: ${missing.join(", ")}.`);
+	}
+}
 const exists = databaseExists();
 if (exists) migrate();
-if (workerExists()) {
+if (existingSecrets !== null) {
 	wrangler(["deploy"]);
 } else {
 	const directory = mkdtempSync(join(tmpdir(), "forms-deploy-"));
