@@ -129,7 +129,8 @@ export async function startForms({
 			const response = await mf.dispatchFetch(new URL(path, origin), {
 				method: init.method,
 				headers: [...new Headers(init.headers)],
-				body: init.body as string | undefined,
+				body: init.body as string | ReadableStream<Uint8Array> | undefined,
+				duplex: "half",
 				redirect: "manual",
 			});
 			const headers = new Headers();

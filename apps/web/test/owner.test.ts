@@ -227,12 +227,14 @@ describe("bringing a form in", () => {
 		expect(await formRow(own.id)).toMatchObject({ title: "Plants at home" });
 	});
 
-	it("takes nothing larger than a form can be", async () => {
+	it("refuses an upload once the body passes the size limit", async () => {
 		const cookie = await signUp(forms);
-		const response = await call(cookie, "POST", "preview", {
-			kind: "definition",
-			text: "x".repeat(4_100_000),
-		});
+		const upload = new Blob([JSON.stringify({ kind: "definition", text: "x".repeat(4_100_000) })]);
+		// Stream without a length so the test receives the response after the Worker reads the body.
+		const response = await forms.fetch(
+			"/api/owner/preview",
+			as(cookie, { method: "POST", body: upload.stream() }),
+		);
 		expect(response.status).toBe(413);
 	});
 });
