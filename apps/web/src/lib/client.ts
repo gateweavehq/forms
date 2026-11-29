@@ -152,10 +152,21 @@ export async function completeResponse(
  * response is complete.
  */
 export async function withdrawResponse(id: string, secret: string): Promise<void> {
-	await send(`/api/responses/${encodeURIComponent(id)}`, {
-		method: "DELETE",
-		headers: { Authorization: `Bearer ${secret}` },
-	});
+	try {
+		await send(`/api/responses/${encodeURIComponent(id)}`, {
+			method: "DELETE",
+			headers: { Authorization: `Bearer ${secret}` },
+		});
+	} catch (error) {
+		// The server may have deleted the response and lost the reply. Ask for it before saying
+		// the deletion failed: when nothing comes back, the withdrawal the person asked for did happen.
+		try {
+			if ((await loadResponse(id, secret)) === undefined) return;
+		} catch {
+			// The first failure is the one to show: a lost reply must not turn into a false failure.
+		}
+		throw error;
+	}
 }
 
 /** Sends the answers a form keeps apart. Nothing in the request names the response. */
