@@ -62,10 +62,28 @@ export function keepApartStatement(row: {
 	id: number;
 	formId: string;
 	answers: string;
+	save?: string;
 }): Statement {
 	return {
-		sql: `INSERT INTO detached_answer (id, form_id, answers) SELECT ?1, ?2, ?3 WHERE ${FORM_OPEN}`,
-		params: [row.id, row.formId, row.answers],
+		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
+			WHERE ${FORM_OPEN} AND (?4 IS NULL OR NOT EXISTS (
+				SELECT 1 FROM detached_answer WHERE form_id = ?2 AND answers = ?3 AND save_id IS ?4))`,
+		params: [row.id, row.formId, row.answers, row.save ?? null],
+	};
+}
+
+/** Stores what an example served from its file keeps apart. There is no form row to ask. */
+export function keepApartExampleStatement(row: {
+	id: number;
+	formId: string;
+	answers: string;
+	save?: string;
+}): Statement {
+	return {
+		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
+			WHERE ?4 IS NULL OR NOT EXISTS (
+				SELECT 1 FROM detached_answer WHERE form_id = ?2 AND answers = ?3 AND save_id IS ?4)`,
+		params: [row.id, row.formId, row.answers, row.save ?? null],
 	};
 }
 

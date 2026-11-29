@@ -340,7 +340,9 @@ things stand in the way of a flood, and a third is planned:
 - `answer`: one row per response, question and item, with the value as JSON, the active time and
   the number of changes. The server counts a change in the statement that writes the answer.
   `save_id` is the mark of the save that last wrote the row (see below).
-- `detached_answer`: a random key, the form id and the answers. Nothing else.
+- `detached_answer`: a random key, the form id, the answers, and while the form is open the
+  random mark of the send that stored the row (see below). The mark names no response and is
+  dropped when the form closes or with the row.
 - `form`: id, the owning account, title, state, the hash of the definition new responses start
   under, and when it was created and updated.
 - `retired_form_id`: the id of a deleted form and the account that had it. Nothing else.
@@ -581,7 +583,10 @@ makes its database without `createDb`, which refuses a stand-in that is no bindi
 - **Detached answers** are sent after the response is closed, in a request that carries no
   response id and no secret, and are stored with no time. Their key is random because SQLite's
   own numbering is the order of arrival, which would pair each row with the response completed
-  just before it.
+  just before it. A send whose reply is lost can be retried: the page gives it a random mark of
+  its own (`X-Detached-Save`, never one of the response answers' save marks), and the server
+  stores the same mark with the same answers once. The mark is not derivable from the response
+  and is dropped when the form closes, when no new detached answer can arrive, or with the row.
 
 ### What an operator or an owner could still infer
 

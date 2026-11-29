@@ -6,7 +6,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { RequestFailed, sendDetached, withdrawResponse } from "#/lib/client";
+import { detachedSaveMark, RequestFailed, sendDetached, withdrawResponse } from "#/lib/client";
 import { type Draft, fromDraft, toDraft } from "#/lib/draft";
 import { forgetResponse } from "#/lib/local";
 import { strings } from "#/lib/strings";
@@ -207,6 +207,9 @@ function DetachedForm({ definition }: { definition: Definition }) {
 		"open",
 	);
 	const id = useId();
+	// One random mark for these answers, kept while the same send is retried. It is made here,
+	// apart from every answer save's mark, and the server drops it when the form closes.
+	const sendMark = useRef<{ answers: string; mark: string } | undefined>(undefined);
 
 	const values: Record<string, AnswerValue | null> = {};
 	for (const question of detachedQuestions(definition)) {
@@ -232,8 +235,14 @@ function DetachedForm({ definition }: { definition: Definition }) {
 			return;
 		}
 		setState("sending");
+		const fingerprint = JSON.stringify(answers);
+		if (sendMark.current?.answers !== fingerprint) {
+			// Changed answers are another send, with a mark of their own: two rows kept after a
+			// lost reply are not tied together by sharing one.
+			sendMark.current = { answers: fingerprint, mark: detachedSaveMark() };
+		}
 		try {
-			await sendDetached(definition.id, answers);
+			await sendDetached(definition.id, answers, sendMark.current.mark);
 			setState("sent");
 		} catch (error) {
 			const status = error instanceof RequestFailed ? error.status : 0;

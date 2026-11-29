@@ -365,7 +365,7 @@ export async function setState(db: Database, row: FormRow, state: FormState): Pr
 		const refusal = notOpenable(current);
 		if (refusal) throw refusal;
 	}
-	const changed = await db
+	const change = db
 		.update(forms)
 		.set({ state, updatedAt: Date.now() })
 		.where(
@@ -375,6 +375,17 @@ export async function setState(db: Database, row: FormRow, state: FormState): Pr
 				state === "open" ? eq(forms.definitionHash, row.definitionHash) : undefined,
 			),
 		);
+	let changed: { meta: { changes: number } };
+	if (state === "closed") {
+		// No kept-apart answer can arrive once the form is closed, so the marks that told
+		// a retried send from a second one have done their job and are dropped.
+		[changed] = await db.batch([
+			change,
+			db.update(detachedAnswer).set({ saveId: null }).where(eq(detachedAnswer.formId, row.id)),
+		]);
+	} else {
+		changed = await change;
+	}
 	if (changed.meta.changes === 0) {
 		throw new Refused(409, "This form was changed in the meantime. Load the page again.");
 	}

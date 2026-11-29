@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { type Progress, sendProgress, startResponse } from "./client";
+import { type Progress, sendDetached, sendProgress, startResponse } from "./client";
 import { SaveQueue } from "./save-queue";
 
 // A page and the Worker that answers it are not always of one version: while a deployment
@@ -75,6 +75,25 @@ describe("starting a response as the page sends it", () => {
 		await startResponse("home-baking", "desk", true);
 		expect(sent[1]).toEqual({ device: "desk", consent: true });
 		expect(sent[1]).not.toHaveProperty("turnstile");
+	});
+});
+
+describe("answers kept apart as the page sends them", () => {
+	it("carries the send's mark in a header, never in the body", async () => {
+		const sent = serverThatFails();
+		await sendDetached(
+			"home-baking",
+			{ email: "reader@example.test" },
+			"x0123456789abcdef0123456789abcdef",
+		);
+
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.path).toBe("/api/forms/home-baking/detached");
+		expect(sent[0]?.body).toEqual({ answers: { email: "reader@example.test" } });
+		expect(sent[0]?.body).not.toHaveProperty("save");
+		expect(sent[0]?.headers.get("X-Detached-Save")).toBe("x0123456789abcdef0123456789abcdef");
+		expect(sent[0]?.headers.has("X-Save")).toBe(false);
+		expect(sent[0]?.headers.has("Authorization")).toBe(false);
 	});
 });
 

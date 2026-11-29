@@ -439,6 +439,8 @@ export const strings = {
 				id: "A random number. It is not a count, so it does not say in which order rows arrived.",
 				formId: "Which form it was given to.",
 				answers: "What you entered.",
+				saveId:
+					"A random code your browser made for sending these answers, so that answers sent twice over a poor connection are kept once. It is never a code of your response's answers, and it is removed when the form closes or the row is deleted.",
 			},
 		} as Record<string, Record<string, string>>,
 		withdrawTitle: "Taking your answers back",

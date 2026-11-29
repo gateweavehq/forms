@@ -80,6 +80,48 @@ describe("leaving something to be kept apart", () => {
 	});
 });
 
+describe("the send's mark", () => {
+	it("stores a retried send once and is dropped when the form closes", async () => {
+		const retryForm = `${FORM}-retry`;
+		expect((await ownerCall("POST", "forms", { definition: plantForm(retryForm) })).status).toBe(
+			201,
+		);
+		expect((await ownerCall("POST", `forms/${retryForm}/state`, { state: "open" })).status).toBe(
+			200,
+		);
+		const headers = {
+			...json,
+			"X-Detached-Save": "xabcdef0123456789abcdef0123456789",
+		};
+		const body = JSON.stringify({ answers: { email: address(20) } });
+		for (const _ of [1, 2]) {
+			const sent = await forms.fetch(`/api/forms/${retryForm}/detached`, {
+				method: "POST",
+				headers,
+				body,
+			});
+			expect(sent.status).toBe(201);
+		}
+		const count = async (save: "marked" | "clear") =>
+			(
+				await forms.db
+					.prepare(
+						`SELECT count(*) AS n FROM detached_answer WHERE form_id = ? AND save_id IS ${
+							save === "marked" ? "NOT NULL" : "NULL"
+						}`,
+					)
+					.bind(retryForm)
+					.first<{ n: number }>()
+			)?.n;
+		expect(await count("marked")).toBe(1);
+		expect((await ownerCall("POST", `forms/${retryForm}/state`, { state: "closed" })).status).toBe(
+			200,
+		);
+		expect(await count("marked")).toBe(0);
+		expect(await count("clear")).toBe(1);
+	});
+});
+
 describe("how many are kept apart", () => {
 	const settings = async () => {
 		const response = await forms.fetch(`/forms/${FORM}/settings`, as(owner));

@@ -24,6 +24,7 @@ import { answer, definition as definitions, detachedAnswer, response } from "./d
 import type { Form } from "./forms";
 import { randomToken, sealSecret, secretMatches } from "./secret";
 import {
+	keepApartExampleStatement,
 	keepApartStatement,
 	type Statement,
 	startStatements,
@@ -231,6 +232,14 @@ const SAVE_MARK = /^[0-9a-f]{32}$/;
  */
 export function saveMarkOf(given: string | null | undefined): string | undefined {
 	return given != null && SAVE_MARK.test(given) ? given : undefined;
+}
+
+/**
+ * A detached send's mark, in its own namespace so it can never be a response save's. A bad one
+ * is no mark and never a refusal: the worst it can do is store a retried send twice.
+ */
+export function detachedSaveMarkOf(given: string | null | undefined): string | undefined {
+	return given != null && /^x[0-9a-f]{32}$/.test(given) ? given : undefined;
 }
 
 /** A step's key, as the flow writes them. Stored as given: only the browser reads it back. */
@@ -504,6 +513,7 @@ export async function saveDetached(
 	db: Database,
 	form: Form,
 	incoming: Record<string, unknown>,
+	save?: string,
 ): Promise<void> {
 	const known = new Map(
 		detachedQuestions(form.definition).map((question) => [question.id, question]),
@@ -527,12 +537,30 @@ export async function saveDetached(
 	}
 	if (Object.keys(kept).length === 0) throw new Refusal(400, "There is nothing to store.");
 	const row = { id: randomRowId(), formId: form.definition.id, answers: stableJson(kept) };
+	const alreadyKept = async () => {
+		if (!save) return false;
+		const found = await db
+			.select({ id: detachedAnswer.id })
+			.from(detachedAnswer)
+			.where(
+				and(
+					eq(detachedAnswer.formId, row.formId),
+					eq(detachedAnswer.answers, row.answers),
+					eq(detachedAnswer.saveId, save),
+				),
+			)
+			.get();
+		return found !== undefined;
+	};
 	if (form.ownerId === null) {
-		await db.insert(detachedAnswer).values(row);
+		await runBatch(db, [keepApartExampleStatement({ ...row, save })]);
 		return;
 	}
 	// Only while the form is open, asked by the statement: one closed or deleted since it was
 	// read takes no more rows. A row under a deleted form's id would be nobody's to delete.
-	const [stored] = await runBatch(db, [keepApartStatement(row)]);
-	if (!stored) throw new Refusal(404, "There is no such form.");
+	// A send whose reply was lost can arrive again: the same random mark with the same answers
+	// is the row already kept, not another one. The mark is made for these answers alone and
+	// is dropped when the form closes, so it never becomes a way back to the response.
+	const [stored] = await runBatch(db, [keepApartStatement({ ...row, save })]);
+	if (!stored && !(await alreadyKept())) throw new Refusal(404, "There is no such form.");
 }

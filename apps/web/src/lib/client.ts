@@ -57,6 +57,14 @@ export function saveMark(): string {
 	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * A mark for one send of answers kept apart. The leading `x` keeps it out of the response
+ * saves' hexadecimal namespace even if the same random bytes were ever used again.
+ */
+export function detachedSaveMark(): string {
+	return `x${saveMark()}`;
+}
+
 async function send(path: string, init: RequestInit): Promise<unknown> {
 	let response: Response;
 	try {
@@ -169,10 +177,16 @@ export async function withdrawResponse(id: string, secret: string): Promise<void
 	}
 }
 
-/** Sends the answers a form keeps apart. Nothing in the request names the response. */
+/**
+ * Sends the answers a form keeps apart. Nothing in the request names the response. The mark
+ * travels in a header rather than the strictly read body, for the same rollout reason as a save's.
+ */
 export async function sendDetached(
 	formId: string,
 	answers: Record<string, AnswerValue>,
+	save: string,
 ): Promise<void> {
-	await post(`/api/forms/${encodeURIComponent(formId)}/detached`, { answers });
+	await post(`/api/forms/${encodeURIComponent(formId)}/detached`, { answers }, undefined, {
+		"X-Detached-Save": save,
+	});
 }
