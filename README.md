@@ -11,6 +11,12 @@ to run as one Cloudflare Worker, like the rest of the Gateweave family.
 its results. There is no builder yet: a form comes in as a definition (JSON) or from a form that
 already exists on Tally.
 
+Try the public demo at [forms-demo.gateweave.com](https://forms-demo.gateweave.com). It serves
+three made-up forms, takes no accounts, checks that a person starts each response, and deletes
+answers after a day.
+
+![The Forms demo home page with three made-up forms](docs/forms-demo.png)
+
 ## What it does differently
 
 A long survey is mostly one short question asked many times: forty items, the same five answers.
