@@ -9,9 +9,9 @@ import { Button } from "./button";
 const t = strings.yours;
 
 /** The address of a form's consent text on its own, in the wording a response began under. */
-export function consentAddress(formId: string, version?: string): string {
+export function consentAddress(formId: string, version?: string, fragment?: string): string {
 	const query = version ? `?v=${encodeURIComponent(version)}` : "";
-	return `/f/${encodeURIComponent(formId)}/consent${query}`;
+	return `/f/${encodeURIComponent(formId)}/consent${query}${fragment ? `#${fragment}` : ""}`;
 }
 
 export interface YourAnswersHandle {
@@ -95,7 +95,7 @@ export function YourAnswers({
 				</h2>
 				{hasConsent && (
 					<a
-						href={consentAddress(formId, version)}
+						href={consentAddress(formId, version, `r.${responseId}.${secret}`)}
 						target="_blank"
 						rel="noopener"
 						className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"

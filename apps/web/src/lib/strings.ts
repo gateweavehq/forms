@@ -240,9 +240,18 @@ export const strings = {
 			detachedCount: (count: number) => (count === 1 ? "1 row" : `${count} rows`),
 		},
 		settings: {
+			entryTitle: "Who can start",
+			entryOpen: "Open entry: anyone with the form address can start.",
+			entryByLink:
+				"By-link entry: a current private link is needed to start. Existing responses can continue.",
+			entryRevoked: "No current private link. Issue a new one to admit new responses.",
+			entryIssue: "Issue or rotate private link",
+			entryRevoke: "Revoke private link",
+			entryMakeOpen: "Use open entry",
+			entryLink: "New private link. Copy it now; it will not be shown again.",
 			stateTitle: "Taking answers",
 			draft: "This form is a draft. Its link says it is not open yet.",
-			open: "This form is open. Anyone with its link can answer it.",
+			open: "This form is open. New responses follow the entry setting above.",
 			closed:
 				"This form is closed. Its link says so, and nobody can start it. Someone who had begun can still finish.",
 			openIt: "Open it for answers",
@@ -386,6 +395,8 @@ export const strings = {
 		heading: "What is stored",
 		of: (form: string) => `About the form "${form}"`,
 		lead: "This page lists everything the server keeps when you answer this form. It is made from the server's own list of what it stores, so nothing is kept that is not named here.",
+		entry:
+			"The owner can require a private entry link. The link's codes stay after # in your browser's address and go to the server only in an authorization header. The server stores seals for entry and optional contact, tied to this form and its wording, never the clear codes. Entry links expire after seven days or sooner if the owner rotates or revokes one. A response already started can continue and be taken back with its own separate code.",
 		controllerTitle: "Who runs this form",
 		controllerBody:
 			"They decide what the answers are used for, and they are who to ask about yours.",
@@ -646,7 +657,7 @@ export const strings = {
 		send: "Send",
 		sendFailed: "This could not be sent. Check your connection and try again.",
 		sendBusy: "Many people are sending this right now. Wait a minute and press Send again.",
-		detachedClosed: "The form closed before we could confirm this separate send.",
+		detachedClosed: "We could not confirm this separate send.",
 		sent: "Sent. Thank you.",
 		/** The person's own answers, to look over. Closed until asked for. */
 		answersTitle: "What you answered",

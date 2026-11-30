@@ -3,6 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	deleteFormStatements,
+	entryStatements,
 	keepApartStatement,
 	replaceDefinitionStatements,
 	type Statement,
@@ -204,6 +205,20 @@ describe("a statement written by hand", () => {
 	}
 
 	it("passes for every statement that asks again, whatever its values say", () => {
+		expectBound(
+			entryStatements({
+				formId: marked("form"),
+				ownerId: marked("owner"),
+				previous: 0,
+				generation: 1,
+				mode: "by-link",
+				seal: marked("seal"),
+				expiresAt: 1,
+				definitionHash: marked("hash"),
+				detachedSeal: marked("detached"),
+				now: 1,
+			}),
+		);
 		expectBound(
 			startStatements({
 				id: marked("id"),

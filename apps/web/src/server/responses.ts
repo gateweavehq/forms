@@ -30,7 +30,9 @@ import {
 import type { Form } from "./forms";
 import { randomToken, sealSecret, secretMatches } from "./secret";
 import {
+	type DetachedAuthority,
 	keepApartExampleStatement,
+	keepApartLeaseStatement,
 	keepApartStatement,
 	type Statement,
 	startStatements,
@@ -109,6 +111,10 @@ export async function createResponse(
 			seal,
 			device,
 			now,
+			entryMode: form.entryMode,
+			entrySeal: form.entrySeal,
+			entryGeneration: form.entryGeneration,
+			entryExpiresAt: form.entryExpiresAt,
 		}),
 	);
 	if (!changed.at(-1)) throw new Refusal(404, "There is no such form.");
@@ -550,6 +556,7 @@ export async function saveDetached(
 	form: Form,
 	incoming: Record<string, unknown>,
 	save?: string,
+	lease?: DetachedAuthority,
 ): Promise<void> {
 	const known = new Map(
 		detachedQuestions(form.definition).map((question) => [question.id, question]),
@@ -575,8 +582,19 @@ export async function saveDetached(
 	const row = { id: randomRowId(), formId: form.definition.id, answers: stableJson(kept) };
 	// The statement rechecks that the form is open and reserves the mark in the same write.
 	// Examples have no form row, so only the mark is checked there.
-	const insert = form.ownerId === null ? keepApartExampleStatement : keepApartStatement;
-	const [stored] = await runBatch(db, [insert({ ...row, save })]);
+	const statement = lease
+		? keepApartLeaseStatement({ ...row, save, ...lease })
+		: form.ownerId === null
+			? keepApartExampleStatement({ ...row, save })
+			: keepApartStatement({
+					...row,
+					save,
+					entryMode: form.entryMode,
+					entrySeal: form.entrySeal,
+					entryGeneration: form.entryGeneration,
+					entryExpiresAt: form.entryExpiresAt,
+				});
+	const [stored] = await runBatch(db, [statement]);
 	if (stored) return;
 
 	const previous = save

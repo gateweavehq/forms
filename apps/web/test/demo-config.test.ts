@@ -31,6 +31,14 @@ describe("the demo deployment's configuration", () => {
 		expect(demo.d1_databases?.[0]?.database_name).toBe("gateweave-forms-demo-eu");
 	});
 
+	it("leaves private entry off and disables Version URLs on every deployed environment", () => {
+		for (const environment of [undefined, "staging", "demo"]) {
+			const selected = config(environment);
+			expect(selected.vars?.FORMS_PRIVATE_ENTRY).toBeUndefined();
+			expect(selected.preview_urls).toBe(false);
+		}
+	});
+
 	it("lets the demo's first deploy happen before its Turnstile secrets exist", () => {
 		expect(config("demo").secrets?.required).toEqual(["BETTER_AUTH_SECRET"]);
 	});

@@ -7,14 +7,15 @@ deployment stores, and what deleting does, is in [data.md](data.md).
 
 ## Settings
 
-| Name                 | What it does                                                                 |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET` | Required secret. Signs the sessions of the people who run forms              |
-| `BETTER_AUTH_URL`    | Optional. The app's own URL, which requests that change something must match |
-| `SIGN_UP_ALLOW`      | Optional. Who may make an account: whole addresses, comma-separated          |
-| `FORMS_EXAMPLES`     | Never on a deployment. `"1"` serves the made-up forms in `examples/`         |
-| `FORMS_DEMO`         | Never for self-hosting. `"1"` is Gateweave's public demo switch              |
-| `TURNSTILE_*`        | The demo's Turnstile settings. Not used outside it                           |
+| Name                  | What it does                                                                 |
+| --------------------- | ---------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`  | Required secret. Signs the sessions of the people who run forms              |
+| `BETTER_AUTH_URL`     | Optional. The app's own URL, which requests that change something must match |
+| `SIGN_UP_ALLOW`       | Optional. Who may make an account: whole addresses, comma-separated          |
+| `FORMS_EXAMPLES`      | Never on a deployment. `"1"` serves the made-up forms in `examples/`         |
+| `FORMS_DEMO`          | Never for self-hosting. `"1"` is Gateweave's public demo switch              |
+| `FORMS_PRIVATE_ENTRY` | Optional. `"1"` lets owners switch an open form to private entry             |
+| `TURNSTILE_*`         | The demo's Turnstile settings. Not used outside it                           |
 
 Set `BETTER_AUTH_URL` and `SIGN_UP_ALLOW` on anything that is reachable from outside. Without
 `SIGN_UP_ALLOW`, anyone who reaches the server can make an account and bring forms in. No email
@@ -98,6 +99,25 @@ the form is closed. [data.md](data.md) has the reasoning.
 
 **When someone deletes their account**, take their address off `SIGN_UP_ALLOW`. The app cannot
 change a setting, and an address left on the list belongs to whoever signs up with it next.
+
+### Enabling private entry
+
+Apply the D1 migrations and deploy once with `FORMS_PRIVATE_ENTRY` unset. Check the deployed
+setting because deploys preserve variables already set in the dashboard. Wait for this version to
+serve all traffic and record it as a rollback target. It understands private links and protects
+private revisions while the setting is off. Existing private forms can still take answers, and their owners can
+rotate or revoke links. Rehearse activation and rollback in staging with a made-up form, including
+anonymous entry refusal and a respondent opening their already-started response after rollback.
+
+Set `FORMS_PRIVATE_ENTRY` to `1` on the deployment when ready to let owners switch open forms to
+private entry. Roll back only to a version that enforces private entry and historical revision
+privacy. [Worker rollback](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/)
+leaves D1 data in place, so older versions can expose private forms. The same setting can be unset
+on a running version to stop further conversions while preserving existing private forms.
+
+The Wrangler config disables [Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/).
+Check that any older Version URLs and aliases are unreachable before activation. They can serve an
+older Worker against its configured database even after your main address runs newer code.
 
 ## Rate limits at Cloudflare's edge
 

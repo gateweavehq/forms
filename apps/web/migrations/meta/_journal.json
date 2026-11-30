@@ -78,6 +78,27 @@
       "when": 1795964713509,
       "tag": "0010_detached_live_save_index",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796003043449,
+      "tag": "0011_talented_gauntlet",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796003343983,
+      "tag": "0012_complete_norrin_radd",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796006572097,
+      "tag": "0013_entry_privacy",
+      "breakpoints": true
     }
   ]
 }

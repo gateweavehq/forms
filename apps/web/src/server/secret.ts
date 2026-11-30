@@ -59,3 +59,76 @@ export async function secretMatches(
 	// `verify` compares in constant time.
 	return crypto.subtle.verify("HMAC", await key(secret), signature, message(responseId));
 }
+
+/** A share capability has a separate purpose and is bound to one form and issuance. */
+function entryMessage(formId: string, generation: number): Uint8Array<ArrayBuffer> {
+	return encoder.encode(`gateweave-forms entry ${formId} ${generation}`);
+}
+
+export async function sealEntry(
+	formId: string,
+	generation: number,
+	token: string,
+): Promise<string> {
+	const signature = await crypto.subtle.sign(
+		"HMAC",
+		await key(token),
+		entryMessage(formId, generation),
+	);
+	return toBase64Url(new Uint8Array(signature));
+}
+
+export async function entryMatches(
+	formId: string,
+	generation: number,
+	token: string,
+	seal: string | null,
+): Promise<boolean> {
+	const signature = seal ? fromBase64Url(seal) : undefined;
+	if (!signature || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+	return crypto.subtle.verify(
+		"HMAC",
+		await key(token),
+		signature,
+		entryMessage(formId, generation),
+	);
+}
+
+function detachedMessage(
+	formId: string,
+	hash: string,
+	generation: number,
+): Uint8Array<ArrayBuffer> {
+	return encoder.encode(`gateweave-forms detached ${formId} ${hash} ${generation}`);
+}
+
+export async function sealDetached(
+	formId: string,
+	hash: string,
+	generation: number,
+	token: string,
+): Promise<string> {
+	const signature = await crypto.subtle.sign(
+		"HMAC",
+		await key(token),
+		detachedMessage(formId, hash, generation),
+	);
+	return toBase64Url(new Uint8Array(signature));
+}
+
+export async function detachedMatches(
+	formId: string,
+	hash: string,
+	generation: number,
+	token: string,
+	seal: string,
+): Promise<boolean> {
+	const signature = fromBase64Url(seal);
+	if (!signature || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+	return crypto.subtle.verify(
+		"HMAC",
+		await key(token),
+		signature,
+		detachedMessage(formId, hash, generation),
+	);
+}

@@ -15,6 +15,8 @@ declare namespace Cloudflare {
 		 * never on a deployment.
 		 */
 		FORMS_EXAMPLES?: string;
+		/** `"1"` allows an owner to switch from open to private entry. */
+		FORMS_PRIVATE_ENTRY?: string;
 		/**
 		 * `"1"` makes this the public demo: it serves the examples, closes sign-up, asks
 		 * Turnstile before a response starts, and its cron deletes what responses hold.
