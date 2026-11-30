@@ -20,15 +20,15 @@ export default defineConfig(({ command }) => ({
 			config: (config) => {
 				// The example forms are served from their files in local development and in the
 				// build the browser tests run against (e2e/build.mjs), and nowhere else.
-				const examples =
+				const localForms =
 					command === "serve" || process.env.FORMS_E2E
-						? { vars: { ...config.vars, FORMS_EXAMPLES: "1" } }
+						? { vars: { ...config.vars, FORMS_EXAMPLES: "1", FORMS_PRIVATE_ENTRY: "1" } }
 						: {};
-				if (command !== "serve") return examples;
+				if (command !== "serve") return localForms;
 				// In dev only: `secrets.required` would drop the optional settings in .dev.vars.
 				return {
 					secrets: { required: devSecrets(config.secrets?.required ?? [], devVarsKeys()) },
-					...examples,
+					...localForms,
 				};
 			},
 		}),

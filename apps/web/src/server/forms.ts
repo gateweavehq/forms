@@ -55,6 +55,11 @@ export function examples(): Definition[] {
 	return env.FORMS_EXAMPLES === "1" || env.FORMS_DEMO === "1" ? [...exampleForms.values()] : [];
 }
 
+/** Entry checks run even while the deployment is preparing its first private form. */
+export function canEnablePrivateEntry(): boolean {
+	return env.FORMS_PRIVATE_ENTRY === "1";
+}
+
 /** The hash that names a definition's content: SHA-256 of its JSON, in hex. */
 export async function hashOf(definition: Definition): Promise<string> {
 	const bytes = new TextEncoder().encode(JSON.stringify(definition));

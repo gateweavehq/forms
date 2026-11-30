@@ -97,8 +97,17 @@ function ControllerForm({
 }
 
 function SettingsPage() {
-	const { id, state, controller, withdrawal, versions, holds, entryMode, entryActive } =
-		form.useLoaderData();
+	const {
+		id,
+		state,
+		controller,
+		withdrawal,
+		versions,
+		holds,
+		entryMode,
+		entryActive,
+		privateEntryEnabled,
+	} = form.useLoaderData();
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string>();
@@ -138,21 +147,31 @@ function SettingsPage() {
 				<h2 className="text-lg font-semibold">{t.entryTitle}</h2>
 				<p>{entryMode === "open" ? t.entryOpen : t.entryByLink}</p>
 				{entryMode === "by-link" && !entryActive && <p>{t.entryRevoked}</p>}
-				<div className="flex flex-wrap gap-2">
-					<LiveButton type="button" onClick={() => void changeEntry("issue")}>
-						{t.entryIssue}
-					</LiveButton>
-					{entryMode === "by-link" && (
-						<LiveButton type="button" variant="outline" onClick={() => void changeEntry("revoke")}>
-							{t.entryRevoke}
+				{(privateEntryEnabled || entryMode === "by-link") && (
+					<div className="flex flex-wrap gap-2">
+						<LiveButton type="button" onClick={() => void changeEntry("issue")}>
+							{t.entryIssue}
 						</LiveButton>
-					)}
-					{entryMode === "by-link" && (
-						<LiveButton type="button" variant="outline" onClick={() => void changeEntry("open")}>
-							{t.entryMakeOpen}
-						</LiveButton>
-					)}
-				</div>
+						{entryMode === "by-link" && (
+							<>
+								<LiveButton
+									type="button"
+									variant="outline"
+									onClick={() => void changeEntry("revoke")}
+								>
+									{t.entryRevoke}
+								</LiveButton>
+								<LiveButton
+									type="button"
+									variant="outline"
+									onClick={() => void changeEntry("open")}
+								>
+									{t.entryMakeOpen}
+								</LiveButton>
+							</>
+						)}
+					</div>
+				)}
 				{issuedLink && (
 					<label className="flex flex-col gap-2">
 						{t.entryLink}

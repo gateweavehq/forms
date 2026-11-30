@@ -7,6 +7,7 @@ import { type CurrentUser, currentUser, db, getAuth } from "./auth";
 import { TOO_MANY_TRIES } from "./auth/config";
 import { readCapped, TooLarge } from "./body";
 import { runBatch } from "./db";
+import { canEnablePrivateEntry } from "./forms";
 import {
 	addExamples,
 	createForm,
@@ -168,6 +169,8 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		async (user, request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
 			const { action } = await read(request, entryBody);
+			if (row.entryMode === "open" && action !== "open" && !canEnablePrivateEntry())
+				throw new Refused(409, "Private entry has not been enabled on this deployment.");
 			const generation = row.entryGeneration + 1;
 			const token = action === "issue" ? randomToken(32) : null;
 			const contactToken = token ? randomToken(32) : null;

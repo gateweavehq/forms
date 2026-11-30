@@ -29,6 +29,7 @@ export const getOwnedForm = createServerFn({ method: "GET" })
 	.validator(z.string().min(1).max(64))
 	.handler(async ({ data: id }) => {
 		const { currentUser, db } = await import("#/server/auth");
+		const { canEnablePrivateEntry } = await import("#/server/forms");
 		const { definitionOfVersion, holdings, NotFound, ownedForm, versions } = await import(
 			"#/server/owner"
 		);
@@ -41,6 +42,7 @@ export const getOwnedForm = createServerFn({ method: "GET" })
 				title: row.title,
 				state: row.state,
 				entryMode: row.entryMode,
+				privateEntryEnabled: canEnablePrivateEntry(),
 				entryExpiresAt: row.entryExpiresAt,
 				entryActive:
 					row.entrySeal !== null && row.entryExpiresAt !== null && row.entryExpiresAt > Date.now(),

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomToken, sealEntry } from "../src/server/secret";
 import {
 	entryStatements,
 	keepApartLeaseStatement,
@@ -14,26 +15,29 @@ let forms: Forms;
 let cookie: string;
 let next = 0;
 beforeAll(async () => {
-	forms = await startForms();
+	forms = await startForms({ settings: { FORMS_PRIVATE_ENTRY: "1" } });
 	cookie = await signUp(forms);
 });
 afterAll(() => forms.dispose());
 
-async function create() {
+async function create(target = forms, ownerCookie = cookie) {
 	const id = `r1-feedback-${++next}`;
 	expect(
 		(
-			await forms.fetch(
+			await target.fetch(
 				"/api/owner/forms",
-				as(cookie, { method: "POST", body: JSON.stringify({ definition: shortFeedback(id) }) }),
+				as(ownerCookie, {
+					method: "POST",
+					body: JSON.stringify({ definition: shortFeedback(id) }),
+				}),
 			)
 		).status,
 	).toBe(201);
 	expect(
 		(
-			await forms.fetch(
+			await target.fetch(
 				`/api/owner/forms/${id}/state`,
-				as(cookie, { method: "POST", body: JSON.stringify({ state: "open" }) }),
+				as(ownerCookie, { method: "POST", body: JSON.stringify({ state: "open" }) }),
 			)
 		).status,
 	).toBe(200);
@@ -96,6 +100,61 @@ async function run(statements: Statement[]) {
 		await forms.db.batch(statements.map(({ sql, params }) => forms.db.prepare(sql).bind(...params)))
 	).map((result: { meta: { changes: number } }) => result.meta.changes);
 }
+
+it("stops new private entry on a rollback baseline and keeps existing private forms protected", async () => {
+	const baseline = await startForms();
+	try {
+		const ownerCookie = await signUp(baseline);
+		const id = await create(baseline, ownerCookie);
+		const change = (action: string) =>
+			baseline.fetch(
+				`/api/owner/forms/${id}/entry`,
+				as(ownerCookie, { method: "POST", body: JSON.stringify({ action }) }),
+			);
+		const settings = () => baseline.fetch(`/forms/${id}/settings`, as(ownerCookie));
+		const openSettings = await settings();
+		expect(openSettings.status).toBe(200);
+		expect((await openSettings.text()).includes("Issue or rotate private link")).toBe(false);
+		expect((await change("issue")).status).toBe(409);
+		expect((await change("revoke")).status).toBe(409);
+		const row = await baseline.db
+			.prepare("SELECT entry_mode, entry_generation, definition_hash FROM form WHERE id = ?")
+			.bind(id)
+			.first<{ entry_mode: string; entry_generation: number; definition_hash: string }>();
+		expect(row).toMatchObject({ entry_mode: "open", entry_generation: 0 });
+		if (!row) throw new Error("Expected the synthetic form to exist");
+		// The database remains at the upgraded version when the Worker rolls back. Seed the
+		// state a newer deployment would have persisted while activation was enabled there.
+		const token = randomToken(32);
+		await baseline.db
+			.prepare(
+				"UPDATE form SET entry_mode = ?, entry_generation = ?, entry_seal = ?, entry_expires_at = ? WHERE id = ?",
+			)
+			.bind("by-link", 1, await sealEntry(id, 1, token), Date.now() + 60_000, id)
+			.run();
+		const protectedSettings = await settings();
+		expect(protectedSettings.status).toBe(200);
+		expect((await protectedSettings.text()).includes("Issue or rotate private link")).toBe(true);
+		const barePage = await baseline.fetch(`/f/${id}`);
+		expect((await barePage.text()).includes(shortFeedback(id).title)).toBe(false);
+		expect((await baseline.fetch(`/api/forms/${id}/entry`)).status).toBe(404);
+		const started = await baseline.fetch(`/api/forms/${id}/responses`, {
+			method: "POST",
+			headers: { ...json, Authorization: `Bearer ${token}`, "X-Form-Version": row.definition_hash },
+			body,
+		});
+		expect(started.status).toBe(201);
+		const response = (await started.json()) as { id: string; secret: string };
+		expect((await change("revoke")).status).toBe(200);
+		const privateDetails = await baseline.fetch(`/api/responses/${response.id}/disclosures`, {
+			headers: { Authorization: `Bearer ${response.secret}` },
+		});
+		expect(privateDetails.status).toBe(200);
+		expect((await change("issue")).status).toBe(200);
+	} finally {
+		await baseline.dispose();
+	}
+});
 
 describe("FRM-8 R1a short feedback through the existing definition and response path", () => {
 	it("accepts a choice, short feedback and optional detached contact on an open form", async () => {
