@@ -201,6 +201,45 @@ describe("the responses", () => {
 		expect(one).toContain("It dried out, twice");
 	});
 
+	it("pages thousands of responses instead of listing them all", async () => {
+		const version = await forms.db
+			.prepare("SELECT definition_hash FROM form WHERE id = ?")
+			.bind(FORM)
+			.first<{ definition_hash: string }>();
+		const bulk = (index: number) => `bulk-${String(index).padStart(4, "0")}`;
+		for (let start = 0; start < 2_500; start += 10) {
+			const rows = Array.from({ length: 10 }, (_, offset) => start + offset);
+			await forms.db
+				.prepare(
+					`INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, position, created_at, updated_at, completed_at)
+						VALUES ${rows.map(() => "(?, ?, ?, 1, 'test-seal', 'desk', NULL, ?, ?, NULL)").join(", ")}`,
+				)
+				.bind(
+					...rows.flatMap((index) => {
+						const at = 4_000_000_000_000 + index;
+						return [bulk(index), FORM, version?.definition_hash ?? "", at, at];
+					}),
+				)
+				.run();
+		}
+
+		const firstPage = await page("/responses");
+		expect(firstPage.match(/data-response=/g)).toHaveLength(50);
+		expect(firstPage).toContain(`data-response="${bulk(2_499)}"`);
+		expect(firstPage).not.toContain(`data-response="${bulk(2_449)}"`);
+
+		const cursor = `${4_000_000_000_000 + 2_450}.${bulk(2_450)}`;
+		const secondPage = await page(`/responses?cursor=${encodeURIComponent(cursor)}`);
+		expect(secondPage.match(/data-response=/g)).toHaveLength(50);
+		expect(secondPage).toContain(`data-response="${bulk(2_449)}"`);
+		expect(secondPage).not.toContain(`data-response="${bulk(2_450)}"`);
+		await forms.db
+			.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'bulk-%'")
+			.bind(FORM)
+			.run();
+	});
+
 	it("never shows what is kept apart beside a response", async () => {
 		for (const path of ["", "/questions", "/items", "/responses", `/responses/${first.id}`]) {
 			expect(await page(path), path).not.toContain("reader@example.test");

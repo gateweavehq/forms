@@ -216,6 +216,7 @@ export const strings = {
 			changed: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
 			open: "Open",
 			backToResponses: "All responses",
+			nextResponses: "Next responses",
 			startedAt: "Started",
 			completedAt: "Completed",
 			notShown: "Left empty",

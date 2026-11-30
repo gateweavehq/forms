@@ -1,4 +1,4 @@
-import type { ResponseRecord } from "@gateweave/forms-results";
+import { type Device, median, type ResponseRecord } from "@gateweave/forms-results";
 import {
 	type AnswerValue,
 	type Definition,
@@ -105,6 +105,177 @@ export async function loadRecords(
 		position: found.position,
 		answers: answers.get(found.id) ?? emptyAnswers(),
 	}));
+}
+
+/** Responses one owner's list reads at once. */
+export const RESPONSES_PER_PAGE = 50;
+
+export interface ResponsesFilter {
+	device?: Device | undefined;
+	question?: string | undefined;
+	option?: string | undefined;
+}
+
+export interface ResponseCursor {
+	createdAt: number;
+	id: string;
+}
+
+/** The cursor as one search-param value. Ids are base64url, so the first dot is the only one. */
+export function encodeCursor(cursor: ResponseCursor): string {
+	return `${cursor.createdAt}.${cursor.id}`;
+}
+
+/** A cursor that does not parse is left out by the search schema before this; undefined is first page. */
+export function decodeCursor(text: string | undefined): ResponseCursor | undefined {
+	if (!text) return undefined;
+	const dot = text.indexOf(".");
+	const createdAt = Number(text.slice(0, dot));
+	const id = text.slice(dot + 1);
+	if (!Number.isSafeInteger(createdAt) || createdAt < 0) return undefined;
+	if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return undefined;
+	return { createdAt, id };
+}
+
+interface ResponseHead {
+	id: string;
+	device: Device;
+	created_at: number;
+	completed_at: number | null;
+	position: string | null;
+}
+
+interface Where {
+	sql: string;
+	params: Array<string | number | null>;
+}
+
+/**
+ * The response-list filter as SQL. The answer half is a plain question outside the repeat
+ * sections, so item_id is the empty string; both it and the JSON path are bound, never written.
+ */
+function responseWhere(row: FormRow, hash: string, filter: ResponsesFilter): Where {
+	const where = ["response.form_id = ?1", "response.definition_hash = ?2"];
+	const params: Array<string | number | null> = [row.id, hash];
+	if (filter.device !== undefined) {
+		params.push(filter.device);
+		where.push(`response.device = ?${params.length}`);
+	}
+	if (filter.question !== undefined && filter.option !== undefined) {
+		params.push(filter.question, "", "$.option", filter.option);
+		const at = params.length - 3;
+		where.push(
+			`EXISTS (SELECT 1 FROM answer WHERE answer.response_id = response.id
+				AND answer.question_id = ?${at} AND answer.item_id = ?${at + 1}
+				AND json_extract(answer.value, ?${at + 2}) = ?${at + 3})`,
+		);
+	}
+	return { sql: where.join(" AND "), params };
+}
+
+/** How many responses of one version a filter keeps, without reading their answers. */
+export async function countResponses(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter = {},
+): Promise<number> {
+	const where = responseWhere(row, hash, filter);
+	const rows = await readRows<{ count: number }>(db, {
+		sql: `SELECT count(*) AS count FROM response WHERE ${where.sql}`,
+		params: where.params,
+	});
+	return rows[0]?.count ?? 0;
+}
+
+async function answersOfResponses(
+	db: Database,
+	ids: readonly string[],
+): Promise<Map<string, ResponseAnswers>> {
+	const answers = new Map<string, ResponseAnswers>(ids.map((id) => [id, emptyAnswers()]));
+	if (ids.length === 0) return answers;
+	const places = ids.map((_, index) => `?${index + 1}`).join(", ");
+	const results = await readRows<AnswerRow>(db, {
+		sql: `SELECT response_id, question_id, item_id, value, active_ms, changes
+			FROM answer WHERE response_id IN (${places})
+			ORDER BY response_id, question_id, item_id`,
+		params: [...ids],
+	});
+	for (const found of results) {
+		const own = answers.get(found.response_id);
+		if (own) answers.set(found.response_id, add(own, found));
+	}
+	return answers;
+}
+
+/**
+ * One newest-first page of responses, with only those responses' answers hydrated. The cursor
+ * is the last row of the page before it, so rows written meanwhile cannot shift the page.
+ */
+export async function loadResponsePage(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter,
+	cursorText: string | undefined,
+): Promise<{ records: ResponseRecord[]; nextCursor: string | null }> {
+	const where = responseWhere(row, hash, filter);
+	const params = [...where.params];
+	const cursor = decodeCursor(cursorText);
+	let paging = "";
+	if (cursor) {
+		params.push(cursor.createdAt, cursor.id);
+		paging = ` AND (response.created_at, response.id) < (?${params.length - 1}, ?${params.length})`;
+	}
+	params.push(RESPONSES_PER_PAGE + 1);
+	const heads = await readRows<ResponseHead>(db, {
+		sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
+			FROM response WHERE ${where.sql}${paging}
+			ORDER BY response.created_at desc, response.id desc
+			LIMIT ?${params.length}`,
+		params,
+	});
+	const page = heads.slice(0, RESPONSES_PER_PAGE);
+	const answers = await answersOfResponses(
+		db,
+		page.map(({ id }) => id),
+	);
+	const records = page.map((found) => ({
+		id: found.id,
+		device: found.device,
+		createdAt: found.created_at,
+		completedAt: found.completed_at,
+		position: found.position,
+		answers: answers.get(found.id) ?? emptyAnswers(),
+	}));
+	const last = page.at(-1);
+	return {
+		records,
+		nextCursor:
+			heads.length > RESPONSES_PER_PAGE && last
+				? encodeCursor({ createdAt: last.created_at, id: last.id })
+				: null,
+	};
+}
+
+/**
+ * The median active time of completed responses, aggregated in the database rather than by
+ * loading every answer row. Corrupted rows that escaped the flow's own removal can still count
+ * here; the page's own signals are still computed through `reached`.
+ */
+export async function medianActiveMs(
+	db: Database,
+	row: FormRow,
+	hash: string,
+): Promise<number | null> {
+	const rows = await readRows<{ active_ms: number }>(db, {
+		sql: `SELECT coalesce(sum(answer.active_ms), 0) AS active_ms
+			FROM response LEFT JOIN answer ON answer.response_id = response.id
+			WHERE response.form_id = ?1 AND response.definition_hash = ?2 AND response.completed_at IS NOT NULL
+			GROUP BY response.id`,
+		params: [row.id, hash],
+	});
+	return median(rows.map(({ active_ms }) => active_ms));
 }
 
 /** One response of this form with its answers and the definition it was given to, or nothing. */

@@ -32,7 +32,7 @@ import * as schema from "./schema";
 /** The SQL the statements are written in. A statement that needs another word adds it here. */
 const WORDS = new Set(
 	`select from where and or not exists in is null insert into values on conflict do nothing
-	update set delete case when then else end coalesce excluded join order by limit count round unixepoch`
+	update set delete case when then else end coalesce excluded join order by limit count round unixepoch desc as group sum left json_extract`
 		.split(/\s+/)
 		.filter(Boolean),
 );
