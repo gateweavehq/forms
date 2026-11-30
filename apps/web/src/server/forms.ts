@@ -19,6 +19,10 @@ export interface Form {
 	state: FormState;
 	/** The account the form belongs to. An example served from its file belongs to nobody. */
 	ownerId: string | null;
+	entryMode: "open" | "by-link";
+	entrySeal: string | null;
+	entryGeneration: number;
+	entryExpiresAt: number | null;
 }
 
 /**
@@ -70,21 +74,21 @@ export function readStored(hash: string, json: string): Definition {
 	return parsed;
 }
 
-/**
- * The wording a form had under this hash, or nothing when it never had it. A response keeps the
- * definition it began under, so a copy of the consent someone gave has to come from that one.
- */
-export async function findVersion(
-	id: string,
-	hash: string,
+/** A revision once shared privately stays private after a different revision becomes public. */
+export async function findPublicVersion(
+	form: Form,
+	hash?: string | null,
 	db: Database = createDb(env.DB),
-): Promise<Definition | undefined> {
-	const row = await db
-		.select({ json: definitions.json })
+): Promise<Definition | "restricted" | undefined> {
+	if (!hash || hash === form.hash) return form.definition;
+	const revision = await db
+		.select({ json: definitions.json, entryPrivate: definitions.entryPrivate })
 		.from(definitions)
-		.where(and(eq(definitions.hash, hash), eq(definitions.formId, id)))
+		.where(and(eq(definitions.formId, form.definition.id), eq(definitions.hash, hash)))
 		.get();
-	return row ? readStored(hash, row.json) : undefined;
+	if (!revision) return undefined;
+	if (form.entryMode === "by-link" || revision.entryPrivate) return "restricted";
+	return readStored(hash, revision.json);
 }
 
 /**
@@ -101,6 +105,10 @@ export async function findForm(
 			ownerId: forms.ownerId,
 			hash: forms.definitionHash,
 			json: definitions.json,
+			entryMode: forms.entryMode,
+			entrySeal: forms.entrySeal,
+			entryGeneration: forms.entryGeneration,
+			entryExpiresAt: forms.entryExpiresAt,
 		})
 		.from(forms)
 		.innerJoin(definitions, eq(definitions.hash, forms.definitionHash))
@@ -112,9 +120,22 @@ export async function findForm(
 			hash: row.hash,
 			state: row.state,
 			ownerId: row.ownerId,
+			entryMode: row.entryMode,
+			entrySeal: row.entrySeal,
+			entryGeneration: row.entryGeneration,
+			entryExpiresAt: row.entryExpiresAt,
 		};
 	}
 	const example = examples().find((definition) => definition.id === id);
 	if (!example) return undefined;
-	return { definition: example, hash: await hashOf(example), state: "open", ownerId: null };
+	return {
+		definition: example,
+		hash: await hashOf(example),
+		state: "open",
+		ownerId: null,
+		entryMode: "open",
+		entrySeal: null,
+		entryGeneration: 0,
+		entryExpiresAt: null,
+	};
 }

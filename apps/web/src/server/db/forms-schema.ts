@@ -23,6 +23,8 @@ export const definition = sqliteTable(
 		formId: text("form_id").notNull(),
 		/** The definition, as JSON. */
 		json: text("json").notNull(),
+		/** Once a revision was private, its historical disclosures require a response secret. */
+		entryPrivate: integer("entry_private", { mode: "boolean" }).notNull().default(false),
 		/**
 		 * How many responses to this definition were taken back by the people who gave them.
 		 * A number and nothing else: which response, and when, is what withdrawing removes. It
@@ -49,6 +51,13 @@ export const form = sqliteTable(
 		title: text("title").notNull(),
 		/** `draft`: not answerable yet. `open`: takes responses. `closed`: takes no new ones. */
 		state: text("state", { enum: ["draft", "open", "closed"] }).notNull(),
+		/** Entry is open by default; a revoked link leaves the form in by-link mode. */
+		entryMode: text("entry_mode", { enum: ["open", "by-link"] })
+			.notNull()
+			.default("open"),
+		entrySeal: text("entry_seal"),
+		entryGeneration: integer("entry_generation").notNull().default(0),
+		entryExpiresAt: integer("entry_expires_at"),
 		/** The definition a new response starts under. */
 		definitionHash: text("definition_hash")
 			.notNull()
@@ -57,6 +66,18 @@ export const form = sqliteTable(
 		updatedAt: integer("updated_at").notNull(),
 	},
 	(table) => [index("form_owner_idx").on(table.ownerId)],
+);
+
+/** Shared per-version authority for optional answers kept apart. It names no response. */
+export const detachedCapability = sqliteTable(
+	"detached_capability",
+	{
+		formId: text("form_id").notNull(),
+		definitionHash: text("definition_hash").notNull(),
+		generation: integer("generation").notNull(),
+		seal: text("seal").notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.formId, table.definitionHash, table.generation] })],
 );
 
 /**

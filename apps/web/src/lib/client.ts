@@ -10,6 +10,109 @@ export class RequestFailed extends Error {
 }
 
 const startedSchema = z.object({ id: z.string().min(1), secret: z.string().min(1) });
+const SHARE_FRAGMENT = /^([A-Za-z0-9_-]{43})\.([a-f0-9]{64})\.(\d{1,10})\.([A-Za-z0-9_-]{43})$/;
+const shares = new Map<string, string>();
+
+function entryFragment(formId: string): string {
+	if (typeof window === "undefined") return "";
+	const fragment = window.location.hash.slice(1);
+	if (SHARE_FRAGMENT.test(fragment)) {
+		shares.set(formId, fragment);
+		try {
+			window.sessionStorage.setItem(`forms-share:${formId}`, fragment);
+		} catch {
+			// The link also works for this document when browser storage is unavailable.
+		}
+		return fragment;
+	}
+	const remembered = shares.get(formId);
+	if (remembered) return remembered;
+	try {
+		const stored = window.sessionStorage.getItem(`forms-share:${formId}`) ?? "";
+		return SHARE_FRAGMENT.test(stored) ? stored : "";
+	} catch {
+		return "";
+	}
+}
+
+export interface ReviewedEntry {
+	version: string;
+	token: string;
+	fragment: string;
+}
+
+const disclosureSchema = z.object({
+	title: z.string(),
+	form: z.string().optional(),
+	version: z.string().optional(),
+	consent: definitionSchema.shape.consent.nullable(),
+	controller: z.object({ name: z.string(), contact: z.string() }).nullable(),
+	withdrawal: z.enum(["until-closed", "until-complete"]),
+	keepsApart: z.boolean(),
+	columns: z.object({
+		response: z.array(z.string()),
+		answer: z.array(z.string()),
+		responseSave: z.array(z.string()),
+		detachedAnswer: z.array(z.string()),
+	}),
+	historyDays: z.number(),
+});
+
+export async function loadDisclosures(formId: string, version?: string) {
+	const privateFragment = /^r\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{43})$/.exec(
+		window.location.hash.slice(1),
+	);
+	if (version && privateFragment) {
+		try {
+			const privateData = disclosureSchema.parse(
+				await send(`/api/responses/${encodeURIComponent(privateFragment[1] ?? "")}/disclosures`, {
+					headers: { Authorization: `Bearer ${privateFragment[2] ?? ""}` },
+				}),
+			);
+			if (privateData.form === formId && privateData.version === version) return privateData;
+		} catch {
+			/* The public share link may still allow this version. */
+		}
+	}
+	try {
+		const path = `/api/forms/${encodeURIComponent(formId)}/disclosures${version ? `?v=${encodeURIComponent(version)}` : ""}`;
+		const token = SHARE_FRAGMENT.exec(entryFragment(formId))?.[1];
+		return disclosureSchema.parse(
+			await send(path, {
+				headers: token ? { Authorization: `Bearer ${token}` } : {},
+			}),
+		);
+	} catch (error) {
+		if (error instanceof RequestFailed && error.status === 404) return undefined;
+		throw error;
+	}
+}
+
+export async function loadEntry(formId: string) {
+	try {
+		const fragment = entryFragment(formId);
+		const token = SHARE_FRAGMENT.exec(fragment)?.[1];
+		if (!token) return undefined;
+		const data = await send(`/api/forms/${encodeURIComponent(formId)}/entry`, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		const entry = z
+			.object({
+				state: z.enum(["open", "closed"]),
+				definition: definitionSchema,
+				version: z.string(),
+				turnstileSiteKey: z.string().nullable(),
+			})
+			.parse(data);
+		return {
+			...entry,
+			review: { version: entry.version, token, fragment } satisfies ReviewedEntry,
+		};
+	} catch (error) {
+		if (error instanceof RequestFailed && error.status === 404) return undefined;
+		throw error;
+	}
+}
 
 const responseSchema = z.object({
 	form: z.string(),
@@ -81,6 +184,7 @@ function post(
 	body: unknown,
 	secret?: string,
 	headers: Record<string, string> = {},
+	options?: Pick<RequestInit, "credentials" | "referrerPolicy">,
 ): Promise<unknown> {
 	return send(path, {
 		method: "POST",
@@ -91,6 +195,7 @@ function post(
 			...headers,
 		},
 		body: JSON.stringify(body),
+		...options,
 		// Lets an answer given just before the tab closes still arrive.
 		keepalive: true,
 	});
@@ -101,14 +206,20 @@ export async function startResponse(
 	device: DeviceClass,
 	consent: boolean,
 	turnstile?: string,
+	review?: ReviewedEntry,
 ): Promise<Started> {
 	const path = `/api/forms/${encodeURIComponent(formId)}/responses`;
 	return startedSchema.parse(
-		await post(path, {
-			device,
-			...(consent ? { consent } : {}),
-			...(turnstile ? { turnstile } : {}),
-		}),
+		await post(
+			path,
+			{
+				device,
+				...(consent ? { consent } : {}),
+				...(turnstile ? { turnstile } : {}),
+			},
+			review?.token,
+			review ? { "X-Form-Version": review.version } : undefined,
+		),
 	);
 }
 
@@ -116,7 +227,7 @@ export async function startResponse(
 export async function loadResponse(id: string, secret: string): Promise<ResponseState | undefined> {
 	try {
 		const data = await send(`/api/responses/${encodeURIComponent(id)}`, {
-			headers: { Authorization: `Bearer ${secret}` },
+			headers: { Authorization: `Bearer ${secret}`, "X-Definition": "1" },
 		});
 		return responseSchema.parse(data);
 	} catch (error) {
@@ -185,8 +296,20 @@ export async function sendDetached(
 	formId: string,
 	answers: Record<string, AnswerValue>,
 	save: string,
+	version?: string,
 ): Promise<void> {
-	await post(`/api/forms/${encodeURIComponent(formId)}/detached`, { answers }, undefined, {
-		"X-Detached-Save": save,
-	});
+	const share = SHARE_FRAGMENT.exec(entryFragment(formId));
+	const [, , hash, generation, token] = share ?? [];
+	const scoped = token && hash === version && hash && generation;
+	await post(
+		`/api/forms/${encodeURIComponent(formId)}/detached`,
+		{ answers },
+		scoped ? token : undefined,
+		{
+			"X-Detached-Save": save,
+			...(version ? { "X-Detached-Version": version } : {}),
+			...(scoped ? { "X-Detached-Generation": generation } : {}),
+		},
+		{ credentials: "omit", referrerPolicy: "no-referrer" },
+	);
 }

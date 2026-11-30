@@ -40,6 +40,10 @@ export const getOwnedForm = createServerFn({ method: "GET" })
 				id: row.id,
 				title: row.title,
 				state: row.state,
+				entryMode: row.entryMode,
+				entryExpiresAt: row.entryExpiresAt,
+				entryActive:
+					row.entrySeal !== null && row.entryExpiresAt !== null && row.entryExpiresAt > Date.now(),
 				/** Who runs it, as its first page says, or null: then it cannot be opened yet. */
 				controller: current?.controller ?? null,
 				withdrawal: withdrawalOf(current ?? {}),

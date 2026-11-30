@@ -128,6 +128,22 @@ form someone else deleted: responses can outlive their form,
 and whoever took the id next would otherwise be shown them. It is a `draft` (its
 link says it is not open), `open`, or `closed` (no new responses; those begun can finish).
 
+An owner can choose open entry (the default for existing forms) or by-link entry in Settings.
+Issuing a link gives a seven-day entry capability; rotating or revoking it changes the stored
+seal and issuance number. Revocation leaves by-link entry in place. Replacing a definition or controller
+also revokes the old entry code, since a link issued for the earlier wording should not open
+different questions; the owner can issue another link in Settings. Its clear code is only in
+the link's fragment and later an authorization header. All public HTML paths of a by-link form
+serve a generic shell with no definition or controller in the head or hydration data. The
+browser asks for the definition and disclosures with the entry capability in a header. Start
+also checks the reviewed version. Historical disclosures of private revisions use the response's
+own credential even when the currently published revision is open. A
+response's own secret separately reads its pinned definition and disclosures, so entry expiry,
+rotation and later by-link selection do not prevent finishing or withdrawal. Optional contact
+uses a separate shared capability scoped to the form, definition version and live entry generation.
+The write checks both seals and expiry. The detached request omits the referrer and carries no
+response id or response secret. A revoked or expired link can no longer send optional contact.
+
 The files in `examples/` are served only where `FORMS_EXAMPLES` is `"1"`, which development and
 the tests set, or where `FORMS_DEMO` is `"1"` on Gateweave's public demo. Any other deployment
 serves neither switch: a form exists because someone brought it in. The demo is the deliberate

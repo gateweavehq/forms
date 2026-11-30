@@ -70,7 +70,7 @@ export function EndPage({
 			) : (
 				<p>{strings.end.body}</p>
 			)}
-			{hasDetached && <DetachedForm definition={definition} />}
+			{hasDetached && <DetachedForm definition={definition} version={version} />}
 			{children}
 			<TakeBack
 				definition={definition}
@@ -82,7 +82,7 @@ export function EndPage({
 			<div className="flex flex-col">
 				{definition.consent && (
 					<a
-						href={consentAddress(definition.id, version)}
+						href={consentAddress(definition.id, version, `r.${responseId}.${secret}`)}
 						target="_blank"
 						rel="noopener"
 						className={quietLink}
@@ -91,7 +91,7 @@ export function EndPage({
 					</a>
 				)}
 				<a
-					href={storedAddress(definition.id, version)}
+					href={storedAddress(definition.id, version, `r.${responseId}.${secret}`)}
 					target="_blank"
 					rel="noopener"
 					className={quietLink}
@@ -200,7 +200,7 @@ function TakeBack({
 	);
 }
 
-function DetachedForm({ definition }: { definition: Definition }) {
+function DetachedForm({ definition, version }: { definition: Definition; version: string }) {
 	const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 	const [problems, setProblems] = useState<Record<string, string>>({});
 	const [state, setState] = useState<"open" | "sending" | "failed" | "busy" | "sent" | "closed">(
@@ -242,13 +242,13 @@ function DetachedForm({ definition }: { definition: Definition }) {
 			sendMark.current = { answers: fingerprint, mark: detachedSaveMark() };
 		}
 		try {
-			await sendDetached(definition.id, answers, sendMark.current.mark);
+			await sendDetached(definition.id, answers, sendMark.current.mark, version);
 			setState("sent");
 		} catch (error) {
 			const status = error instanceof RequestFailed ? error.status : 0;
 			if (status === 409) sendMark.current = undefined;
-			// Closing clears retry marks. A lost reply may have followed a successful write,
-			// so the page can only report that it received no confirmation for this send.
+			// A lost reply may have followed a successful write. A close or a revoked link
+			// can both prevent this tab from confirming the separate send.
 			setState(status === 404 ? "closed" : status === 429 ? "busy" : "failed");
 		}
 	};

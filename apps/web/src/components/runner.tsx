@@ -55,14 +55,22 @@ type Opened =
  * A response's page. The secret that opens it is the part of the address after the `#`, which
  * a browser never sends anywhere, so it is read here and presented in a header.
  */
-export function Runner({ definition, responseId }: { definition: Definition; responseId: string }) {
+export function Runner({
+	definition,
+	formId,
+	responseId,
+}: {
+	definition?: Definition;
+	formId: string;
+	responseId: string;
+}) {
 	const [opened, setOpened] = useState<Opened>({ state: "loading" });
 	const [attempt, setAttempt] = useState(0);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what "Try again" changes
 	useEffect(() => {
 		let current = true;
-		const remembered = rememberedResponse(definition.id);
+		const remembered = rememberedResponse(formId);
 		const secret =
 			window.location.hash.slice(1) ||
 			// The address lost its end, but this browser is the one that started the response.
@@ -75,12 +83,12 @@ export function Runner({ definition, responseId }: { definition: Definition; res
 		loadResponse(responseId, secret).then(
 			(response) => {
 				if (!current) return;
-				if (!response || response.form !== definition.id) {
+				if (!response || response.form !== formId || (!response.definition && !definition)) {
 					setOpened({ state: "not-found" });
 					return;
 				}
 				// So that the form's bare link offers these answers again on this device.
-				if (!response.completed) rememberResponse(definition.id, { id: responseId, secret });
+				if (!response.completed) rememberResponse(formId, { id: responseId, secret });
 				setOpened({ state: "open", secret, response });
 			},
 			() => {
@@ -90,12 +98,12 @@ export function Runner({ definition, responseId }: { definition: Definition; res
 		return () => {
 			current = false;
 		};
-	}, [definition.id, responseId, attempt]);
+	}, [formId, responseId, attempt]);
 
 	const startAgain = (
 		<Link
 			to="/f/$form"
-			params={{ form: definition.id }}
+			params={{ form: formId }}
 			className="font-medium underline underline-offset-4"
 		>
 			{strings.response.startAgain}
@@ -139,7 +147,7 @@ export function Runner({ definition, responseId }: { definition: Definition; res
 				<Answering
 					// A response goes on under the definition it started with, whatever the form
 					// says today: its answers were given to those questions.
-					definition={opened.response.definition ?? definition}
+					definition={(opened.response.definition ?? definition) as Definition}
 					responseId={responseId}
 					secret={opened.secret}
 					initial={opened.response}

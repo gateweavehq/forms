@@ -1,0 +1,1 @@
+ALTER TABLE `definition` ADD `entry_private` integer DEFAULT false NOT NULL;

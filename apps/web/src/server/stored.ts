@@ -46,6 +46,8 @@ export const OTHER_TABLES: Record<string, string> = {
 	form: "A form: its id, owner, title, state and current definition. Nothing of a respondent's.",
 	definition:
 		"A form's wording, and how many responses to it were taken back. The count is a number per version, with no response, no time and no person; the page says in words that it is kept.",
+	detached_capability:
+		"A shared capability seal for optional answers kept apart, scoped to a form and definition version. It names no response or person.",
 	retired_form_id:
 		"The id of a deleted form and the account that had it. Nothing of a respondent's.",
 	user: "An account of someone who runs forms. Respondents have none.",

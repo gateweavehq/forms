@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type CurrentUser, currentUser, db, getAuth } from "./auth";
 import { TOO_MANY_TRIES } from "./auth/config";
 import { readCapped, TooLarge } from "./body";
+import { runBatch } from "./db";
 import {
 	addExamples,
 	createForm,
@@ -22,6 +23,8 @@ import {
 	setState,
 } from "./owner";
 import { DETACHED_MIN, loadDetached, loadRecords, versionOf } from "./results";
+import { randomToken, sealDetached, sealEntry } from "./secret";
+import { entryStatements } from "./statements";
 
 /**
  * The most bytes an owner may send. A Tally form's page data runs to a megabyte or two, which
@@ -40,6 +43,7 @@ const definitionBody = z.strictObject({ definition: z.unknown() });
 // Not "draft": a form that was opened has been seen by people, and may have their answers.
 // Going back to a draft would make its link say it is not open yet, which would not be true.
 const stateBody = z.strictObject({ state: z.enum(["open", "closed"]) });
+const entryBody = z.strictObject({ action: z.enum(["open", "issue", "revoke"]) });
 /** What the person typed to say that they mean it: the form's id. */
 const confirmBody = z.strictObject({ confirm: z.string().max(320) });
 const passwordBody = z.strictObject({ password: z.string().min(1).max(1024) });
@@ -158,6 +162,54 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		},
 	],
 	["POST", "examples", async (user) => json({ added: await addExamples(db, user) })],
+	[
+		"POST",
+		"forms/:/entry",
+		async (user, request, [formId = ""]) => {
+			const row = await ownedForm(db, user, formId);
+			const { action } = await read(request, entryBody);
+			const generation = row.entryGeneration + 1;
+			const token = action === "issue" ? randomToken(32) : null;
+			const contactToken = token ? randomToken(32) : null;
+			const expiresAt = token ? Date.now() + 7 * 24 * 60 * 60 * 1000 : null;
+			const seal = token ? await sealEntry(row.id, generation, token) : null;
+			const changed = await runBatch(
+				db,
+				entryStatements({
+					formId: row.id,
+					ownerId: user.id,
+					previous: row.entryGeneration,
+					generation,
+					mode: action === "open" ? "open" : "by-link",
+					seal,
+					expiresAt,
+					now: Date.now(),
+					definitionHash: row.definitionHash,
+					...(contactToken
+						? {
+								detachedSeal: await sealDetached(
+									row.id,
+									row.definitionHash,
+									generation,
+									contactToken,
+								),
+							}
+						: {}),
+				}),
+			);
+			if (!changed[0] || (contactToken && (!changed[1] || !changed[2])))
+				throw new Refused(409, "Entry changed. Try again.");
+			return json(
+				token
+					? {
+							mode: "by-link",
+							expiresAt,
+							link: `${new URL(request.url).origin}/f/${encodeURIComponent(row.id)}#${token}.${row.definitionHash}.${generation}.${contactToken}`,
+						}
+					: { mode: action === "open" ? "open" : "by-link" },
+			);
+		},
+	],
 	[
 		"POST",
 		"forms/:/definition",

@@ -1,5 +1,6 @@
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { z } from "zod";
 import { storedAddress } from "#/components/about-form";
 import { LiveButton } from "#/components/live-button";
 import { BringIn, refusalText } from "#/components/owner/bring-in";
@@ -96,11 +97,27 @@ function ControllerForm({
 }
 
 function SettingsPage() {
-	const { id, state, controller, withdrawal, versions, holds } = form.useLoaderData();
+	const { id, state, controller, withdrawal, versions, holds, entryMode, entryActive } =
+		form.useLoaderData();
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string>();
 	const [controllerSaved, setControllerSaved] = useState(false);
+	const [issuedLink, setIssuedLink] = useState<string>();
+	const [entryFailure, setEntryFailure] = useState<string>();
+	const changeEntry = async (action: "open" | "issue" | "revoke") => {
+		setEntryFailure(undefined);
+		setIssuedLink(undefined);
+		try {
+			const result = z
+				.object({ link: z.string().optional() })
+				.parse(await owner("POST", `forms/${encodeURIComponent(id)}/entry`, { action }));
+			setIssuedLink(result.link);
+			await router.invalidate();
+		} catch (error) {
+			setEntryFailure(refusalText(error).message);
+		}
+	};
 
 	const setState = async (next: "open" | "closed") => {
 		await owner("POST", `forms/${encodeURIComponent(id)}/state`, { state: next });
@@ -117,6 +134,38 @@ function SettingsPage() {
 
 	return (
 		<>
+			<section className="flex flex-col gap-3">
+				<h2 className="text-lg font-semibold">{t.entryTitle}</h2>
+				<p>{entryMode === "open" ? t.entryOpen : t.entryByLink}</p>
+				{entryMode === "by-link" && !entryActive && <p>{t.entryRevoked}</p>}
+				<div className="flex flex-wrap gap-2">
+					<LiveButton type="button" onClick={() => void changeEntry("issue")}>
+						{t.entryIssue}
+					</LiveButton>
+					{entryMode === "by-link" && (
+						<LiveButton type="button" variant="outline" onClick={() => void changeEntry("revoke")}>
+							{t.entryRevoke}
+						</LiveButton>
+					)}
+					{entryMode === "by-link" && (
+						<LiveButton type="button" variant="outline" onClick={() => void changeEntry("open")}>
+							{t.entryMakeOpen}
+						</LiveButton>
+					)}
+				</div>
+				{issuedLink && (
+					<label className="flex flex-col gap-2">
+						{t.entryLink}
+						<input
+							readOnly
+							value={issuedLink}
+							onFocus={(event) => event.currentTarget.select()}
+							className={field}
+						/>
+					</label>
+				)}
+				{entryFailure && <p role="alert">{entryFailure}</p>}
+			</section>
 			<section className="flex flex-col gap-3">
 				<h2 className="text-lg font-semibold">{t.stateTitle}</h2>
 				<p>{t[state]}</p>

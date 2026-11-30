@@ -36,14 +36,26 @@ which a browser does not send.
 
 ### About a form
 
-| Table             | Holds                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `form`            | The id, the owning account, the title, whether it is a draft, open or closed, and the version new responses start under         |
-| `definition`      | Every version of the form's definition that was ever current, as JSON, with a count of the responses to it that were taken back |
-| `retired_form_id` | The id of each form that was deleted and the id of the account that had it. Nothing else of the form                            |
+| Table                 | Holds                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `form`                | The id, owning account, title, draft/open/closed state, current definition, entry mode, entry capability seal, issuance number and expiry. Older forms default to open entry    |
+| `definition`          | Every version of the form's definition that was ever current, as JSON, with its historical disclosure visibility and the number of responses taken back                         |
+| `detached_capability` | A shared seal for optional contact, scoped to one form, definition version and issuance. It has no response id or time. Optional contact requires the live, unexpired issuance. |
+| `retired_form_id`     | The id of each form that was deleted and the id of the account that had it. Nothing else of the form                                                                            |
 
 The controller's name and contact are part of the definition, and so of every version that has
 them.
+
+An owner can use open entry or issue a private link. The private entry code expires after seven
+days, and rotation or revocation replaces its seal; revocation leaves by-link entry in place.
+Replacing the form's definition or controller also clears the old entry seal and requires a
+new link for new responses.
+The clear entry and optional-contact codes appear only in the link's fragment and in request
+authorization headers, never in a database row, query, path or invocation log. A started
+response uses its separate response secret to continue, read its original disclosures and take
+its answers back. Optional contact can be sent with a shared capability while its entry
+generation is live and unexpired. The browser omits the referrer on this separate request.
+Its contents, save mark and capability contain no response identifier or response secret.
 
 ### About an owner
 
@@ -90,6 +102,9 @@ agent; the columns exist and are left empty.
   [self-hosting](self-hosting.md)) counts by network address there, outside the Worker.
 - **A respondent's browser** remembers the way back to an unfinished response (its id and
   secret, in local storage) until they finish, withdraw, or choose "Forget on this device".
+  For a by-link form, the tab also remembers its entry and shared optional-contact codes in
+  session storage. A response's code stays in its address fragment and the browser's existing
+  unfinished-response memory; opening its disclosures uses a fragment-bearing link.
 - **An owner's browser** holds a session cookie.
 - **Exports.** A CSV an owner downloaded is a copy on their machine. Nothing the app deletes
   later reaches it.

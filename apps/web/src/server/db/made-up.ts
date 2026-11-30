@@ -45,7 +45,16 @@ export function teaDefinition(id: string): Definition {
 /** The form as an example served from its file is: open, with no row and nobody's. */
 export async function unownedForm(id: string): Promise<Form> {
 	const definition = teaDefinition(id);
-	return { definition, hash: await hashOf(definition), state: "open", ownerId: null };
+	return {
+		definition,
+		hash: await hashOf(definition),
+		state: "open",
+		ownerId: null,
+		entryMode: "open",
+		entrySeal: null,
+		entryGeneration: 0,
+		entryExpiresAt: null,
+	};
 }
 
 /** The form with its rows, open, and the made-up account it belongs to. */
@@ -67,6 +76,15 @@ export async function withOwnedForm(d1: D1Database, id: string) {
 			)
 			.bind(id, user.id, definition.title, hash),
 	]);
-	const form: Form = { definition, hash, state: "open", ownerId: user.id };
+	const form: Form = {
+		definition,
+		hash,
+		state: "open",
+		ownerId: user.id,
+		entryMode: "open",
+		entrySeal: null,
+		entryGeneration: 0,
+		entryExpiresAt: null,
+	};
 	return { form, user };
 }

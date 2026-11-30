@@ -16,8 +16,98 @@ export interface Statement {
 	params: Array<string | number | null>;
 }
 
-/** A form that has a row and takes answers. An example served from its file has no row. */
-const FORM_OPEN = "EXISTS (SELECT 1 FROM form WHERE id = ?2 AND state = 'open')";
+export interface EntryAuthority {
+	entryMode?: "open" | "by-link";
+	entrySeal?: string | null;
+	entryGeneration?: number;
+	entryExpiresAt?: number | null;
+}
+
+export interface DetachedAuthority {
+	hash: string;
+	generation: number;
+	seal: string;
+	entrySeal: string;
+	entryExpiresAt: number;
+}
+
+/** An owner's new seal and shared contact seal are written only for the generation read. */
+export function entryStatements(change: {
+	formId: string;
+	ownerId: string;
+	previous: number;
+	generation: number;
+	mode: "open" | "by-link";
+	seal: string | null;
+	expiresAt: number | null;
+	definitionHash?: string;
+	detachedSeal?: string;
+	now: number;
+}): Statement[] {
+	const update: Statement = {
+		sql: `UPDATE form SET entry_mode = ?1, entry_seal = ?2,
+			entry_expires_at = ?3, entry_generation = ?4, updated_at = ?8
+			WHERE id = ?5 AND owner_id = ?6 AND entry_generation = ?7
+			AND (?9 IS NULL OR definition_hash = ?9)`,
+		params: [
+			change.mode,
+			change.seal,
+			change.expiresAt,
+			change.generation,
+			change.formId,
+			change.ownerId,
+			change.previous,
+			change.now,
+			change.definitionHash ?? null,
+		],
+	};
+	if (change.mode !== "by-link" || !change.definitionHash) return [update];
+	const markPrivate: Statement = {
+		sql: `UPDATE definition SET entry_private = 1 WHERE form_id = ?1 AND hash = ?2
+			AND EXISTS (SELECT 1 FROM form WHERE id = ?1 AND definition_hash = ?2
+			AND owner_id = ?3 AND entry_generation = ?4 AND entry_seal IS ?5 AND entry_mode = ?6)`,
+		params: [
+			change.formId,
+			change.definitionHash,
+			change.ownerId,
+			change.generation,
+			change.seal,
+			change.mode,
+		],
+	};
+	if (!change.detachedSeal || !change.seal) return [update, markPrivate];
+	return [
+		update,
+		{
+			sql: `INSERT INTO detached_capability (form_id, definition_hash, generation, seal)
+			SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM form WHERE id = ?1
+			AND definition_hash = ?2 AND owner_id = ?5 AND entry_generation = ?3
+			AND entry_seal = ?6 AND entry_mode = ?7)`,
+			params: [
+				change.formId,
+				change.definitionHash,
+				change.generation,
+				change.detachedSeal,
+				change.ownerId,
+				change.seal,
+				change.mode,
+			],
+		},
+		markPrivate,
+	];
+}
+
+function databaseNow(clock: number, scale: number): string {
+	return `round(unixepoch(?${clock}) * ?${scale})`;
+}
+
+function entryGuard(first: number, definition?: string): string {
+	const mode = `?${first}`;
+	return `EXISTS (SELECT 1 FROM form WHERE id = ?2 AND state = 'open'
+		AND entry_mode = ${mode} AND entry_seal IS ?${first + 1}
+		AND entry_generation = ?${first + 2} AND entry_expires_at IS ?${first + 3}
+		AND (${mode} = 'open' OR (entry_expires_at > ${databaseNow(first + 4, first + 5)}${definition ? ` AND definition_hash = ${definition}` : ""})))`;
+}
 
 /** A marked send owns one slot in its form, regardless of the answers in a later request. */
 const DETACHED_SAVE_UNUSED = `(?4 IS NULL OR NOT EXISTS (
@@ -28,26 +118,36 @@ const DETACHED_SAVE_UNUSED = `(?4 IS NULL OR NOT EXISTS (
  * response. Both only while the form is still there and open. The last statement is the
  * response's; it changes no row when the form was closed or deleted since it was read.
  */
-export function startStatements(start: {
-	id: string;
-	formId: string;
-	hash: string;
-	json: string;
-	answersVersion: number;
-	seal: string;
-	device: string;
-	now: number;
-}): Statement[] {
+export function startStatements(
+	start: {
+		id: string;
+		formId: string;
+		hash: string;
+		json: string;
+		answersVersion: number;
+		seal: string;
+		device: string;
+		now: number;
+	} & EntryAuthority,
+): Statement[] {
+	const entry = [
+		start.entryMode ?? "open",
+		start.entrySeal ?? null,
+		start.entryGeneration ?? 0,
+		start.entryExpiresAt ?? null,
+		"subsec",
+		1000,
+	];
 	return [
 		{
-			sql: `INSERT INTO definition (hash, form_id, json) SELECT ?1, ?2, ?3 WHERE ${FORM_OPEN}
+			sql: `INSERT INTO definition (hash, form_id, json) SELECT ?1, ?2, ?3 WHERE ${entryGuard(4, "?1")}
 				ON CONFLICT (hash) DO NOTHING`,
-			params: [start.hash, start.formId, start.json],
+			params: [start.hash, start.formId, start.json, ...entry],
 		},
 		{
 			sql: `INSERT INTO response
 					(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at)
-				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 WHERE ${FORM_OPEN}`,
+				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 WHERE ${entryGuard(8, "?3")}`,
 			params: [
 				start.id,
 				start.formId,
@@ -56,22 +156,36 @@ export function startStatements(start: {
 				start.seal,
 				start.device,
 				start.now,
+				...entry,
 			],
 		},
 	];
 }
 
 /** Stores what a form with a row keeps apart, only while that form is still there and open. */
-export function keepApartStatement(row: {
-	id: number;
-	formId: string;
-	answers: string;
-	save?: string;
-}): Statement {
+export function keepApartStatement(
+	row: {
+		id: number;
+		formId: string;
+		answers: string;
+		save?: string;
+	} & EntryAuthority,
+): Statement {
 	return {
 		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
-			WHERE ${FORM_OPEN} AND ${DETACHED_SAVE_UNUSED}`,
-		params: [row.id, row.formId, row.answers, row.save ?? null],
+			WHERE ${entryGuard(5)} AND ${DETACHED_SAVE_UNUSED}`,
+		params: [
+			row.id,
+			row.formId,
+			row.answers,
+			row.save ?? null,
+			row.entryMode ?? "open",
+			row.entrySeal ?? null,
+			row.entryGeneration ?? 0,
+			row.entryExpiresAt ?? null,
+			"subsec",
+			1000,
+		],
 	};
 }
 
@@ -86,6 +200,35 @@ export function keepApartExampleStatement(row: {
 		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
 			WHERE ${DETACHED_SAVE_UNUSED}`,
 		params: [row.id, row.formId, row.answers, row.save ?? null],
+	};
+}
+
+/** The contact seal accepts a save only during its live form entry generation. */
+export function keepApartLeaseStatement(
+	row: { id: number; formId: string; answers: string; save?: string } & DetachedAuthority,
+): Statement {
+	return {
+		sql: `INSERT INTO detached_answer (id, form_id, answers, save_id) SELECT ?1, ?2, ?3, ?4
+			WHERE ${DETACHED_SAVE_UNUSED} AND EXISTS (
+			SELECT 1 FROM form WHERE id = ?2 AND state = 'open' AND entry_mode = ?10
+			AND definition_hash = ?5 AND entry_generation = ?6 AND entry_seal = ?8
+			AND entry_expires_at = ?9 AND entry_expires_at > ${databaseNow(11, 12)}) AND EXISTS (
+			SELECT 1 FROM detached_capability WHERE form_id = ?2 AND definition_hash = ?5
+			AND generation = ?6 AND seal = ?7)`,
+		params: [
+			row.id,
+			row.formId,
+			row.answers,
+			row.save ?? null,
+			row.hash,
+			row.generation,
+			row.seal,
+			row.entrySeal,
+			row.entryExpiresAt,
+			"by-link",
+			"subsec",
+			1000,
+		],
 	};
 }
 
@@ -169,13 +312,19 @@ export function replaceDefinitionStatements(replace: {
 	const controller = replace.hasController ? 1 : 0;
 	return [
 		{
-			sql: `INSERT INTO definition (hash, form_id, json) SELECT ?1, ?2, ?3
-				WHERE EXISTS (SELECT 1 FROM form WHERE id = ?2 AND owner_id = ?4 AND ${may})
-				ON CONFLICT (hash) DO NOTHING`,
-			params: [replace.hash, replace.formId, replace.json, replace.ownerId, controller],
+			sql: `INSERT INTO definition (hash, form_id, json, entry_private)
+				SELECT ?1, ?2, ?3, CASE WHEN entry_mode = ?6 THEN 1 ELSE 0 END
+				FROM form WHERE id = ?2 AND owner_id = ?4 AND ${may}
+				ON CONFLICT (hash) DO UPDATE SET entry_private = 1 WHERE excluded.entry_private = 1`,
+			params: [replace.hash, replace.formId, replace.json, replace.ownerId, controller, "by-link"],
 		},
 		{
-			sql: `UPDATE form SET definition_hash = ?1, title = ?3, updated_at = ?6
+			// A private link was issued for the old questions and controller. Changing either
+			// leaves by-link mode in place but requires an owner to issue a new link.
+			sql: `UPDATE form SET definition_hash = ?1, title = ?3, updated_at = ?6,
+				entry_seal = CASE WHEN definition_hash <> ?1 THEN NULL ELSE entry_seal END,
+				entry_expires_at = CASE WHEN definition_hash <> ?1 THEN NULL ELSE entry_expires_at END,
+				entry_generation = entry_generation + CASE WHEN definition_hash <> ?1 THEN 1 ELSE 0 END
 				WHERE id = ?2 AND owner_id = ?4 AND ${may}`,
 			params: [
 				replace.hash,
@@ -215,6 +364,10 @@ export function deleteFormStatements(form: { id: string; ownerId: string }): Sta
 		},
 		{
 			sql: `DELETE FROM detached_answer WHERE form_id = ?1 AND ${OWNED}`,
+			params: [form.id, form.ownerId],
+		},
+		{
+			sql: `DELETE FROM detached_capability WHERE form_id = ?1 AND ${OWNED}`,
 			params: [form.id, form.ownerId],
 		},
 		{

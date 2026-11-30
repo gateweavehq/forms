@@ -4,6 +4,7 @@ import { SaveQueue } from "../lib/save-queue";
 import { createDb } from "./db";
 import { faulty, migratedD1 } from "./db/faulty-d1";
 import { unownedForm, withOwnedForm } from "./db/made-up";
+import type { Form } from "./forms";
 import {
 	completeResponse,
 	createResponse,
@@ -12,6 +13,7 @@ import {
 	saveProgress,
 	withdrawResponse,
 } from "./responses";
+import { randomToken, sealSecret } from "./secret";
 
 // A save the database committed, whose reply never reached the page. The page cannot tell that
 // from a save that failed, so its queue sends it again. The row came out right before: one
@@ -72,12 +74,32 @@ function positionOf(d1: D1Database, responseId: string) {
 		.first<{ position: string; updated_at: number }>();
 }
 
+/** Seeds the rows as the earlier Worker did, before the revision privacy column existed. */
+async function beginOnPreviousSchema(d1: D1Database, form: Form) {
+	const id = randomToken(12);
+	const secret = randomToken(32);
+	const now = Date.now();
+	await d1.batch([
+		d1
+			.prepare("INSERT INTO definition (hash, form_id, json) VALUES (?, ?, ?)")
+			.bind(form.hash, form.definition.id, JSON.stringify(form.definition)),
+		d1
+			.prepare(`INSERT INTO response
+			(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at)
+			VALUES (?, ?, ?, 1, ?, 'phone', ?, ?)`)
+			.bind(id, form.definition.id, form.hash, await sealSecret(id, secret), now, now),
+	]);
+	return { id, secret };
+}
+
 /** A response to the made-up tea form, on a database that fails when told to. */
-async function begun(d1: D1Database, id: string, owned = false) {
+async function begun(d1: D1Database, id: string, owned = false, beforeEntryPrivacy = false) {
 	const { database, state } = faulty(d1);
 	const db = createDb(database);
 	const form = owned ? (await withOwnedForm(d1, id)).form : await unownedForm(id);
-	const started = await createResponse(db, form, "phone");
+	const started = beforeEntryPrivacy
+		? await beginOnPreviousSchema(d1, form)
+		: await createResponse(db, form, "phone");
 	const row = await findResponse(db, started.id, started.secret);
 	if (!row) throw new Error("The response was not made");
 	return { db, form, state, row, id: started.id };
@@ -329,7 +351,7 @@ describe("a response begun before the column for the mark existed", () => {
 	it("goes on mid-survey: its rows are added to, and a resend is recognised from the next save on", async () => {
 		const old = await migratedD1("resent-save-before-test", { before: "0007_" });
 		try {
-			const response = await begun(old.d1, "tea-before");
+			const response = await begun(old.d1, "tea-before", false, true);
 			const { db, form, row, id } = response;
 			// An answer as the server wrote it before the migration: the statement it ran then.
 			await old.d1
@@ -395,9 +417,9 @@ describe("the applied-save rows", () => {
 	it("backfills marks only for open responses and recognises a pre-migration resend", async () => {
 		const old = await migratedD1("resent-save-ledger-migration-test", { before: "0009_" });
 		try {
-			const response = await begun(old.d1, "tea-before-ledger");
+			const response = await begun(old.d1, "tea-before-ledger", false, true);
 			const { db, form, row, id } = response;
-			const completed = await begun(old.d1, "tea-complete-before-ledger");
+			const completed = await begun(old.d1, "tea-complete-before-ledger", false, true);
 			const mark = "a".repeat(32);
 			await storeWithPreviousWorker(old.d1, id, mark);
 			await storeWithPreviousWorker(old.d1, completed.id, mark);

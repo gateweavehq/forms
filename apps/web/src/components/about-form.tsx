@@ -5,9 +5,9 @@ import { strings } from "#/lib/strings";
 const t = strings.about;
 
 /** The address of the page that lists what a form stores, in the wording a response began under. */
-export function storedAddress(formId: string, version?: string): string {
+export function storedAddress(formId: string, version?: string, fragment?: string): string {
 	const query = version ? `?v=${encodeURIComponent(version)}` : "";
-	return `/f/${encodeURIComponent(formId)}/stored${query}`;
+	return `/f/${encodeURIComponent(formId)}/stored${query}${fragment ? `#${fragment}` : ""}`;
 }
 
 /**
@@ -44,6 +44,7 @@ export function AboutForm({
 	withdrawal,
 	closed = false,
 	version,
+	fragment,
 	className,
 }: {
 	formId: string;
@@ -53,6 +54,7 @@ export function AboutForm({
 	/** The form takes no new answers, which ends "for as long as it is open". */
 	closed?: boolean;
 	version?: string;
+	fragment?: string;
 	className?: string;
 }) {
 	return (
@@ -69,7 +71,7 @@ export function AboutForm({
 			)}
 			<p>{closed && withdrawal === "until-closed" ? t.closed : t.withdrawal[withdrawal]}</p>
 			<a
-				href={storedAddress(formId, version)}
+				href={storedAddress(formId, version, fragment)}
 				target="_blank"
 				rel="noopener"
 				className="inline-flex min-h-11 items-center self-start underline underline-offset-4"
