@@ -59,7 +59,10 @@ export function Counted({
 	// overview, and a filter must not move the person to another tab.
 	const navigate = useNavigate({ from });
 	const change = (next: Partial<ResultsSearch>) =>
-		void navigate({ search: (previous) => ({ ...previous, ...next }), replace: true });
+		void navigate({
+			search: (previous) => ({ ...previous, ...next, cursor: undefined }),
+			replace: true,
+		});
 	const filtered = search.device !== undefined || search.q !== undefined;
 	// A filter works only through the page's script. Chosen before the script has run, it
 	// would show as chosen and count nothing, so the lists wait for it, as the buttons do.

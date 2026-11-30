@@ -17,7 +17,7 @@ export const Route = createFileRoute("/forms/$form/responses/")({
 const t = strings.owner.results;
 
 function ResponsesPage() {
-	const { frame, medianMs, responses } = Route.useLoaderData();
+	const { frame, medianMs, nextCursor, responses } = Route.useLoaderData();
 	const { form } = Route.useParams();
 	return (
 		<>
@@ -60,6 +60,16 @@ function ResponsesPage() {
 					);
 				})}
 			</ul>
+			{nextCursor !== null && (
+				<Link
+					to="/forms/$form/responses"
+					params={{ form }}
+					search={(previous) => ({ ...previous, cursor: nextCursor })}
+					className="inline-flex min-h-11 items-center self-start rounded-md border border-input bg-background px-4 font-medium hover:bg-accent"
+				>
+					{t.nextResponses}
+				</Link>
+			)}
 		</>
 	);
 }
