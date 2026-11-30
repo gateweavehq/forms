@@ -146,9 +146,7 @@ test("says when a closed form leaves the separate send unconfirmed", async ({ pa
 	await expect(page.getByRole("alert")).toBeVisible();
 	expect(firstStatus).toBe(201);
 	await page.getByRole("button", { name: "Send" }).click();
-	await expect(page.getByRole("status")).toHaveText(
-		"The form closed before we could confirm this separate send.",
-	);
+	await expect(page.getByRole("status")).toHaveText("We could not confirm this separate send.");
 	// Nothing to try again, and nothing that reads as a fault.
 	await expect(page.getByRole("alert")).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);

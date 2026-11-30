@@ -1,7 +1,10 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useLocation } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Contact } from "#/components/about-form";
 import { LiveButton } from "#/components/live-button";
+import { Notice } from "#/components/notice";
+import { loadDisclosures } from "#/lib/client";
 import { getStored } from "#/lib/forms";
 import { strings } from "#/lib/strings";
 
@@ -49,8 +52,35 @@ function Columns({ table, columns }: { table: string; columns: string[] }) {
 }
 
 function StoredPage() {
-	const { title, controller, withdrawal, keepsApart, columns, historyDays } = Route.useLoaderData();
+	const found = Route.useLoaderData();
 	const { form } = Route.useParams();
+	const { v } = Route.useSearch();
+	const hash = useLocation({ select: (location) => location.hash });
+	if (found !== "restricted") return <StoredContent found={found} />;
+	return <PrivateStoredPage form={form} version={v} key={`${form}/${v ?? ""}#${hash}`} />;
+}
+
+function PrivateStoredPage({ form, version }: { form: string; version?: string }) {
+	const [privateFound, setPrivateFound] = useState<Awaited<ReturnType<typeof loadDisclosures>>>();
+	useEffect(() => {
+		void loadDisclosures(form, version).then(setPrivateFound, () => setPrivateFound(undefined));
+	}, [form, version]);
+	if (!privateFound)
+		return <Notice title={strings.formNotFound.title}>{strings.formNotFound.body}</Notice>;
+	return <StoredContent found={privateFound} />;
+}
+
+function StoredContent({
+	found,
+}: {
+	found: NonNullable<Awaited<ReturnType<typeof loadDisclosures>>>;
+}) {
+	const { title, controller, withdrawal, keepsApart, columns, historyDays } = found;
+	const hash = useLocation({ select: (location) => location.hash });
+	const [fragment, setFragment] = useState<string>();
+	useEffect(() => setFragment(hash), [hash]);
+	const { form } = Route.useParams();
+	const privateLink = /^r\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{43})$/.exec(fragment ?? "");
 	return (
 		<main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8 sm:px-6">
 			<header className="flex flex-col gap-1">
@@ -58,6 +88,7 @@ function StoredPage() {
 				<p className="text-sm text-muted-foreground break-words">{t.of(title)}</p>
 			</header>
 			<p>{t.lead}</p>
+			<p>{t.entry}</p>
 
 			<section className="flex flex-col gap-2">
 				<h2 className={heading}>{t.controllerTitle}</h2>
@@ -130,13 +161,23 @@ function StoredPage() {
 			{/* What is on paper needs no buttons. */}
 			<div className="flex flex-wrap items-center gap-4 print:hidden">
 				<LiveButton onClick={() => window.print()}>{t.print}</LiveButton>
-				<Link
-					to="/f/$form"
-					params={{ form }}
-					className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
-				>
-					{t.back}
-				</Link>
+				{privateLink ? (
+					<a
+						href={`/f/${encodeURIComponent(form)}/r/${privateLink[1]}#${privateLink[2]}`}
+						className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+					>
+						{t.back}
+					</a>
+				) : (
+					<Link
+						to="/f/$form"
+						params={{ form }}
+						hash={fragment}
+						className="inline-flex min-h-11 items-center font-medium underline underline-offset-4"
+					>
+						{t.back}
+					</Link>
+				)}
 			</div>
 		</main>
 	);

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { randomToken, sealEntry } from "../src/server/secret";
 import { authPost, newPerson } from "./accounts";
 import { type Forms, startForms } from "./forms-worker";
+import { shortFeedback } from "./short-feedback";
 
 const json = { "Content-Type": "application/json" };
 const settings = {
@@ -51,6 +53,55 @@ describe("the public demo", () => {
 		const page = await forms.fetch("/f/home-baking");
 		expect(page.status).toBe(200);
 		expect(await page.text()).toContain('data-testid="turnstile"');
+	});
+
+	it("provides the demo site key and still requires Turnstile after private entry review", async () => {
+		const form = "demo-private-feedback";
+		const hash = "1".repeat(64);
+		const owner = "demo-feedback-fixture-owner";
+		const token = randomToken(32);
+		const now = Date.now();
+		await forms.db.batch([
+			forms.db
+				.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)")
+				.bind(owner, "Fixture owner", "fixture-owner@example.test"),
+			forms.db
+				.prepare("INSERT INTO definition (hash, form_id, json, entry_private) VALUES (?, ?, ?, 1)")
+				.bind(hash, form, JSON.stringify(shortFeedback(form))),
+			forms.db
+				.prepare(`INSERT INTO form
+				(id, owner_id, title, state, definition_hash, created_at, updated_at,
+				entry_mode, entry_seal, entry_generation, entry_expires_at)
+				VALUES (?, ?, ?, 'open', ?, ?, ?, 'by-link', ?, 1, ?)`)
+				.bind(
+					form,
+					owner,
+					"Made-up quick feedback",
+					hash,
+					now,
+					now,
+					await sealEntry(form, 1, token),
+					now + 60000,
+				),
+		]);
+		expect((await forms.fetch(`/api/forms/${form}/entry`)).status).toBe(404);
+		const protectedReview = await forms.fetch(`/api/forms/${form}/entry`, {
+			headers: { Authorization: `Bearer ${token}` },
+		});
+		expect(protectedReview.status).toBe(200);
+		expect(await protectedReview.json()).toMatchObject({
+			turnstileSiteKey: "site-key",
+			version: hash,
+		});
+		function startPrivate(turnstile?: string) {
+			return forms.fetch(`/api/forms/${form}/responses`, {
+				method: "POST",
+				headers: { ...json, Authorization: `Bearer ${token}`, "X-Form-Version": hash },
+				body: JSON.stringify({ device: "desk", ...(turnstile ? { turnstile } : {}) }),
+			});
+		}
+		expect((await startPrivate()).status).toBe(403);
+		expect((await startPrivate("valid-token")).status).toBe(201);
 	});
 
 	it("closes sign-up even without an allow-list setting", async () => {

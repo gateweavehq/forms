@@ -28,8 +28,11 @@ import { Route as FormsFormItemsRouteImport } from './routes/forms/$form/items'
 import { Route as FormsFormQuestionsRouteImport } from './routes/forms/$form/questions'
 import { Route as FormsFormSettingsRouteImport } from './routes/forms/$form/settings'
 import { Route as ApiFormsFormDetachedRouteImport } from './routes/api/forms/$form.detached'
+import { Route as ApiFormsFormDisclosuresRouteImport } from './routes/api/forms/$form.disclosures'
+import { Route as ApiFormsFormEntryRouteImport } from './routes/api/forms/$form.entry'
 import { Route as ApiFormsFormResponsesRouteImport } from './routes/api/forms/$form.responses'
 import { Route as ApiResponsesResponseCompleteRouteImport } from './routes/api/responses/$response.complete'
+import { Route as ApiResponsesResponseDisclosuresRouteImport } from './routes/api/responses/$response.disclosures'
 import { Route as ApiResponsesResponseProgressRouteImport } from './routes/api/responses/$response.progress'
 import { Route as FFormRResponseRouteImport } from './routes/f/$form/r.$response'
 import { Route as FormsFormResponsesIndexRouteImport } from './routes/forms/$form/responses.index'
@@ -130,6 +133,16 @@ const ApiFormsFormDetachedRoute = ApiFormsFormDetachedRouteImport.update({
   path: '/api/forms/$form/detached',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFormsFormDisclosuresRoute = ApiFormsFormDisclosuresRouteImport.update({
+  id: '/api/forms/$form/disclosures',
+  path: '/api/forms/$form/disclosures',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFormsFormEntryRoute = ApiFormsFormEntryRouteImport.update({
+  id: '/api/forms/$form/entry',
+  path: '/api/forms/$form/entry',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFormsFormResponsesRoute = ApiFormsFormResponsesRouteImport.update({
   id: '/api/forms/$form/responses',
   path: '/api/forms/$form/responses',
@@ -139,6 +152,12 @@ const ApiResponsesResponseCompleteRoute =
   ApiResponsesResponseCompleteRouteImport.update({
     id: '/complete',
     path: '/complete',
+    getParentRoute: () => ApiResponsesResponseRoute,
+  } as any)
+const ApiResponsesResponseDisclosuresRoute =
+  ApiResponsesResponseDisclosuresRouteImport.update({
+    id: '/disclosures',
+    path: '/disclosures',
     getParentRoute: () => ApiResponsesResponseRoute,
   } as any)
 const ApiResponsesResponseProgressRoute =
@@ -184,8 +203,11 @@ export interface FileRoutesByFullPath {
   '/f/$form/': typeof FFormIndexRoute
   '/forms/$form/': typeof FormsFormIndexRoute
   '/api/forms/$form/detached': typeof ApiFormsFormDetachedRoute
+  '/api/forms/$form/disclosures': typeof ApiFormsFormDisclosuresRoute
+  '/api/forms/$form/entry': typeof ApiFormsFormEntryRoute
   '/api/forms/$form/responses': typeof ApiFormsFormResponsesRoute
   '/api/responses/$response/complete': typeof ApiResponsesResponseCompleteRoute
+  '/api/responses/$response/disclosures': typeof ApiResponsesResponseDisclosuresRoute
   '/api/responses/$response/progress': typeof ApiResponsesResponseProgressRoute
   '/f/$form/r/$response': typeof FFormRResponseRoute
   '/forms/$form/responses/$response': typeof FormsFormResponsesResponseRoute
@@ -209,8 +231,11 @@ export interface FileRoutesByTo {
   '/f/$form': typeof FFormIndexRoute
   '/forms/$form': typeof FormsFormIndexRoute
   '/api/forms/$form/detached': typeof ApiFormsFormDetachedRoute
+  '/api/forms/$form/disclosures': typeof ApiFormsFormDisclosuresRoute
+  '/api/forms/$form/entry': typeof ApiFormsFormEntryRoute
   '/api/forms/$form/responses': typeof ApiFormsFormResponsesRoute
   '/api/responses/$response/complete': typeof ApiResponsesResponseCompleteRoute
+  '/api/responses/$response/disclosures': typeof ApiResponsesResponseDisclosuresRoute
   '/api/responses/$response/progress': typeof ApiResponsesResponseProgressRoute
   '/f/$form/r/$response': typeof FFormRResponseRoute
   '/forms/$form/responses/$response': typeof FormsFormResponsesResponseRoute
@@ -237,8 +262,11 @@ export interface FileRoutesById {
   '/f/$form/': typeof FFormIndexRoute
   '/forms/$form/': typeof FormsFormIndexRoute
   '/api/forms/$form/detached': typeof ApiFormsFormDetachedRoute
+  '/api/forms/$form/disclosures': typeof ApiFormsFormDisclosuresRoute
+  '/api/forms/$form/entry': typeof ApiFormsFormEntryRoute
   '/api/forms/$form/responses': typeof ApiFormsFormResponsesRoute
   '/api/responses/$response/complete': typeof ApiResponsesResponseCompleteRoute
+  '/api/responses/$response/disclosures': typeof ApiResponsesResponseDisclosuresRoute
   '/api/responses/$response/progress': typeof ApiResponsesResponseProgressRoute
   '/f/$form/r/$response': typeof FFormRResponseRoute
   '/forms/$form/responses/$response': typeof FormsFormResponsesResponseRoute
@@ -266,8 +294,11 @@ export interface FileRouteTypes {
     | '/f/$form/'
     | '/forms/$form/'
     | '/api/forms/$form/detached'
+    | '/api/forms/$form/disclosures'
+    | '/api/forms/$form/entry'
     | '/api/forms/$form/responses'
     | '/api/responses/$response/complete'
+    | '/api/responses/$response/disclosures'
     | '/api/responses/$response/progress'
     | '/f/$form/r/$response'
     | '/forms/$form/responses/$response'
@@ -291,8 +322,11 @@ export interface FileRouteTypes {
     | '/f/$form'
     | '/forms/$form'
     | '/api/forms/$form/detached'
+    | '/api/forms/$form/disclosures'
+    | '/api/forms/$form/entry'
     | '/api/forms/$form/responses'
     | '/api/responses/$response/complete'
+    | '/api/responses/$response/disclosures'
     | '/api/responses/$response/progress'
     | '/f/$form/r/$response'
     | '/forms/$form/responses/$response'
@@ -318,8 +352,11 @@ export interface FileRouteTypes {
     | '/f/$form/'
     | '/forms/$form/'
     | '/api/forms/$form/detached'
+    | '/api/forms/$form/disclosures'
+    | '/api/forms/$form/entry'
     | '/api/forms/$form/responses'
     | '/api/responses/$response/complete'
+    | '/api/responses/$response/disclosures'
     | '/api/responses/$response/progress'
     | '/f/$form/r/$response'
     | '/forms/$form/responses/$response'
@@ -338,6 +375,8 @@ export interface RootRouteChildren {
   ApiOwnerSplatRoute: typeof ApiOwnerSplatRoute
   ApiResponsesResponseRoute: typeof ApiResponsesResponseRouteWithChildren
   ApiFormsFormDetachedRoute: typeof ApiFormsFormDetachedRoute
+  ApiFormsFormDisclosuresRoute: typeof ApiFormsFormDisclosuresRoute
+  ApiFormsFormEntryRoute: typeof ApiFormsFormEntryRoute
   ApiFormsFormResponsesRoute: typeof ApiFormsFormResponsesRoute
 }
 
@@ -476,6 +515,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFormsFormDetachedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/forms/$form/disclosures': {
+      id: '/api/forms/$form/disclosures'
+      path: '/api/forms/$form/disclosures'
+      fullPath: '/api/forms/$form/disclosures'
+      preLoaderRoute: typeof ApiFormsFormDisclosuresRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/forms/$form/entry': {
+      id: '/api/forms/$form/entry'
+      path: '/api/forms/$form/entry'
+      fullPath: '/api/forms/$form/entry'
+      preLoaderRoute: typeof ApiFormsFormEntryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/forms/$form/responses': {
       id: '/api/forms/$form/responses'
       path: '/api/forms/$form/responses'
@@ -488,6 +541,13 @@ declare module '@tanstack/react-router' {
       path: '/complete'
       fullPath: '/api/responses/$response/complete'
       preLoaderRoute: typeof ApiResponsesResponseCompleteRouteImport
+      parentRoute: typeof ApiResponsesResponseRoute
+    }
+    '/api/responses/$response/disclosures': {
+      id: '/api/responses/$response/disclosures'
+      path: '/disclosures'
+      fullPath: '/api/responses/$response/disclosures'
+      preLoaderRoute: typeof ApiResponsesResponseDisclosuresRouteImport
       parentRoute: typeof ApiResponsesResponseRoute
     }
     '/api/responses/$response/progress': {
@@ -563,11 +623,13 @@ const FormsFormRouteWithChildren = FormsFormRoute._addFileChildren(
 
 interface ApiResponsesResponseRouteChildren {
   ApiResponsesResponseCompleteRoute: typeof ApiResponsesResponseCompleteRoute
+  ApiResponsesResponseDisclosuresRoute: typeof ApiResponsesResponseDisclosuresRoute
   ApiResponsesResponseProgressRoute: typeof ApiResponsesResponseProgressRoute
 }
 
 const ApiResponsesResponseRouteChildren: ApiResponsesResponseRouteChildren = {
   ApiResponsesResponseCompleteRoute: ApiResponsesResponseCompleteRoute,
+  ApiResponsesResponseDisclosuresRoute: ApiResponsesResponseDisclosuresRoute,
   ApiResponsesResponseProgressRoute: ApiResponsesResponseProgressRoute,
 }
 
@@ -586,6 +648,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiOwnerSplatRoute: ApiOwnerSplatRoute,
   ApiResponsesResponseRoute: ApiResponsesResponseRouteWithChildren,
   ApiFormsFormDetachedRoute: ApiFormsFormDetachedRoute,
+  ApiFormsFormDisclosuresRoute: ApiFormsFormDisclosuresRoute,
+  ApiFormsFormEntryRoute: ApiFormsFormEntryRoute,
   ApiFormsFormResponsesRoute: ApiFormsFormResponsesRoute,
 }
 export const routeTree = rootRouteImport

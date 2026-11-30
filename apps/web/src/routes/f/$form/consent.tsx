@@ -1,9 +1,11 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useLocation } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { z } from "zod";
 import { AboutForm } from "#/components/about-form";
 import { LiveButton } from "#/components/live-button";
 import { Notice } from "#/components/notice";
 import { RichTextView } from "#/components/rich-text";
+import { loadDisclosures } from "#/lib/client";
 import { getConsent } from "#/lib/forms";
 import { strings } from "#/lib/strings";
 
@@ -25,11 +27,53 @@ export const Route = createFileRoute("/f/$form/consent")({
 });
 
 function ConsentCopy() {
-	const { title, consent, controller, withdrawal } = Route.useLoaderData();
+	const found = Route.useLoaderData();
 	const { form } = Route.useParams();
 	const { v } = Route.useSearch();
-	const back = (
-		<Link to="/f/$form" params={{ form }} className="font-medium underline underline-offset-4">
+	const hash = useLocation({ select: (location) => location.hash });
+	if (found !== "restricted") return <ConsentContent found={found} />;
+	return <PrivateConsentCopy form={form} version={v} key={`${form}/${v ?? ""}#${hash}`} />;
+}
+
+function PrivateConsentCopy({ form, version }: { form: string; version?: string }) {
+	const [privateFound, setPrivateFound] = useState<Awaited<ReturnType<typeof loadDisclosures>>>();
+	useEffect(() => {
+		void loadDisclosures(form, version).then(setPrivateFound, () => setPrivateFound(undefined));
+	}, [form, version]);
+	if (!privateFound)
+		return <Notice title={strings.formNotFound.title}>{strings.formNotFound.body}</Notice>;
+	return <ConsentContent found={privateFound} />;
+}
+
+function ConsentContent({
+	found,
+}: {
+	found: Pick<
+		NonNullable<Awaited<ReturnType<typeof loadDisclosures>>>,
+		"title" | "consent" | "controller" | "withdrawal"
+	>;
+}) {
+	const { title, consent, controller, withdrawal } = found;
+	const hash = useLocation({ select: (location) => location.hash });
+	const [fragment, setFragment] = useState<string>();
+	useEffect(() => setFragment(hash), [hash]);
+	const { form } = Route.useParams();
+	const { v } = Route.useSearch();
+	const privateLink = /^r\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{43})$/.exec(fragment ?? "");
+	const back = privateLink ? (
+		<a
+			href={`/f/${encodeURIComponent(form)}/r/${privateLink[1]}#${privateLink[2]}`}
+			className="font-medium underline underline-offset-4"
+		>
+			{t.back}
+		</a>
+	) : (
+		<Link
+			to="/f/$form"
+			params={{ form }}
+			hash={fragment}
+			className="font-medium underline underline-offset-4"
+		>
 			{t.back}
 		</Link>
 	);
@@ -56,6 +100,7 @@ function ConsentCopy() {
 			</section>
 			{/* What the first page said beside the consent belongs to what was agreed to. */}
 			<AboutForm
+				fragment={fragment}
 				formId={form}
 				controller={controller ?? undefined}
 				withdrawal={withdrawal}

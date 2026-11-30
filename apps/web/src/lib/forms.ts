@@ -1,4 +1,4 @@
-import { type Definition, detachedQuestions, withdrawalOf } from "@gateweave/forms-schema";
+import { detachedQuestions, withdrawalOf } from "@gateweave/forms-schema";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -16,28 +16,14 @@ export const getForm = createServerFn({ method: "GET" })
 		if (!form) return null;
 		if (form.state === "draft")
 			return { state: form.state, definition: null, turnstileSiteKey: null };
+		if (form.entryMode === "by-link")
+			return { state: "restricted" as const, definition: null, turnstileSiteKey: null };
 		return {
 			state: form.state,
 			definition: form.definition,
 			turnstileSiteKey: turnstileSiteKey() ?? null,
 		};
 	});
-
-/**
- * The wording a page is asked for: the form's current one, or the one it had under `v`. A `v`
- * the form never had is nothing, not the current wording: a link that names a version was
- * made for that version, and showing another form's text under it would pass that off as
- * what the person agreed to. (An id can be used again after its form was deleted.)
- */
-async function wordingOf(
-	form: { hash: string; definition: Definition },
-	id: string,
-	v: string | undefined,
-	findVersion: (id: string, hash: string) => Promise<Definition | undefined>,
-): Promise<Definition | undefined> {
-	if (!v || v === form.hash) return form.definition;
-	return findVersion(id, v);
-}
 
 /**
  * A form's consent text, for a copy to print or keep: the current one, or the one the form had
@@ -47,11 +33,13 @@ async function wordingOf(
 export const getConsent = createServerFn({ method: "GET" })
 	.validator(z.object({ form: z.string().min(1).max(64), v: z.string().max(64).optional() }))
 	.handler(async ({ data }) => {
-		const { findForm, findVersion } = await import("#/server/forms");
+		const { findForm, findPublicVersion } = await import("#/server/forms");
 		const form = await findForm(data.form);
 		if (!form || form.state === "draft") return null;
-		const definition = await wordingOf(form, data.form, data.v, findVersion);
-		if (!definition) return null;
+		if (form.entryMode === "by-link" && (!data.v || data.v === form.hash))
+			return "restricted" as const;
+		const definition = await findPublicVersion(form, data.v);
+		if (!definition || definition === "restricted") return definition ?? null;
 		return {
 			title: definition.title,
 			consent: definition.consent ?? null,
@@ -69,12 +57,14 @@ export const getConsent = createServerFn({ method: "GET" })
 export const getStored = createServerFn({ method: "GET" })
 	.validator(z.object({ form: z.string().min(1).max(64), v: z.string().max(64).optional() }))
 	.handler(async ({ data }) => {
-		const { findForm, findVersion } = await import("#/server/forms");
+		const { findForm, findPublicVersion } = await import("#/server/forms");
 		const { HISTORY_DAYS, storedColumns } = await import("#/server/stored");
 		const form = await findForm(data.form);
 		if (!form || form.state === "draft") return null;
-		const definition = await wordingOf(form, data.form, data.v, findVersion);
-		if (!definition) return null;
+		if (form.entryMode === "by-link" && (!data.v || data.v === form.hash))
+			return "restricted" as const;
+		const definition = await findPublicVersion(form, data.v);
+		if (!definition || definition === "restricted") return definition ?? null;
 		return {
 			title: definition.title,
 			controller: definition.controller ?? null,

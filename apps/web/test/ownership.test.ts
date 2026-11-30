@@ -84,6 +84,7 @@ describe.each(pages)("the page /forms/:form%s", (page) => {
 const addresses: Array<[method: string, path: string, body?: unknown]> = [
 	["POST", "forms/FORM/definition", { definition: plantForm(FORM, "Taken over") }],
 	["POST", "forms/FORM/state", { state: "closed" }],
+	["POST", "forms/FORM/entry", { action: "issue" }],
 	["GET", "forms/FORM/export/responses.csv"],
 	["GET", "forms/FORM/export/codebook.csv"],
 	["GET", "forms/FORM/export/detached.csv"],

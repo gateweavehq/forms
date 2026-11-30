@@ -1,9 +1,12 @@
 import { env } from "cloudflare:workers";
+import { detachedQuestions, withdrawalOf } from "@gateweave/forms-schema";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
-import { demoMode } from "./demo";
-import { findForm } from "./forms";
+import { detachedCapability } from "./db/schema";
+import { demoMode, turnstileSiteKey } from "./demo";
+import { findForm, findPublicVersion } from "./forms";
 import {
 	completeResponse,
 	createResponse,
@@ -19,6 +22,9 @@ import {
 	saveProgress,
 	withdrawResponse,
 } from "./responses";
+import { detachedMatches, entryMatches } from "./secret";
+import type { DetachedAuthority } from "./statements";
+import { HISTORY_DAYS, storedColumns } from "./stored";
 import { turnstilePasses } from "./turnstile";
 
 /** The most bytes a respondent's request may have. A long text answer is a few kilobytes. */
@@ -136,6 +142,73 @@ async function formOf(id: string) {
 	return form;
 }
 
+async function entryAllowed(
+	form: Awaited<ReturnType<typeof formOf>>,
+	request: Request,
+): Promise<boolean> {
+	if (form.entryMode === "open") return true;
+	return (
+		form.entrySeal !== null &&
+		form.entryExpiresAt !== null &&
+		form.entryExpiresAt > Date.now() &&
+		(await entryMatches(
+			form.definition.id,
+			form.entryGeneration,
+			presentedSecret(request),
+			form.entrySeal,
+		))
+	);
+}
+
+/** The definition is read after hydration, with the share capability in a header only. */
+export function getEntry(request: Request, formId: string): Promise<Response> {
+	return answering(async () => {
+		const form = await formOf(formId);
+		if (form.state === "draft" || !(await entryAllowed(form, request)))
+			throw new Refusal(404, "There is no such form.");
+		return json({
+			state: form.state,
+			definition: form.definition,
+			version: form.hash,
+			turnstileSiteKey: turnstileSiteKey() ?? null,
+		});
+	});
+}
+
+function disclosures(definition: Awaited<ReturnType<typeof findPublicVersion>>) {
+	if (!definition || definition === "restricted") throw new Refusal(404, "There is no such form.");
+	return {
+		title: definition.title,
+		consent: definition.consent ?? null,
+		controller: definition.controller ?? null,
+		withdrawal: withdrawalOf(definition),
+		keepsApart: detachedQuestions(definition).length > 0,
+		columns: storedColumns(),
+		historyDays: HISTORY_DAYS,
+	};
+}
+
+export function getEntryDisclosures(request: Request, formId: string): Promise<Response> {
+	return answering(async () => {
+		const form = await formOf(formId);
+		if (form.state === "draft" || !(await entryAllowed(form, request)))
+			throw new Refusal(404, "There is no such form.");
+		const v = new URL(request.url).searchParams.get("v");
+		return json(disclosures(await findPublicVersion(form, v)));
+	});
+}
+
+export function getPrivateDisclosures(request: Request, id: string): Promise<Response> {
+	return answering(async () => {
+		const row = await responseOf(request, id);
+		return json({
+			...disclosures(await definitionOf(createDb(env.DB), row)),
+			form: row.formId,
+			version: row.definitionHash,
+		});
+	});
+}
+
 async function responseOf(request: Request, id: string): Promise<ResponseRow> {
 	const row = await findResponse(createDb(env.DB), id, presentedSecret(request));
 	if (!row) throw new Refusal(404, NOT_FOUND);
@@ -147,8 +220,12 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 	return answering(async () => {
 		const form = await formOf(formId);
 		// A draft does not exist for a respondent yet. A closed form does, and says so.
-		if (form.state === "draft") throw new Refusal(404, "There is no such form.");
+		if (form.state === "draft" || !(await entryAllowed(form, request)))
+			throw new Refusal(404, "There is no such form.");
 		if (form.state === "closed") throw new Refusal(403, "This form is closed.");
+		const reviewVersion = request.headers.get("X-Form-Version");
+		if (form.entryMode === "by-link" ? reviewVersion !== form.hash : reviewVersion !== null)
+			throw new Refusal(404, "There is no such form.");
 		const body = await readBody(request, demoMode() ? demoCreateBody : createBody);
 		await withinCeiling(
 			env.START_LIMIT,
@@ -205,7 +282,10 @@ export function getResponse(request: Request, id: string): Promise<Response> {
 			// The form was edited since this response began. The response goes on under the
 			// definition it started with, which the page does not have, so it is sent along.
 			formChanged,
-			definition: formChanged ? await definitionOf(db, row) : null,
+			definition:
+				formChanged || request.headers.get("X-Definition") === "1"
+					? await definitionOf(db, row)
+					: null,
 		});
 	});
 }
@@ -284,6 +364,46 @@ export function postDetached(request: Request, formId: string): Promise<Response
 		// added to a closed one could be told from the rest by when they came. To the sender
 		// both are a form there is not.
 		if (form.state !== "open") throw new Refusal(404, "There is no such form.");
+		const hash = request.headers.get("X-Detached-Version");
+		const generationText = request.headers.get("X-Detached-Generation");
+		const generation =
+			generationText && /^\d{1,10}$/.test(generationText) ? Number(generationText) : null;
+		let lease: DetachedAuthority | undefined;
+		if (form.entryMode === "by-link") {
+			if (
+				hash !== form.hash ||
+				generation !== form.entryGeneration ||
+				form.entrySeal === null ||
+				form.entryExpiresAt === null ||
+				form.entryExpiresAt <= Date.now()
+			)
+				throw new Refusal(404, "There is no such form.");
+			const row = await createDb(env.DB)
+				.select()
+				.from(detachedCapability)
+				.where(
+					and(
+						eq(detachedCapability.formId, formId),
+						eq(detachedCapability.definitionHash, hash),
+						eq(detachedCapability.generation, generation),
+					),
+				)
+				.get();
+			if (
+				!row ||
+				!(await detachedMatches(formId, hash, generation, presentedSecret(request), row.seal))
+			)
+				throw new Refusal(404, "There is no such form.");
+			lease = {
+				hash,
+				generation,
+				seal: row.seal,
+				entrySeal: form.entrySeal,
+				entryExpiresAt: form.entryExpiresAt,
+			};
+		} else if (generationText !== null || (hash !== null && hash !== form.hash)) {
+			throw new Refusal(404, "There is no such form.");
+		}
 		const body = await readBody(request, detachedBody);
 		await withinCeiling(
 			env.DETACHED_LIMIT,
@@ -295,6 +415,7 @@ export function postDetached(request: Request, formId: string): Promise<Response
 			form,
 			body.answers,
 			detachedSaveMarkOf(request.headers.get(DETACHED_SAVE_HEADER)),
+			lease,
 		);
 		return json({ stored: true }, 201);
 	});

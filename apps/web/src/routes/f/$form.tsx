@@ -4,7 +4,8 @@ import { getForm } from "#/lib/forms";
 import { strings } from "#/lib/strings";
 
 function FormPages() {
-	const { definition } = Route.useLoaderData();
+	const { definition, state } = Route.useLoaderData();
+	if (state === "restricted") return <Outlet />;
 	// A draft has pages only for its owner, under /forms. Here it is not open yet.
 	if (!definition) return <Notice title={strings.formDraft.title}>{strings.formDraft.body}</Notice>;
 	return <Outlet />;

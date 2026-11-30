@@ -8,9 +8,15 @@ export const Route = createFileRoute("/f/$form/r/$response")({
 });
 
 function ResponsePage() {
-	const { response } = Route.useParams();
+	const { response, form: formId } = Route.useParams();
 	const { definition } = form.useLoaderData();
-	if (!definition) return null;
 	// Keyed by the response, so that opening another one starts from its own answers.
-	return <Runner key={response} definition={definition} responseId={response} />;
+	return (
+		<Runner
+			key={response}
+			definition={definition ?? undefined}
+			formId={formId}
+			responseId={response}
+		/>
+	);
 }

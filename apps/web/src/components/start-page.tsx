@@ -1,7 +1,7 @@
 import { type Definition, withdrawalOf } from "@gateweave/forms-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { RequestFailed, startResponse } from "#/lib/client";
+import { RequestFailed, type ReviewedEntry, startResponse } from "#/lib/client";
 import { cn } from "#/lib/cn";
 import { deviceClass } from "#/lib/device";
 import {
@@ -26,12 +26,14 @@ export function StartPage({
 	definition,
 	closed = false,
 	turnstileSiteKey,
+	review,
 }: {
 	definition: Definition;
 	/** The form takes no new responses. One already begun on this device can still be finished. */
 	closed?: boolean;
 	/** The demo's Turnstile key. Where it is set, Start waits for the token it makes. */
 	turnstileSiteKey?: string | null;
+	review?: ReviewedEntry;
 }) {
 	const navigate = useNavigate();
 	const { consent } = definition;
@@ -83,6 +85,7 @@ export function StartPage({
 				deviceClass(window.innerWidth),
 				consent !== undefined,
 				turnstileToken,
+				review,
 			);
 			rememberResponse(definition.id, started);
 			await open(started);
@@ -190,6 +193,7 @@ export function StartPage({
 						)}
 						{/* On a closed form too: someone who answered may be looking for whom to ask. */}
 						<AboutForm
+							fragment={review?.fragment}
 							formId={definition.id}
 							controller={definition.controller}
 							withdrawal={withdrawalOf(definition)}
