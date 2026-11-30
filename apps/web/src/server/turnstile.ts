@@ -1,6 +1,33 @@
 import { z } from "zod";
+import turnstileTestKeys from "../lib/turnstile-test-keys.json";
 
 const SITE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
+const TEST_SITE_KEYS = new Set<string>(
+	Object.values(turnstileTestKeys).map(({ siteKey }) => siteKey),
+);
+const TEST_SECRET_KEYS = new Set<string>(
+	Object.values(turnstileTestKeys).map(({ secretKey }) => secretKey),
+);
+const TEST_KEYS = new Set<string>([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
+
+/**
+ * Throws before the public demo answers on a published test key. Both values are write-only
+ * Worker secrets there, so the deploy can inspect only their names; this is the check that
+ * catches a wrong value after it has been set.
+ */
+export function refuseProductionDemoTurnstileTestKeys(env: {
+	FORMS_DEMO?: string;
+	GATEWEAVE_ENVIRONMENT?: string;
+	TURNSTILE_SITE_KEY?: string;
+	TURNSTILE_SECRET_KEY?: string;
+}): void {
+	if (env.FORMS_DEMO !== "1" || env.GATEWEAVE_ENVIRONMENT !== "cloud") return;
+	const testSiteKey = env.TURNSTILE_SITE_KEY && TEST_KEYS.has(env.TURNSTILE_SITE_KEY);
+	const testSecretKey = env.TURNSTILE_SECRET_KEY && TEST_KEYS.has(env.TURNSTILE_SECRET_KEY);
+	if (testSiteKey || testSecretKey) {
+		throw new Error("Turnstile test keys cannot run in the public demo");
+	}
+}
 const answerSchema = z.object({
 	success: z.boolean(),
 	action: z.string().optional(),
@@ -32,7 +59,13 @@ export async function turnstilePasses(
 	if (!response.ok) return undefined;
 	try {
 		const answer = answerSchema.parse(await response.json());
-		return answer.success && answer.action === "start-response" && answer.hostname === hostname;
+		// Cloudflare's always-pass test token has no action and reports example.com, whatever
+		// page served it. Only that exact published test secret skips the real widget's checks.
+		const alwaysPassTestKey = secret === turnstileTestKeys.alwaysPass.secretKey;
+		return (
+			answer.success &&
+			(alwaysPassTestKey || (answer.action === "start-response" && answer.hostname === hostname))
+		);
 	} catch {
 		return undefined;
 	}

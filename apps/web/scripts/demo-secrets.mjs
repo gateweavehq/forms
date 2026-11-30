@@ -3,6 +3,13 @@
  * (`null`) gets its BETTER_AUTH_SECRET in the first deploy's secrets file. That generated file
  * has no Turnstile values, so their absence is a warning and the demo fails closed instead.
  */
+
+/** Whether both public-demo Turnstile secret bindings exist by name. Values stay write-only. */
+export function hasDemoTurnstileSecrets(secretNames) {
+	const secrets = new Set(secretNames ?? []);
+	return secrets.has("TURNSTILE_SITE_KEY") && secrets.has("TURNSTILE_SECRET_KEY");
+}
+
 export function checkDemoSecrets(secretNames, warn = console.warn) {
 	if (secretNames === null) return;
 	const secrets = new Set(secretNames);

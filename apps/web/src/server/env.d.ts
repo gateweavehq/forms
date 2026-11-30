@@ -22,6 +22,8 @@ declare namespace Cloudflare {
 		 * Turnstile before a response starts, and its cron deletes what responses hold.
 		 */
 		FORMS_DEMO?: string;
+		/** `cloud` only on Gateweave's public demo; local development leaves it unset. */
+		GATEWEAVE_ENVIRONMENT?: string;
 		/** Public key of the demo's Turnstile widget. */
 		TURNSTILE_SITE_KEY?: string;
 		/** Secret the demo checks the widget's tokens with. */

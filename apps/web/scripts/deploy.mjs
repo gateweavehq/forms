@@ -16,7 +16,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
-import { checkDemoSecrets } from "./demo-secrets.mjs";
+import { checkDemoSecrets, hasDemoTurnstileSecrets } from "./demo-secrets.mjs";
+import {
+	assertNoConfiguredTestKeys,
+	configuredTurnstileKeys,
+	smokeDemoTurnstile,
+} from "./turnstile-smoke.mjs";
 
 const require = createRequire(import.meta.url);
 // Wrangler runs from the repository root: wrangler.jsonc is there, and so is the build's pointer
@@ -74,6 +79,19 @@ function listWorkerSecrets() {
 
 const migrate = () => wrangler(["d1", "migrations", "apply", "DB", "--remote"]);
 
+const deployConfig = unstable_readConfig(
+	{ config: join(root, "wrangler.jsonc"), env: process.env.CLOUDFLARE_ENV || undefined },
+	{ hideWarnings: true },
+);
+if (process.env.CLOUDFLARE_ENV === "demo") {
+	// Check each source separately: a real value in one must never hide a published test key in
+	// the other, and either value pasted into the wrong binding is still a published test key.
+	assertNoConfiguredTestKeys({
+		TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
+		TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
+	});
+	assertNoConfiguredTestKeys(configuredTurnstileKeys(deployConfig.vars));
+}
 run("vite", "vite", ["build"], web);
 // Refuses a build that serves the example forms (see check-deploy.mjs).
 execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
@@ -81,10 +99,10 @@ execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
 	stdio: "inherit",
 });
 const existingSecrets = listWorkerSecrets();
+const existingSecretNames =
+	existingSecrets === null ? null : JSON.parse(existingSecrets).map(({ name }) => name);
 if (process.env.CLOUDFLARE_ENV === "demo") {
-	checkDemoSecrets(
-		existingSecrets === null ? null : JSON.parse(existingSecrets).map(({ name }) => name),
-	);
+	checkDemoSecrets(existingSecretNames);
 }
 const exists = databaseExists();
 if (exists) migrate();
@@ -102,3 +120,18 @@ if (existingSecrets !== null) {
 	}
 }
 if (!exists) migrate();
+if (process.env.CLOUDFLARE_ENV === "demo") {
+	// A first deploy provisions only BETTER_AUTH_SECRET; otherwise the names just listed are the
+	// names this deployment keeps. Their values remain write-only, so a configured pair still
+	// gets the live widget smoke and a missing pair intentionally fails closed without making
+	// the completed bootstrap deployment look failed.
+	const secretNames = existingSecretNames ?? ["BETTER_AUTH_SECRET"];
+	if (hasDemoTurnstileSecrets(secretNames)) {
+		await smokeDemoTurnstile("https://forms-demo.gateweave.com");
+		console.log("The public demo serves a real Turnstile site key.");
+	} else {
+		console.warn(
+			"Demo Turnstile is not configured; skipping the live widget smoke because Start fails closed.",
+		);
+	}
+}
