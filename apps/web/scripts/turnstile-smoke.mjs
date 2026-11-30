@@ -15,9 +15,7 @@ const TEST_KEYS = new Set([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
 export function assertNoConfiguredTestKeys(values) {
 	const offenders = Object.entries(values).filter(
 		([name, value]) =>
-			value &&
-			((name.endsWith("SITE_KEY") && TEST_SITE_KEYS.has(value)) ||
-				(name.endsWith("SECRET_KEY") && TEST_SECRET_KEYS.has(value))),
+			value && (name.endsWith("SITE_KEY") || name.endsWith("SECRET_KEY")) && TEST_KEYS.has(value),
 	);
 	if (offenders.length) {
 		throw new Error(
@@ -26,20 +24,38 @@ export function assertNoConfiguredTestKeys(values) {
 	}
 }
 
-/** The Turnstile-looking site keys in a page, without printing their values. */
+/**
+ * The public site keys on Forms' own Turnstile hosts. The widget is explicit-rendered, so the
+ * component exposes its public key as a data attribute for this deploy check; arbitrary
+ * key-shaped script nonces or other text are not evidence of a widget.
+ */
 export function turnstileSiteKeysIn(html) {
-	return [...html.matchAll(/\b[0123]x[0-9A-Za-z_-]{10,}\b/g)].map((match) => match[0]);
+	const keysInPage = [];
+	for (const tag of html.matchAll(/<div\b[^>]*data-testid=["']turnstile["'][^>]*>/gi)) {
+		const match = /\bdata-sitekey=(["'])(?<key>[0-9A-Za-z_-]{10,})\1/.exec(tag[0]);
+		if (match?.groups?.key) keysInPage.push(match.groups.key);
+	}
+	return keysInPage;
 }
 
 export async function smokeDemoTurnstile(origin, fetcher = fetch, attempts = 12) {
 	let lastStatus = 0;
+	let lastError;
 	for (let attempt = 0; attempt < attempts; attempt++) {
-		const response = await fetcher(`${origin}/f/home-baking`, {
-			redirect: "manual",
-			headers: { "cache-control": "no-cache" },
-		});
+		let response;
+		try {
+			response = await fetcher(`${origin}/f/home-baking`, {
+				redirect: "manual",
+				headers: { "cache-control": "no-cache" },
+			});
+		} catch (error) {
+			lastError = error;
+			await new Promise((resolve) => setTimeout(resolve, 2_500));
+			continue;
+		}
 		if (!response.ok) {
 			lastStatus = response.status;
+			lastError = undefined;
 			await new Promise((resolve) => setTimeout(resolve, 2_500));
 			continue;
 		}
@@ -53,6 +69,8 @@ export async function smokeDemoTurnstile(origin, fetcher = fetch, attempts = 12)
 		return;
 	}
 	throw new Error(
-		`The public demo did not answer 200 after deployment (last status ${lastStatus})`,
+		lastError
+			? "The public demo could not be reached after deployment"
+			: `The public demo did not answer 200 after deployment (last status ${lastStatus})`,
 	);
 }

@@ -185,12 +185,27 @@ describe("the public demo", () => {
 		}
 	});
 
+	it("answers the public demo when production has real-looking Turnstile keys", async () => {
+		const production = await startForms({
+			settings: { ...settings, GATEWEAVE_ENVIRONMENT: "cloud" },
+		});
+		try {
+			expect((await production.fetch("/f/home-baking")).status).toBe(200);
+		} finally {
+			await production.dispose();
+		}
+	});
+
 	it("refuses to answer the public demo on any published Turnstile test key", async () => {
 		const testKeys: Record<string, string>[] = [
 			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysPass.secretKey },
 			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysFail.secretKey },
 			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.timeoutOrDuplicate.secretKey },
 			{ TURNSTILE_SITE_KEY: turnstileTestKeys.interactive.siteKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.invisibleAlwaysPass.siteKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.invisibleAlwaysFail.siteKey },
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.invisibleAlwaysPass.siteKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.alwaysPass.secretKey },
 		];
 		for (const testKey of testKeys) {
 			const production = await startForms({

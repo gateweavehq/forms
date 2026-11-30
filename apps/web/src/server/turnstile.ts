@@ -8,6 +8,7 @@ const TEST_SITE_KEYS = new Set<string>(
 const TEST_SECRET_KEYS = new Set<string>(
 	Object.values(turnstileTestKeys).map(({ secretKey }) => secretKey),
 );
+const TEST_KEYS = new Set<string>([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
 
 /**
  * Throws before the public demo answers on a published test key. Both values are write-only
@@ -21,8 +22,8 @@ export function refuseProductionDemoTurnstileTestKeys(env: {
 	TURNSTILE_SECRET_KEY?: string;
 }): void {
 	if (env.FORMS_DEMO !== "1" || env.GATEWEAVE_ENVIRONMENT !== "cloud") return;
-	const testSiteKey = env.TURNSTILE_SITE_KEY && TEST_SITE_KEYS.has(env.TURNSTILE_SITE_KEY);
-	const testSecretKey = env.TURNSTILE_SECRET_KEY && TEST_SECRET_KEYS.has(env.TURNSTILE_SECRET_KEY);
+	const testSiteKey = env.TURNSTILE_SITE_KEY && TEST_KEYS.has(env.TURNSTILE_SITE_KEY);
+	const testSecretKey = env.TURNSTILE_SECRET_KEY && TEST_KEYS.has(env.TURNSTILE_SECRET_KEY);
 	if (testSiteKey || testSecretKey) {
 		throw new Error("Turnstile test keys cannot run in the public demo");
 	}

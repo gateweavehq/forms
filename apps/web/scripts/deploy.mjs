@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
-import { checkDemoSecrets } from "./demo-secrets.mjs";
+import { checkDemoSecrets, hasDemoTurnstileSecrets } from "./demo-secrets.mjs";
 import { assertNoConfiguredTestKeys, smokeDemoTurnstile } from "./turnstile-smoke.mjs";
 
 const require = createRequire(import.meta.url);
@@ -88,10 +88,10 @@ execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
 	stdio: "inherit",
 });
 const existingSecrets = listWorkerSecrets();
+const existingSecretNames =
+	existingSecrets === null ? null : JSON.parse(existingSecrets).map(({ name }) => name);
 if (process.env.CLOUDFLARE_ENV === "demo") {
-	checkDemoSecrets(
-		existingSecrets === null ? null : JSON.parse(existingSecrets).map(({ name }) => name),
-	);
+	checkDemoSecrets(existingSecretNames);
 }
 const exists = databaseExists();
 if (exists) migrate();
@@ -110,6 +110,17 @@ if (existingSecrets !== null) {
 }
 if (!exists) migrate();
 if (process.env.CLOUDFLARE_ENV === "demo") {
-	await smokeDemoTurnstile("https://forms-demo.gateweave.com");
-	console.log("The public demo serves a real Turnstile site key.");
+	// A first deploy provisions only BETTER_AUTH_SECRET; otherwise the names just listed are the
+	// names this deployment keeps. Their values remain write-only, so a configured pair still
+	// gets the live widget smoke and a missing pair intentionally fails closed without making
+	// the completed bootstrap deployment look failed.
+	const secretNames = existingSecretNames ?? ["BETTER_AUTH_SECRET"];
+	if (hasDemoTurnstileSecrets(secretNames)) {
+		await smokeDemoTurnstile("https://forms-demo.gateweave.com");
+		console.log("The public demo serves a real Turnstile site key.");
+	} else {
+		console.warn(
+			"Demo Turnstile is not configured; skipping the live widget smoke because Start fails closed.",
+		);
+	}
 }

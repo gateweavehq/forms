@@ -102,8 +102,9 @@ export async function startForms({
 								return Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] });
 							}
 							if (sent.get("secret") === turnstileTestKeys.alwaysPass.secretKey) {
-								// Cloudflare's always-pass test token has no action and names example.com.
-								return Response.json({ success: true, hostname: "example.com" });
+								// Cloudflare still requires the browser's dummy token; only then does this
+								// secret return its actionless example.com success.
+								return Response.json({ success: Boolean(token), hostname: "example.com" });
 							}
 							const checked =
 								secret !== undefined && sent.get("secret") === secret && token !== "wrong-token";
