@@ -42,7 +42,8 @@
 		}
 	],
 	// Signs the sessions of the people who run forms. A deploy without it is refused.
-	// Optional settings: BETTER_AUTH_URL, SIGN_UP_ALLOW, FORMS_EXAMPLES, FORMS_PRIVATE_ENTRY
+	// Optional settings: BETTER_AUTH_URL, FORMS_RESPONDENT_ORIGIN, SIGN_UP_ALLOW,
+	// FORMS_EXAMPLES, FORMS_PRIVATE_ENTRY
 	// (see apps/web/src/server/env.d.ts).
 	"secrets": { "required": ["BETTER_AUTH_SECRET"] },
 	// Responses: one row per response, one per answer, and the answers a form keeps apart.

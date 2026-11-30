@@ -127,6 +127,8 @@ export function startStatements(
 		answersVersion: number;
 		seal: string;
 		device: string;
+		embedContext?: string | null;
+		embedOrigin?: string | null;
 		now: number;
 	} & EntryAuthority,
 ): Statement[] {
@@ -141,13 +143,17 @@ export function startStatements(
 	return [
 		{
 			sql: `INSERT INTO definition (hash, form_id, json) SELECT ?1, ?2, ?3 WHERE ${entryGuard(4, "?1")}
+				AND (?10 IS NULL OR EXISTS (SELECT 1 FROM form WHERE id = ?2 AND definition_hash = ?1))
 				ON CONFLICT (hash) DO NOTHING`,
-			params: [start.hash, start.formId, start.json, ...entry],
+			params: [start.hash, start.formId, start.json, ...entry, start.embedOrigin ?? null],
 		},
 		{
 			sql: `INSERT INTO response
-					(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at)
-				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7 WHERE ${entryGuard(8, "?3")}`,
+					(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, embed_context)
+				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?14 WHERE ${entryGuard(8, "?3")}
+				AND (?16 IS NULL OR (EXISTS (SELECT 1 FROM form WHERE id = ?2 AND definition_hash = ?3)
+				AND EXISTS (SELECT 1 FROM definition WHERE hash = ?3
+				AND json_extract(json, ?15) = ?16)))`,
 			params: [
 				start.id,
 				start.formId,
@@ -157,6 +163,9 @@ export function startStatements(
 				start.device,
 				start.now,
 				...entry,
+				start.embedContext ?? null,
+				"$.embed.origin",
+				start.embedOrigin ?? null,
 			],
 		},
 	];

@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useLocation } from "@tanstack/react-ro
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { AboutForm } from "#/components/about-form";
-import { LiveButton } from "#/components/live-button";
+import { DisclosurePrint } from "#/components/disclosure-print";
 import { Notice } from "#/components/notice";
 import { RichTextView } from "#/components/rich-text";
 import { loadDisclosures } from "#/lib/client";
@@ -108,7 +108,7 @@ function ConsentContent({
 			/>
 			{/* What is on paper needs no buttons. */}
 			<div className="flex flex-wrap items-center gap-4 print:hidden">
-				<LiveButton onClick={() => window.print()}>{t.print}</LiveButton>
+				<DisclosurePrint label={t.print} />
 				{back}
 			</div>
 		</main>

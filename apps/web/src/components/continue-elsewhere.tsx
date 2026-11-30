@@ -17,12 +17,14 @@ export function ContinueElsewhere({
 	ref,
 	formId,
 	responseId,
+	resumeOrigin,
 	secret,
 	onClose,
 }: {
 	ref: Ref<ElsewhereHandle>;
 	formId: string;
 	responseId: string;
+	resumeOrigin?: string;
 	secret: string;
 	/** Called when the dialog has closed, to put the focus back where it came from. */
 	onClose?: () => void;
@@ -34,7 +36,7 @@ export function ContinueElsewhere({
 
 	const open = () => {
 		const path = responseAddress(formId, { id: responseId, secret });
-		setAddress(`${window.location.origin}${path}`);
+		setAddress(`${resumeOrigin ?? window.location.origin}${path}`);
 		setCopied(false);
 		dialog.current?.showModal();
 	};

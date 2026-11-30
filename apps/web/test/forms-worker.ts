@@ -96,13 +96,14 @@ export async function startForms({
 							const token = sent.get("response");
 							const checked =
 								secret !== undefined && sent.get("secret") === secret && token !== "wrong-token";
+							let hostname = settings.TURNSTILE_HOSTNAME;
+							if (token === "wrong-hostname-token") hostname = "other.example.test";
+							if (token === "respondent-hostname-token" && settings.FORMS_RESPONDENT_ORIGIN)
+								hostname = new URL(settings.FORMS_RESPONDENT_ORIGIN).hostname;
 							return Response.json({
 								success: checked,
 								action: token === "wrong-action-token" ? "other-action" : "start-response",
-								hostname:
-									token === "wrong-hostname-token"
-										? "other.example.test"
-										: settings.TURNSTILE_HOSTNAME,
+								hostname,
 							});
 						}
 						return new Response("Outbound requests are blocked in this test", { status: 502 });

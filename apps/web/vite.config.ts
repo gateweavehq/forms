@@ -20,9 +20,22 @@ export default defineConfig(({ command }) => ({
 			config: (config) => {
 				// The example forms are served from their files in local development and in the
 				// build the browser tests run against (e2e/build.mjs), and nowhere else.
+				const e2ePort = Number(process.env.FORMS_E2E_PORT) || 4771;
 				const localForms =
 					command === "serve" || process.env.FORMS_E2E
-						? { vars: { ...config.vars, FORMS_EXAMPLES: "1", FORMS_PRIVATE_ENTRY: "1" } }
+						? {
+								vars: {
+									...config.vars,
+									FORMS_EXAMPLES: "1",
+									FORMS_PRIVATE_ENTRY: "1",
+									...(process.env.FORMS_E2E
+										? {
+												BETTER_AUTH_URL: `http://localhost:${e2ePort}`,
+												FORMS_RESPONDENT_ORIGIN: `http://127.0.0.1:${e2ePort}`,
+											}
+										: {}),
+								},
+							}
 						: {};
 				if (command !== "serve") return localForms;
 				// In dev only: `secrets.required` would drop the optional settings in .dev.vars.

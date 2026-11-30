@@ -17,6 +17,13 @@ first page. That page takes its list from the same schema as the tables below, a
 
 ## Where things are
 
+An embedded response may also keep `response.embed_context`: a JSON object of the exact public
+product, version, route and plan-category values declared by the form and accepted when the
+respondent pressed Start. An ordinary response has null there. The values are shown before Start
+and described on the form's versioned “What is stored” page. Forms does not dispatch them or the
+answers to the product host. The iframe protocol sends readiness, height and close signals, and
+receives context; it sends no answers or private response link to the host.
+
 Everything the app stores is in one D1 database. It uses no KV, no R2 and no Durable Object.
 
 ### About a respondent

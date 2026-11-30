@@ -6,6 +6,7 @@ import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
 import { detachedCapability } from "./db/schema";
 import { demoMode, turnstileSiteKey } from "./demo";
+import { acceptedContext, embedOrigins, exactRegisteredHost } from "./embed";
 import { findForm, findPublicVersion } from "./forms";
 import {
 	completeResponse,
@@ -183,6 +184,7 @@ function disclosures(definition: Awaited<ReturnType<typeof findPublicVersion>>) 
 		controller: definition.controller ?? null,
 		withdrawal: withdrawalOf(definition),
 		keepsApart: detachedQuestions(definition).length > 0,
+		embed: definition.embed ?? null,
 		columns: storedColumns(),
 		historyDays: HISTORY_DAYS,
 	};
@@ -219,6 +221,14 @@ async function responseOf(request: Request, id: string): Promise<ResponseRow> {
 export function startResponse(request: Request, formId: string): Promise<Response> {
 	return answering(async () => {
 		const form = await formOf(formId);
+		const respondentOrigin = embedOrigins()?.respondent;
+		const url = new URL(request.url);
+		const respondent = url.origin === respondentOrigin;
+		const embedVersion = request.headers.get("X-Embed-Version");
+		const contextHeader = request.headers.get("X-Embed-Context");
+		const embedHost = respondent ? exactRegisteredHost(form.definition) : undefined;
+		if (respondent && (!embedHost || form.entryMode !== "open"))
+			throw new Refusal(404, "There is no such form.");
 		// A draft does not exist for a respondent yet. A closed form does, and says so.
 		if (form.state === "draft" || !(await entryAllowed(form, request)))
 			throw new Refusal(404, "There is no such form.");
@@ -226,6 +236,24 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 		const reviewVersion = request.headers.get("X-Form-Version");
 		if (form.entryMode === "by-link" ? reviewVersion !== form.hash : reviewVersion !== null)
 			throw new Refusal(404, "There is no such form.");
+		if (
+			respondent &&
+			(embedVersion !== form.hash || request.headers.get("Origin") !== respondentOrigin)
+		)
+			throw new Refusal(400, "Open the form again before starting.");
+		let context: ReturnType<typeof acceptedContext>;
+		if (contextHeader !== null) {
+			if (!respondent || contextHeader.length > 512)
+				throw new Refusal(400, "This context is not accepted for this form.");
+			let value: unknown;
+			try {
+				value = JSON.parse(contextHeader);
+			} catch {
+				throw new Refusal(400, "This context is not accepted for this form.");
+			}
+			context = acceptedContext(form.definition, value);
+			if (!context) throw new Refusal(400, "This context is not accepted for this form.");
+		}
 		const body = await readBody(request, demoMode() ? demoCreateBody : createBody);
 		await withinCeiling(
 			env.START_LIMIT,
@@ -246,7 +274,7 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 			const passed = await turnstilePasses(
 				env.TURNSTILE_SECRET_KEY,
 				turnstile,
-				env.TURNSTILE_HOSTNAME,
+				respondent ? url.hostname : env.TURNSTILE_HOSTNAME,
 			);
 			if (passed === undefined) {
 				throw new Refusal(503, "This form cannot be started right now. Try again later.");
@@ -258,7 +286,8 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 				);
 			}
 		}
-		return json(await createResponse(createDb(env.DB), form, body.device), 201);
+		const embed = embedHost ? { origin: embedHost, context } : undefined;
+		return json(await createResponse(createDb(env.DB), form, body.device, embed), 201);
 	});
 }
 

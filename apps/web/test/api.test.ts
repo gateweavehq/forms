@@ -89,6 +89,7 @@ describe("starting a response", () => {
 			"created_at",
 			"definition_hash",
 			"device",
+			"embed_context",
 			"form_id",
 			"id",
 			"position",

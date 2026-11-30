@@ -17,6 +17,9 @@ export default defineConfig({
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,
+		// Chromium 159 blocks loopback-to-loopback frames as local network access. These tests
+		// use two loopback names to exercise origin and CSP checks in one local Worker.
+		launchOptions: { args: ["--disable-features=LocalNetworkAccessChecks"] },
 		trace: "retain-on-failure",
 	},
 	// A form is answered on a phone as often as at a desk, and the two are not the same page:

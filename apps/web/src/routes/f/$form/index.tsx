@@ -10,7 +10,7 @@ const form = getRouteApi("/f/$form");
 export const Route = createFileRoute("/f/$form/")({ component: Start });
 
 function Start() {
-	const { definition, state, turnstileSiteKey } = form.useLoaderData();
+	const { definition, state, turnstileSiteKey, version, origins } = form.useLoaderData();
 	const { form: formId } = Route.useParams();
 	const fragment = useLocation({ select: (location) => location.hash });
 	const [loaded, setLoaded] = useState<{
@@ -53,6 +53,8 @@ function Start() {
 	return (
 		<StartPage
 			definition={definition}
+			embedVersion={version}
+			respondentOrigin={origins?.respondent}
 			closed={state === "closed"}
 			turnstileSiteKey={turnstileSiteKey}
 		/>

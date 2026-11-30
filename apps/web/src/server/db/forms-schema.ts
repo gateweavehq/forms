@@ -106,6 +106,8 @@ export const response = sqliteTable(
 		 */
 		secretSeal: text("secret_seal").notNull(),
 		device: text("device", { enum: ["phone", "tablet", "desk"] }).notNull(),
+		/** Accepted public product context, fixed when the response starts. No host identity. */
+		embedContext: text("embed_context"),
 		/** The step the person is on, as the flow names it. Where another device continues. */
 		position: text("position"),
 		createdAt: integer("created_at").notNull(),

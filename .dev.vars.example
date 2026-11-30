@@ -7,6 +7,10 @@ BETTER_AUTH_SECRET=
 # Optional: pins the app's URL. Leave it out to accept any host, for example from your phone.
 # BETTER_AUTH_URL=
 
+# Optional: a distinct origin routed to this Worker for embedded respondents. Set
+# BETTER_AUTH_URL to the owner origin too; each published form must register its exact host.
+# FORMS_RESPONDENT_ORIGIN=
+
 # Optional: who may make an account, as whole addresses separated by commas. An entry that
 # names a domain (@example.org) is ignored: no email is sent yet, so nothing proves who can
 # read mail there. A listed address belongs to whoever signs up with it first.

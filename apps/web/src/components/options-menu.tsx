@@ -22,6 +22,7 @@ export function OptionsMenu({
 	autoAdvance,
 	formId,
 	responseId,
+	resumeOrigin,
 	secret,
 	version,
 	hasConsent,
@@ -32,6 +33,7 @@ export function OptionsMenu({
 	autoAdvance: { on: boolean; set: (on: boolean) => void } | undefined;
 	formId: string;
 	responseId: string;
+	resumeOrigin?: string;
 	secret: string;
 	/** Names the wording the response began under, for the copy of its consent. */
 	version: string;
@@ -141,6 +143,7 @@ export function OptionsMenu({
 				ref={elsewhere}
 				formId={formId}
 				responseId={responseId}
+				resumeOrigin={resumeOrigin}
 				secret={secret}
 				onClose={() => button.current?.focus()}
 			/>
