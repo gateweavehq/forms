@@ -48,4 +48,13 @@ describe("the demo deployment's configuration", () => {
 		expect(workflow).toContain("run: pnpm --filter @gateweave/forms-web run deploy");
 		expect(workflow).not.toContain("run: pnpm --filter @gateweave/forms-web deploy\n");
 	});
+	it("wires the demo deploy preflight to process and Wrangler vars separately", () => {
+		const deploy = readFileSync(join(root, "apps/web/scripts/deploy.mjs"), "utf8");
+		expect(deploy).toMatch(
+			/assertNoConfiguredTestKeys\(\{\s*TURNSTILE_SITE_KEY: process\.env\.TURNSTILE_SITE_KEY,\s*TURNSTILE_SECRET_KEY: process\.env\.TURNSTILE_SECRET_KEY,\s*\}\)/,
+		);
+		expect(deploy).toContain(
+			"assertNoConfiguredTestKeys(configuredTurnstileKeys(deployConfig.vars))",
+		);
+	});
 });

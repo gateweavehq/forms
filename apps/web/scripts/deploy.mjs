@@ -17,7 +17,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
 import { checkDemoSecrets, hasDemoTurnstileSecrets } from "./demo-secrets.mjs";
-import { assertNoConfiguredTestKeys, smokeDemoTurnstile } from "./turnstile-smoke.mjs";
+import {
+	assertNoConfiguredTestKeys,
+	configuredTurnstileKeys,
+	smokeDemoTurnstile,
+} from "./turnstile-smoke.mjs";
 
 const require = createRequire(import.meta.url);
 // Wrangler runs from the repository root: wrangler.jsonc is there, and so is the build's pointer
@@ -75,11 +79,18 @@ function listWorkerSecrets() {
 
 const migrate = () => wrangler(["d1", "migrations", "apply", "DB", "--remote"]);
 
+const deployConfig = unstable_readConfig(
+	{ config: join(root, "wrangler.jsonc"), env: process.env.CLOUDFLARE_ENV || undefined },
+	{ hideWarnings: true },
+);
 if (process.env.CLOUDFLARE_ENV === "demo") {
+	// Check each source separately: a real value in one must never hide a published test key in
+	// the other, and either value pasted into the wrong binding is still a published test key.
 	assertNoConfiguredTestKeys({
 		TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY,
 		TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
 	});
+	assertNoConfiguredTestKeys(configuredTurnstileKeys(deployConfig.vars));
 }
 run("vite", "vite", ["build"], web);
 // Refuses a build that serves the example forms (see check-deploy.mjs).

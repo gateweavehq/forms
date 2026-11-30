@@ -12,6 +12,17 @@ const TEST_SECRET_KEYS = new Set(Object.values(keys).map(({ secretKey }) => secr
 const TEST_KEYS = new Set([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
 
 /** Refuses a test key visible to the deploy without printing it. */
+
+/** Turnstile-looking values from a selected Wrangler environment's plain-text vars. */
+export function configuredTurnstileKeys(vars) {
+	return Object.fromEntries(
+		Object.entries(vars ?? {}).filter(
+			([name, value]) =>
+				(name.endsWith("SITE_KEY") || name.endsWith("SECRET_KEY")) && typeof value === "string",
+		),
+	);
+}
+
 export function assertNoConfiguredTestKeys(values) {
 	const offenders = Object.entries(values).filter(
 		([name, value]) =>
