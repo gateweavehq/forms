@@ -134,17 +134,19 @@ describe("the public demo", () => {
 		}
 	});
 
-	it("refuses to answer the public demo on any published Turnstile test secret", async () => {
-		for (const secretKey of [
-			turnstileTestKeys.alwaysPass.secretKey,
-			turnstileTestKeys.alwaysFail.secretKey,
-			turnstileTestKeys.timeoutOrDuplicate.secretKey,
-		]) {
+	it("refuses to answer the public demo on any published Turnstile test key", async () => {
+		const testKeys: Record<string, string>[] = [
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysPass.secretKey },
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysFail.secretKey },
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.timeoutOrDuplicate.secretKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.interactive.siteKey },
+		];
+		for (const testKey of testKeys) {
 			const production = await startForms({
 				settings: {
 					...settings,
 					GATEWEAVE_ENVIRONMENT: "cloud",
-					TURNSTILE_SECRET_KEY: secretKey,
+					...testKey,
 				},
 			});
 			try {

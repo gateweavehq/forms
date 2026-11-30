@@ -7,12 +7,8 @@ import { fileURLToPath } from "node:url";
 const keys = JSON.parse(
 	readFileSync(fileURLToPath(new URL("../src/lib/turnstile-test-keys.json", import.meta.url))),
 );
-const TEST_SITE_KEYS = new Set([keys.alwaysPass.siteKey, keys.alwaysFail.siteKey]);
-const TEST_SECRET_KEYS = new Set([
-	keys.alwaysPass.secretKey,
-	keys.alwaysFail.secretKey,
-	keys.timeoutOrDuplicate.secretKey,
-]);
+const TEST_SITE_KEYS = new Set(Object.values(keys).map(({ siteKey }) => siteKey));
+const TEST_SECRET_KEYS = new Set(Object.values(keys).map(({ secretKey }) => secretKey));
 const TEST_KEYS = new Set([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
 
 /** Refuses a test key visible to the deploy without printing it. */

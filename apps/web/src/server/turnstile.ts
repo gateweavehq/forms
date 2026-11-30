@@ -2,15 +2,12 @@ import { z } from "zod";
 import turnstileTestKeys from "../lib/turnstile-test-keys.json";
 
 const SITE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const TEST_SITE_KEYS = new Set<string>([
-	turnstileTestKeys.alwaysPass.siteKey,
-	turnstileTestKeys.alwaysFail.siteKey,
-]);
-const TEST_SECRET_KEYS = new Set<string>([
-	turnstileTestKeys.alwaysPass.secretKey,
-	turnstileTestKeys.alwaysFail.secretKey,
-	turnstileTestKeys.timeoutOrDuplicate.secretKey,
-]);
+const TEST_SITE_KEYS = new Set<string>(
+	Object.values(turnstileTestKeys).map(({ siteKey }) => siteKey),
+);
+const TEST_SECRET_KEYS = new Set<string>(
+	Object.values(turnstileTestKeys).map(({ secretKey }) => secretKey),
+);
 
 /**
  * Throws before the public demo answers on a published test key. Both values are write-only

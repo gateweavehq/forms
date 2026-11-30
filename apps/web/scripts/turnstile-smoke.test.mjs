@@ -19,6 +19,10 @@ test("refuses a configured test key without printing it", () => {
 		() => assertNoConfiguredTestKeys({ TURNSTILE_SECRET_KEY: passSecret }),
 		(error) => !error.message.includes(passSecret),
 	);
+	assert.throws(
+		() => assertNoConfiguredTestKeys({ TURNSTILE_SITE_KEY: "3x00000000000000000000FF" }),
+		(error) => error.message.includes("TURNSTILE_SITE_KEY") && !error.message.includes("3x000"),
+	);
 });
 
 test("accepts real-looking keys", () => {
