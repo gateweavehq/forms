@@ -322,8 +322,14 @@ made-up responses with the working written beside them.
   `reached`, which keeps only what the response's own flow asks. The server removes such rows
   itself (see Storage); the results do not rely on that.
 
-A page reads every response of the version it shows. That is fine for the hundreds a study
-gets; a form with many thousands would want its counts kept as they change.
+The Responses page reads one page at a time. It counts device filters and choices without
+conditions in SQL. For conditional choices, it checks stored candidates against the flow.
+Small candidate sets have an exact total. Larger scans continue from a cursor and show that
+the total is unavailable. The active-time median is shown once the completed responses have
+their summaries. Old responses are prepared in one batch per request.
+
+The other results pages read every response of the version they show. That is fine for the
+hundreds a study gets. A form with many thousands would want its counts kept as they change.
 
 ### Limits on the open addresses
 

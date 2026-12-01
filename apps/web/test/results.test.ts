@@ -1,7 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseDefinition } from "@gateweave/forms-schema";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createDb, schema } from "../src/server/db";
+import { faulty } from "../src/server/db/faulty-d1";
+import { loadCountedResponsePage, medianActiveMs } from "../src/server/results";
 import { as, signUp } from "./accounts";
 import { type Forms, startForms } from "./forms-worker";
 import { plantForm } from "./made-up";
+
+vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 /**
  * The results of a form, read back through its owner's pages and exports after answering it
@@ -436,6 +443,7 @@ describe("a stored answer on a branch the response never reached", () => {
 		expect(firstPage).toContain("Counting 121 of the 123 responses to this version.");
 		expect(firstPage.match(/data-response=/g)).toHaveLength(50);
 		expect(firstPage).not.toContain(`data-response="${shorter.id}"`);
+		expect(firstPage).toContain("Median active time is still being prepared for older responses.");
 
 		const cursor = decodeURIComponent(firstPage.match(/cursor=([^"&]+)/)?.[1] ?? "");
 		expect(cursor).not.toBe("");
@@ -450,6 +458,7 @@ describe("a stored answer on a branch the response never reached", () => {
 			});
 		expect(secondPage).toContain("Counting 121 of the 123 responses to this version.");
 		expect(secondPage.match(/data-response=/g)).toHaveLength(50);
+		expect(secondPage).toContain("median active time (2 s)");
 
 		await forms.db
 			.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'popular-%'")
@@ -468,6 +477,111 @@ describe("a stored answer on a branch the response never reached", () => {
 			expect(html, path).toContain("Counting 0 of the 2 responses to this version.");
 			expect(html, path).not.toContain(`data-response="${shorter.id}"`);
 			expect(html, path).not.toContain(`data-response="${longer.id}"`);
+		}
+	});
+
+	it("resumes a sparse choice scan and prepares legacy timing in bounded batches", async () => {
+		const load = async (search: string) => {
+			const found = await forms.fetch(`/forms/${BRANCH}/responses?${search}`, as(owner));
+			expect(found.status).toBe(200);
+			return found.text();
+		};
+		const next = (html: string) => {
+			const link = html.match(/<a\b[^>]*>Next responses<\/a>/)?.[0];
+			const cursor = link?.match(/cursor=([^"&]+)/)?.[1];
+			expect(cursor).toBeDefined();
+			return cursor;
+		};
+		const choice = "q=detail&o=leafy";
+
+		try {
+			await forms.db
+				.prepare(
+					`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 2500)
+					INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, completed_at)
+					SELECT printf('dense-%04d', n), form.id, form.definition_hash, 1, 'test-seal', 'desk',
+						4100000000000 + n, 4100000000000 + n, 4100000000000 + n
+					FROM seq, form WHERE form.id = ?`,
+				)
+				.bind(BRANCH)
+				.run();
+			await forms.db
+				.prepare(
+					`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+					SELECT id, 'branch', '', CASE WHEN id <= 'dense-0055' THEN ? ELSE ? END, 1000, 0, 1
+					FROM response WHERE form_id = ? AND id LIKE 'dense-%'`,
+				)
+				.bind(JSON.stringify({ option: "yes" }), JSON.stringify({ option: "no" }), BRANCH)
+				.run();
+			await forms.db
+				.prepare(
+					`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+					SELECT id, 'detail', '', ?, 1000, 0, 1
+					FROM response WHERE form_id = ? AND id LIKE 'dense-%'`,
+				)
+				.bind(JSON.stringify({ option: "leafy" }), BRANCH)
+				.run();
+
+			// Newer candidates have a stored answer on a hidden branch. The first request
+			// must be able to stop before the 55 older responses that really match.
+			const first = await load(choice);
+			expect(first).toContain("No matching responses on this page.");
+			expect(first).toContain("A total is unavailable for this filter.");
+			expect(first).toContain("Median active time is still being prepared for older responses.");
+			expect(first).not.toContain("median active time (");
+			const prepared = await forms.db
+				.prepare(
+					"SELECT count(*) FROM response WHERE form_id = ? AND reached_active_ms IS NOT NULL AND id LIKE 'dense-%'",
+				)
+				.bind(BRANCH)
+				.first("count(*)");
+			expect(prepared).toBe(90);
+
+			// Count actual D1 dispatches for the same worst-case read and legacy repair together.
+			// Leave at least ten calls for the loader's authentication and other reads.
+			const budget = faulty(forms.db as unknown as D1Database);
+			const db = createDb(budget.database);
+			const row = await db.select().from(schema.form).where(eq(schema.form.id, BRANCH)).get();
+			const parsed = parseDefinition(branchDefinition);
+			if (!row || !parsed.ok) throw new Error("Missing branch results fixture");
+			const [paged, timing] = await Promise.all([
+				loadCountedResponsePage(
+					db,
+					row,
+					row.definitionHash,
+					{ question: "detail", option: "leafy" },
+					undefined,
+					parsed.definition,
+				),
+				medianActiveMs(db, row, row.definitionHash, parsed.definition),
+			]);
+			expect(paged.records).toHaveLength(0);
+			expect(paged.nextCursor).not.toBeNull();
+			expect(timing.pending).toBe(true);
+			expect(budget.state.sent.length + budget.state.batches.length).toBeLessThanOrEqual(40);
+
+			const second = await load(`${choice}&cursor=${next(first)}`);
+			expect(second.match(/data-response=/g)).toHaveLength(50);
+			expect(second).toContain('data-response="dense-0055"');
+			expect(second).toContain('data-response="dense-0006"');
+			expect(second).not.toContain('data-response="dense-0056"');
+
+			const third = await load(`${choice}&cursor=${next(second)}`);
+			expect(third.match(/data-response=/g)).toHaveLength(5);
+			expect(third).toContain('data-response="dense-0005"');
+			expect(third).toContain('data-response="dense-0001"');
+			expect(third).not.toContain('data-response="dense-0006"');
+
+			// The larger set for a question without a condition still has an exact count.
+			const unconditional = await load("q=branch&o=no");
+			expect(unconditional).toContain("Counting 2447 of the 2502 responses to this version.");
+			expect(unconditional.match(/data-response=/g)).toHaveLength(50);
+		} finally {
+			await forms.db
+				.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'dense-%'")
+				.bind(BRANCH)
+				.run();
 		}
 	});
 });

@@ -54,10 +54,11 @@ export const getResults = createServerFn({ method: "GET" })
 			}));
 			if (data.view === "responses") {
 				const allCount = await countResponses(db, row, hash);
-				const [page, medianMs] = await Promise.all([
+				const [page, timing] = await Promise.all([
 					loadCountedResponsePage(db, row, hash, filter, data.cursor, definition),
 					medianActiveMs(db, row, hash, definition),
 				]);
+				const medianMs = timing.value;
 				const frame = {
 					version: hash,
 					/** Responses to this version, and how many of them the filter keeps. */
@@ -75,6 +76,7 @@ export const getResults = createServerFn({ method: "GET" })
 					view: data.view,
 					frame,
 					medianMs,
+					medianPending: timing.pending,
 					nextCursor: page.nextCursor,
 					responses: page.records.map((record) => {
 						const found = pageSignals.get(record.id);

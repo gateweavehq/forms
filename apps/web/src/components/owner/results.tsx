@@ -140,7 +140,7 @@ export function Counted({
 			</div>
 			<div className="flex flex-wrap items-center gap-3">
 				<p className="font-medium" data-testid="counted">
-					{t.counted(frame.counted, frame.all)}
+					{frame.counted === null ? t.countUnavailable : t.counted(frame.counted, frame.all)}
 				</p>
 				{filtered && (
 					<Button
