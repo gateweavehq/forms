@@ -30,7 +30,7 @@ export const getResults = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		const { currentUser, db } = await import("#/server/auth");
 		const { NotFound, ownedForm } = await import("#/server/owner");
-		const { countResponses, loadRecords, loadResponsePage, medianActiveMs, versionOf } =
+		const { countResponses, loadCountedResponsePage, loadRecords, medianActiveMs, versionOf } =
 			await import("#/server/results");
 		const results = await import("@gateweave/forms-results");
 		try {
@@ -54,16 +54,15 @@ export const getResults = createServerFn({ method: "GET" })
 			}));
 			if (data.view === "responses") {
 				const allCount = await countResponses(db, row, hash);
-				const countedCount = await countResponses(db, row, hash, filter, definition);
 				const [page, medianMs] = await Promise.all([
-					loadResponsePage(db, row, hash, filter, data.cursor, definition),
+					loadCountedResponsePage(db, row, hash, filter, data.cursor, definition),
 					medianActiveMs(db, row, hash, definition),
 				]);
 				const frame = {
 					version: hash,
 					/** Responses to this version, and how many of them the filter keeps. */
 					all: allCount,
-					counted: countedCount,
+					counted: page.counted,
 					filters,
 				};
 				// `signals` still reads each listed response through the flow, so an escaped answer is
