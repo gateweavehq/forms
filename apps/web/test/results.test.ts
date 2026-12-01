@@ -300,6 +300,112 @@ describe("an answer that was taken back", () => {
 	});
 });
 
+describe("a stored answer on a branch the response never reached", () => {
+	const BRANCH = "branch-results";
+	let shorter: Started;
+	let longer: Started;
+
+	const branchDefinition = {
+		version: 1,
+		id: BRANCH,
+		title: "Branches",
+		controller: { name: "Made-up Plant Study", contact: "plant-study@example.org" },
+		sections: [
+			{
+				type: "questions",
+				id: "branching",
+				title: "Branching",
+				questions: [
+					{
+						id: "branch",
+						type: "single_choice",
+						label: "Do you keep plants?",
+						options: [
+							{ id: "yes", label: "Yes" },
+							{ id: "no", label: "No" },
+						],
+					},
+					{
+						id: "detail",
+						type: "single_choice",
+						label: "Which kind do you keep most?",
+						showIf: { question: "branch", is: "yes" },
+						options: [
+							{ id: "leafy", label: "Leafy" },
+							{ id: "succulent", label: "Succulent" },
+						],
+					},
+				],
+			},
+		],
+	};
+
+	const startBranch = async (activeMs: number): Promise<Started> => {
+		const created = await forms.fetch(`/api/forms/${BRANCH}/responses`, {
+			method: "POST",
+			headers: json,
+			body: JSON.stringify({ device: "desk" }),
+		});
+		expect(created.status).toBe(201);
+		const started = (await created.json()) as Started;
+		const answer = await forms.fetch(`/api/responses/${started.id}/progress`, {
+			method: "POST",
+			headers: { ...json, Authorization: `Bearer ${started.secret}` },
+			body: JSON.stringify({
+				answer: { question: "branch", value: { option: "no" }, activeMs },
+				position: "q:branch",
+			}),
+		});
+		expect(answer.status).toBe(200);
+		const done = await forms.fetch(`/api/responses/${started.id}/complete`, {
+			method: "POST",
+			headers: { ...json, Authorization: `Bearer ${started.secret}` },
+			body: "{}",
+		});
+		expect(done.status).toBe(200);
+		return started;
+	};
+
+	beforeAll(async () => {
+		expect((await ownerCall("POST", "forms", { definition: branchDefinition })).status).toBe(201);
+		expect((await ownerCall("POST", `forms/${BRANCH}/state`, { state: "open" })).status).toBe(200);
+		shorter = await startBranch(3000);
+		longer = await startBranch(5000);
+		// An escaped write left a 40-second answer to the branch this response never reached.
+		await forms.db
+			.prepare(
+				"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, 'detail', '', ?, 40000, 0, 1)",
+			)
+			.bind(shorter.id, JSON.stringify({ option: "leafy" }))
+			.run();
+	});
+
+	it("keeps the reached answers' median active time on the responses page", async () => {
+		const html = await forms
+			.fetch(`/forms/${BRANCH}/responses`, as(owner))
+			.then(async (response) => {
+				expect(response.status).toBe(200);
+				return response.text();
+			});
+		expect(html).toContain("median active time (4 s)");
+		expect(html).not.toContain("median active time (24 s)");
+	});
+
+	it("makes the overview and the paged responses list agree on a choice filter", async () => {
+		for (const path of ["?q=detail&o=leafy", "/responses?q=detail&o=leafy"]) {
+			const html = await forms
+				.fetch(`/forms/${BRANCH}${path}`, as(owner))
+				.then(async (response) => {
+					expect(response.status).toBe(200);
+					return response.text();
+				});
+			expect(html, path).toContain("Counting 0 of the 2 responses to this version.");
+			expect(html, path).not.toContain(`data-response="${shorter.id}"`);
+			expect(html, path).not.toContain(`data-response="${longer.id}"`);
+		}
+	});
+});
+
 describe("the exports", () => {
 	it("gives the responses as a file, one row each, with nothing kept apart", async () => {
 		const response = await exported("responses");
