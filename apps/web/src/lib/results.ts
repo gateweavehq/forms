@@ -54,10 +54,10 @@ export const getResults = createServerFn({ method: "GET" })
 			}));
 			if (data.view === "responses") {
 				const allCount = await countResponses(db, row, hash);
-				const countedCount = await countResponses(db, row, hash, filter);
+				const countedCount = await countResponses(db, row, hash, filter, definition);
 				const [page, medianMs] = await Promise.all([
-					loadResponsePage(db, row, hash, filter, data.cursor),
-					medianActiveMs(db, row, hash),
+					loadResponsePage(db, row, hash, filter, data.cursor, definition),
+					medianActiveMs(db, row, hash, definition),
 				]);
 				const frame = {
 					version: hash,

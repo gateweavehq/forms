@@ -1,4 +1,12 @@
-import { type Device, median, type ResponseRecord } from "@gateweave/forms-results";
+import {
+	activeMsOf,
+	applyFilter,
+	type Device,
+	filterQuestions,
+	median,
+	type ResponseRecord,
+	reached,
+} from "@gateweave/forms-results";
 import {
 	type AnswerValue,
 	type Definition,
@@ -8,7 +16,7 @@ import {
 	type ResponseAnswers,
 	withAnswer,
 } from "@gateweave/forms-schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { type Database, readRows } from "./db";
 import { definition as definitions, detachedAnswer, response } from "./db/schema";
 import { readStored } from "./forms";
@@ -65,11 +73,18 @@ export async function loadRecords(
 	db: Database,
 	row: FormRow,
 	hash: string,
+	{ completedOnly = false }: { completedOnly?: boolean } = {},
 ): Promise<ResponseRecord[]> {
 	const rows = await db
 		.select()
 		.from(response)
-		.where(and(eq(response.formId, row.id), eq(response.definitionHash, hash)))
+		.where(
+			and(
+				eq(response.formId, row.id),
+				eq(response.definitionHash, hash),
+				...(completedOnly ? [isNotNull(response.completedAt)] : []),
+			),
+		)
 		.orderBy(response.createdAt, response.id)
 		.all();
 	const answers = new Map<string, ResponseAnswers>(rows.map(({ id }) => [id, emptyAnswers()]));
@@ -83,6 +98,7 @@ export async function loadRecords(
 					answer.active_ms, answer.changes
 				FROM response JOIN answer ON answer.response_id = response.id
 				WHERE response.form_id = ?1 AND response.definition_hash = ?2
+					${completedOnly ? "AND response.completed_at IS NOT NULL" : ""}
 					AND (answer.response_id, answer.question_id, answer.item_id) > (?3, ?4, ?5)
 				ORDER BY answer.response_id, answer.question_id, answer.item_id
 				LIMIT ?6`,
@@ -179,8 +195,17 @@ export async function countResponses(
 	row: FormRow,
 	hash: string,
 	filter: ResponsesFilter = {},
+	definition?: Definition,
 ): Promise<number> {
-	const where = responseWhere(row, hash, filter);
+	let effective = filter;
+	if (usesChoice(filter)) {
+		if (!definition) throw new Error("A choice filter needs the response's definition");
+		if (choiceQuestion(definition, filter)) {
+			return (await filteredChoiceRecords(db, row, hash, filter, definition)).length;
+		}
+		effective = deviceOnly(filter);
+	}
+	const where = responseWhere(row, hash, effective);
 	const rows = await readRows<{ count: number }>(db, {
 		sql: `SELECT count(*) AS count FROM response WHERE ${where.sql}`,
 		params: where.params,
@@ -208,6 +233,84 @@ async function answersOfResponses(
 	return answers;
 }
 
+function recordsOf(heads: ResponseHead[], answers: Map<string, ResponseAnswers>): ResponseRecord[] {
+	return heads.map((found) => ({
+		id: found.id,
+		device: found.device,
+		createdAt: found.created_at,
+		completedAt: found.completed_at,
+		position: found.position,
+		answers: answers.get(found.id) ?? emptyAnswers(),
+	}));
+}
+
+function choiceQuestion(definition: Definition, filter: ResponsesFilter) {
+	return filter.question !== undefined && filter.option !== undefined
+		? filterQuestions(definition).find(({ id }) => id === filter.question)
+		: undefined;
+}
+
+function deviceOnly(filter: ResponsesFilter): ResponsesFilter {
+	return { device: filter.device };
+}
+
+/** The candidates SQL can narrow to a stored matching answer, filtered again by what is reached. */
+async function filteredChoiceRecords(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter,
+	definition: Definition,
+): Promise<ResponseRecord[]> {
+	const where = responseWhere(row, hash, filter);
+	const heads = await readRows<ResponseHead>(db, {
+		sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
+			FROM response WHERE ${where.sql}
+			ORDER BY response.created_at desc, response.id desc`,
+		params: where.params,
+	});
+	const answers = await answersOfResponses(
+		db,
+		heads.map(({ id }) => id),
+	);
+	return applyFilter(definition, recordsOf(heads, answers), filter);
+}
+
+function usesChoice(filter: ResponsesFilter): boolean {
+	return filter.question !== undefined && filter.option !== undefined;
+}
+
+function newestFirst(records: ResponseRecord[]): ResponseRecord[] {
+	return [...records].sort(
+		(a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id === b.id ? 0 : -1),
+	);
+}
+
+function afterCursor(records: ResponseRecord[], cursorText: string | undefined): ResponseRecord[] {
+	const cursor = decodeCursor(cursorText);
+	if (!cursor) return records;
+	return records.filter(
+		(record) =>
+			record.createdAt < cursor.createdAt ||
+			(record.createdAt === cursor.createdAt && record.id < cursor.id),
+	);
+}
+
+function pageOf(records: ResponseRecord[]): {
+	records: ResponseRecord[];
+	nextCursor: string | null;
+} {
+	const page = records.slice(0, RESPONSES_PER_PAGE);
+	const last = page.at(-1);
+	return {
+		records: page,
+		nextCursor:
+			records.length > RESPONSES_PER_PAGE && last
+				? encodeCursor({ createdAt: last.createdAt, id: last.id })
+				: null,
+	};
+}
+
 /**
  * One newest-first page of responses, with only those responses' answers hydrated. The cursor
  * is the last row of the page before it, so rows written meanwhile cannot shift the page.
@@ -218,8 +321,22 @@ export async function loadResponsePage(
 	hash: string,
 	filter: ResponsesFilter,
 	cursorText: string | undefined,
+	definition?: Definition,
 ): Promise<{ records: ResponseRecord[]; nextCursor: string | null }> {
-	const where = responseWhere(row, hash, filter);
+	let effective = filter;
+	if (usesChoice(filter)) {
+		if (!definition) throw new Error("A choice filter needs the response's definition");
+		if (choiceQuestion(definition, filter)) {
+			return pageOf(
+				afterCursor(
+					newestFirst(await filteredChoiceRecords(db, row, hash, filter, definition)),
+					cursorText,
+				),
+			);
+		}
+		effective = deviceOnly(filter);
+	}
+	const where = responseWhere(row, hash, effective);
 	const params = [...where.params];
 	const cursor = decodeCursor(cursorText);
 	let paging = "";
@@ -240,14 +357,7 @@ export async function loadResponsePage(
 		db,
 		page.map(({ id }) => id),
 	);
-	const records = page.map((found) => ({
-		id: found.id,
-		device: found.device,
-		createdAt: found.created_at,
-		completedAt: found.completed_at,
-		position: found.position,
-		answers: answers.get(found.id) ?? emptyAnswers(),
-	}));
+	const records = recordsOf(page, answers);
 	const last = page.at(-1);
 	return {
 		records,
@@ -259,23 +369,19 @@ export async function loadResponsePage(
 }
 
 /**
- * The median active time of completed responses, aggregated in the database rather than by
- * loading every answer row. Corrupted rows that escaped the flow's own removal can still count
- * here; the page's own signals are still computed through `reached`.
+ * The median active time of completed responses through the same reached-answer semantics as
+ * every other result. A stored answer whose branch the response does not reach never counts.
  */
 export async function medianActiveMs(
 	db: Database,
 	row: FormRow,
 	hash: string,
+	definition: Definition,
 ): Promise<number | null> {
-	const rows = await readRows<{ active_ms: number }>(db, {
-		sql: `SELECT coalesce(sum(answer.active_ms), 0) AS active_ms
-			FROM response LEFT JOIN answer ON answer.response_id = response.id
-			WHERE response.form_id = ?1 AND response.definition_hash = ?2 AND response.completed_at IS NOT NULL
-			GROUP BY response.id`,
-		params: [row.id, hash],
-	});
-	return median(rows.map(({ active_ms }) => active_ms));
+	const records = (await loadRecords(db, row, hash, { completedOnly: true })).map((record) =>
+		reached(definition, record),
+	);
+	return median(records.filter((record) => record.completedAt !== null).map(activeMsOf));
 }
 
 /** One response of this form with its answers and the definition it was given to, or nothing. */
