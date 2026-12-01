@@ -189,23 +189,14 @@ function responseWhere(row: FormRow, hash: string, filter: ResponsesFilter): Whe
 	return { sql: where.join(" AND "), params };
 }
 
-/** How many responses of one version a filter keeps, without reading their answers. */
+/** How many responses match the SQL predicate, including stored choice candidates. */
 export async function countResponses(
 	db: Database,
 	row: FormRow,
 	hash: string,
 	filter: ResponsesFilter = {},
-	definition?: Definition,
 ): Promise<number> {
-	let effective = filter;
-	if (usesChoice(filter)) {
-		if (!definition) throw new Error("A choice filter needs the response's definition");
-		if (choiceQuestion(definition, filter)) {
-			return (await scanChoiceResponses(db, row, hash, filter, undefined, definition)).counted;
-		}
-		effective = deviceOnly(filter);
-	}
-	const where = responseWhere(row, hash, effective);
+	const where = responseWhere(row, hash, filter);
 	const rows = await readRows<{ count: number }>(db, {
 		sql: `SELECT count(*) AS count FROM response WHERE ${where.sql}`,
 		params: where.params,
@@ -214,6 +205,9 @@ export async function countResponses(
 }
 
 const BIND_BATCH = 90;
+// Each batch needs two D1 reads. Leave room in the Free plan's 50-query allowance for
+// the request's authentication, form lookup, counts and one legacy timing batch.
+const CHOICE_BATCHES = 16;
 
 async function answersOfResponses(
 	db: Database,
@@ -257,11 +251,10 @@ function choiceQuestion(definition: Definition, filter: ResponsesFilter) {
 		: undefined;
 }
 
-function deviceOnly(filter: ResponsesFilter): ResponsesFilter {
-	return { device: filter.device };
-}
-
-function beforeCursor(record: ResponseRecord, cursor: ResponseCursor | undefined): boolean {
+function beforeCursor(
+	record: { createdAt: number; id: string },
+	cursor: ResponseCursor | undefined,
+): boolean {
 	return (
 		!cursor ||
 		record.createdAt < cursor.createdAt ||
@@ -270,9 +263,9 @@ function beforeCursor(record: ResponseRecord, cursor: ResponseCursor | undefined
 }
 
 /**
- * The exact count and one page of a choice filter in one scan. SQL narrows candidates to rows
- * with a matching stored answer, then bounded batches are evaluated through the same reachability
- * semantics as every other result. At most one page of passing responses is kept in memory.
+ * A conditional question's stored answer may have been taken back. Evaluate it through the
+ * form's flow. Small sets get an exact count. For a larger set, continue the scan at the
+ * supplied cursor and stop after finding a page or using this request's batch budget.
  */
 async function scanChoiceResponses(
 	db: Database,
@@ -281,28 +274,41 @@ async function scanChoiceResponses(
 	filter: ResponsesFilter,
 	cursorText: string | undefined,
 	definition: Definition,
-): Promise<{ counted: number; records: ResponseRecord[]; nextCursor: string | null }> {
+): Promise<{ counted: number | null; records: ResponseRecord[]; nextCursor: string | null }> {
 	const where = responseWhere(row, hash, filter);
 	const cursor = decodeCursor(cursorText);
+	const capacity = BIND_BATCH * CHOICE_BATCHES;
+	const [size] = await readRows<{ count: number }>(db, {
+		sql: `SELECT count(*) AS count FROM (
+			SELECT 1 FROM response WHERE ${where.sql} LIMIT ?${where.params.length + 1}
+		)`,
+		params: [...where.params, capacity + 1],
+	});
+	const canCount = (size?.count ?? 0) <= capacity;
 	let counted = 0;
 	const selected: ResponseRecord[] = [];
-	let scanCursor: ResponseCursor | undefined;
-	for (;;) {
+	let scanCursor = canCount ? undefined : cursor;
+	let more = false;
+	for (let batch = 0; batch < CHOICE_BATCHES; batch++) {
 		const params = [...where.params];
 		let paging = "";
 		if (scanCursor) {
 			params.push(scanCursor.createdAt, scanCursor.id);
 			paging = ` AND (response.created_at, response.id) < (?${params.length - 1}, ?${params.length})`;
 		}
-		params.push(BIND_BATCH);
-		const heads = await readRows<ResponseHead>(db, {
+		params.push(BIND_BATCH + 1);
+		const candidates = await readRows<ResponseHead>(db, {
 			sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
 				FROM response WHERE ${where.sql}${paging}
 				ORDER BY response.created_at desc, response.id desc
 				LIMIT ?${params.length}`,
 			params,
 		});
-		if (heads.length === 0) break;
+		more = candidates.length > BIND_BATCH;
+		const heads = candidates.slice(0, BIND_BATCH);
+		const last = heads.at(-1);
+		if (!last) break;
+		scanCursor = { createdAt: last.created_at, id: last.id };
 		const answers = await answersOfResponses(
 			db,
 			heads.map(({ id }) => id),
@@ -314,27 +320,19 @@ async function scanChoiceResponses(
 				selected.push(record);
 			}
 		}
-		const last = heads.at(-1);
-		if (!last || heads.length < BIND_BATCH) break;
-		scanCursor = { createdAt: last.created_at, id: last.id };
+		if (!more || (!canCount && selected.length > RESPONSES_PER_PAGE)) break;
 	}
 	const page = selected.slice(0, RESPONSES_PER_PAGE);
-	const last = page.at(-1);
+	const last = selected.length > RESPONSES_PER_PAGE ? page.at(-1) : undefined;
+	const next = last ?? (more && scanCursor && beforeCursor(scanCursor, cursor) ? scanCursor : null);
 	return {
-		counted,
+		counted: canCount && !more ? counted : null,
 		records: page,
-		nextCursor:
-			selected.length > RESPONSES_PER_PAGE && last
-				? encodeCursor({ createdAt: last.createdAt, id: last.id })
-				: null,
+		nextCursor: next ? encodeCursor(next) : null,
 	};
 }
 
-function usesChoice(filter: ResponsesFilter): boolean {
-	return filter.question !== undefined && filter.option !== undefined;
-}
-
-/** The exact filtered count and one page without hydrating choice candidates twice. */
+/** One page and its exact count when it can be calculated within the request's budget. */
 export async function loadCountedResponsePage(
 	db: Database,
 	row: FormRow,
@@ -342,17 +340,16 @@ export async function loadCountedResponsePage(
 	filter: ResponsesFilter,
 	cursorText: string | undefined,
 	definition: Definition,
-): Promise<{ counted: number; records: ResponseRecord[]; nextCursor: string | null }> {
-	let effective = filter;
-	if (usesChoice(filter)) {
-		if (choiceQuestion(definition, filter)) {
-			return scanChoiceResponses(db, row, hash, filter, cursorText, definition);
-		}
-		effective = deviceOnly(filter);
+): Promise<{ counted: number | null; records: ResponseRecord[]; nextCursor: string | null }> {
+	const question = choiceQuestion(definition, filter);
+	if (question?.showIf) {
+		return scanChoiceResponses(db, row, hash, filter, cursorText, definition);
 	}
+	// A choice outside a repeat section with no condition is always in the flow.
+	const effective = question ? filter : { device: filter.device };
 	const [counted, page] = await Promise.all([
 		countResponses(db, row, hash, effective),
-		loadResponsePage(db, row, hash, effective, cursorText, definition),
+		loadResponsePage(db, row, hash, effective, cursorText),
 	]);
 	return { counted, ...page };
 }
@@ -361,24 +358,14 @@ export async function loadCountedResponsePage(
  * One newest-first page of responses, with only those responses' answers hydrated. The cursor
  * is the last row of the page before it, so rows written meanwhile cannot shift the page.
  */
-export async function loadResponsePage(
+async function loadResponsePage(
 	db: Database,
 	row: FormRow,
 	hash: string,
 	filter: ResponsesFilter,
 	cursorText: string | undefined,
-	definition?: Definition,
 ): Promise<{ records: ResponseRecord[]; nextCursor: string | null }> {
-	let effective = filter;
-	if (usesChoice(filter)) {
-		if (!definition) throw new Error("A choice filter needs the response's definition");
-		if (choiceQuestion(definition, filter)) {
-			const scanned = await scanChoiceResponses(db, row, hash, filter, cursorText, definition);
-			return { records: scanned.records, nextCursor: scanned.nextCursor };
-		}
-		effective = deviceOnly(filter);
-	}
-	const where = responseWhere(row, hash, effective);
+	const where = responseWhere(row, hash, filter);
 	const params = [...where.params];
 	const cursor = decodeCursor(cursorText);
 	let paging = "";
@@ -420,54 +407,51 @@ async function backfillReachedActiveMs(
 	hash: string,
 	definition: Definition,
 ): Promise<void> {
-	// Responses completed before this summary existed are repaired once, in bounded batches.
-	// New completions write the same value in the completion transaction.
-	for (;;) {
-		const heads = await readRows<ResponseHead>(db, {
-			sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
+	// One batch per page request. New completions write the same value on completion.
+	const heads = await readRows<ResponseHead>(db, {
+		sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
 				FROM response
 				WHERE response.form_id = ?1 AND response.definition_hash = ?2
 					AND response.completed_at IS NOT NULL AND response.reached_active_ms IS NULL
 				ORDER BY response.created_at, response.id
 				LIMIT ?3`,
-			params: [row.id, hash, BIND_BATCH],
-		});
-		if (heads.length === 0) return;
-		const answers = await answersOfResponses(
-			db,
-			heads.map(({ id }) => id),
-		);
-		const records = recordsOf(heads, answers);
-		await runBatch(
-			db,
-			records.map((record) => ({
-				sql: `UPDATE response SET reached_active_ms = ?2
+		params: [row.id, hash, BIND_BATCH],
+	});
+	if (heads.length === 0) return;
+	const answers = await answersOfResponses(
+		db,
+		heads.map(({ id }) => id),
+	);
+	await runBatch(
+		db,
+		recordsOf(heads, answers).map((record) => ({
+			sql: `UPDATE response SET reached_active_ms = ?2
 					WHERE id = ?1 AND reached_active_ms IS NULL`,
-				params: [record.id, activeMsOf(reached(definition, record))],
-			})),
-		);
-	}
+			params: [record.id, activeMsOf(reached(definition, record))],
+		})),
+	);
 }
 
 /**
  * The median active time of completed responses through the same reached-answer semantics as
  * every other result. The per-response summary is written at completion; older rows are
- * backfilled once in bounded batches, after which page navigation reads only ordered integers.
+ * repaired one batch at a time. An incomplete summary must not label a response as fast.
  */
 export async function medianActiveMs(
 	db: Database,
 	row: FormRow,
 	hash: string,
 	definition: Definition,
-): Promise<number | null> {
+): Promise<{ value: number | null; pending: boolean }> {
 	await backfillReachedActiveMs(db, row, hash, definition);
-	const countRows = await readRows<{ count: number }>(db, {
-		sql: `SELECT count(*) AS count FROM response
+	const countRows = await readRows<{ count: number; reached_active_ms: number }>(db, {
+		sql: `SELECT count(*) AS count, count(reached_active_ms) AS reached_active_ms FROM response
 			WHERE form_id = ?1 AND definition_hash = ?2 AND completed_at IS NOT NULL`,
 		params: [row.id, hash],
 	});
 	const count = countRows[0]?.count ?? 0;
-	if (count === 0) return null;
+	if (count === 0) return { value: null, pending: false };
+	if (countRows[0]?.reached_active_ms !== count) return { value: null, pending: true };
 	const offset = Math.floor((count - 1) / 2);
 	const limit = count % 2 === 0 ? 2 : 1;
 	const rows = await readRows<{ active_ms: number }>(db, {
@@ -478,7 +462,7 @@ export async function medianActiveMs(
 			LIMIT ?3 OFFSET ?4`,
 		params: [row.id, hash, limit, offset],
 	});
-	return median(rows.map(({ active_ms }) => active_ms));
+	return { value: median(rows.map(({ active_ms }) => active_ms)), pending: false };
 }
 
 /** One response of this form with its answers and the definition it was given to, or nothing. */
