@@ -101,5 +101,5 @@ export function Turnstile({
 		};
 	}, [siteKey]);
 
-	return <div ref={host} className="min-h-[65px]" data-testid="turnstile" />;
+	return <div ref={host} className="min-h-[65px]" data-testid="turnstile" data-sitekey={siteKey} />;
 }

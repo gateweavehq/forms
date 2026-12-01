@@ -39,6 +39,16 @@ describe("the demo deploy's secret check", () => {
 		);
 	});
 
+	it("distinguishes a bootstrap secret list from a configured Turnstile pair", () => {
+		const source = `import { hasDemoTurnstileSecrets } from ${JSON.stringify(pathToFileURL(helper).href)};
+console.log(JSON.stringify([hasDemoTurnstileSecrets(["BETTER_AUTH_SECRET"]), hasDemoTurnstileSecrets(["BETTER_AUTH_SECRET", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"])]));`;
+		const result = spawnSync(process.execPath, ["--input-type=module", "--eval", source], {
+			encoding: "utf8",
+		});
+		expect(result.status).toBe(0);
+		expect(JSON.parse(result.stdout)).toEqual([false, true]);
+	});
+
 	it("refuses to replace a demo that has lost its sign-in secret", () => {
 		const result = check(["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"]);
 		expect(result.status).toBe(1);

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import turnstileTestKeys from "../src/lib/turnstile-test-keys.json";
 import { randomToken, sealEntry } from "../src/server/secret";
 import { authPost, newPerson } from "./accounts";
 import { type Forms, startForms } from "./forms-worker";
@@ -141,6 +142,84 @@ describe("the public demo", () => {
 				expect(response.status).toBe(503);
 			} finally {
 				await unready.dispose();
+			}
+		}
+	});
+
+	it("accepts the always-pass test pair locally without weakening real-key checks", async () => {
+		const local = await startForms({
+			settings: {
+				...settings,
+				TURNSTILE_SITE_KEY: turnstileTestKeys.alwaysPass.siteKey,
+				TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysPass.secretKey,
+			},
+		});
+		try {
+			const response = await local.fetch("/api/forms/home-baking/responses", {
+				method: "POST",
+				headers: json,
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "browser-test-token" }),
+			});
+			expect(response.status).toBe(201);
+		} finally {
+			await local.dispose();
+		}
+	});
+
+	it.each([
+		["always-fail", turnstileTestKeys.alwaysFail.secretKey],
+		["timeout-or-duplicate", turnstileTestKeys.timeoutOrDuplicate.secretKey],
+	])("refuses Cloudflare's %s test pair before a response starts", async (_name, secretKey) => {
+		const local = await startForms({
+			settings: { ...settings, TURNSTILE_SECRET_KEY: secretKey },
+		});
+		try {
+			const response = await local.fetch("/api/forms/home-baking/responses", {
+				method: "POST",
+				headers: json,
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "browser-test-token" }),
+			});
+			expect(response.status).toBe(403);
+		} finally {
+			await local.dispose();
+		}
+	});
+
+	it("answers the public demo when production has real-looking Turnstile keys", async () => {
+		const production = await startForms({
+			settings: { ...settings, GATEWEAVE_ENVIRONMENT: "cloud" },
+		});
+		try {
+			expect((await production.fetch("/f/home-baking")).status).toBe(200);
+		} finally {
+			await production.dispose();
+		}
+	});
+
+	it("refuses to answer the public demo on any published Turnstile test key", async () => {
+		const testKeys: Record<string, string>[] = [
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysPass.secretKey },
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysFail.secretKey },
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.timeoutOrDuplicate.secretKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.interactive.siteKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.invisibleAlwaysPass.siteKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.invisibleAlwaysFail.siteKey },
+			{ TURNSTILE_SECRET_KEY: turnstileTestKeys.invisibleAlwaysPass.siteKey },
+			{ TURNSTILE_SITE_KEY: turnstileTestKeys.alwaysPass.secretKey },
+		];
+		for (const testKey of testKeys) {
+			const production = await startForms({
+				settings: {
+					...settings,
+					GATEWEAVE_ENVIRONMENT: "cloud",
+					...testKey,
+				},
+			});
+			try {
+				const response = await production.fetch("/f/home-baking");
+				expect(response.status).toBeGreaterThanOrEqual(500);
+			} finally {
+				await production.dispose();
 			}
 		}
 	});
