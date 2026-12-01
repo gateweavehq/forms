@@ -1,0 +1,1 @@
+ALTER TABLE `response` ADD `reached_active_ms` integer;

@@ -436,6 +436,8 @@ export const strings = {
 				updatedAt:
 					"When your response last changed: an answer given or changed, a move to another card, or finishing.",
 				completedAt: "When you finished.",
+				reachedActiveMs:
+					"How long the questions your response reached were visible, saved when you finish so the results pages do not read every answer again.",
 			},
 			answer: {
 				responseId: "Which response the answer belongs to.",

@@ -391,6 +391,72 @@ describe("a stored answer on a branch the response never reached", () => {
 		expect(html).not.toContain("median active time (24 s)");
 	});
 
+	it("counts and pages a popular choice with more than 100 matching responses", async () => {
+		const version = await forms.db
+			.prepare("SELECT definition_hash FROM form WHERE id = ?")
+			.bind(BRANCH)
+			.first<{ definition_hash: string }>();
+		const popular = (index: number) => `popular-${String(index).padStart(3, "0")}`;
+		for (let start = 0; start < 121; start += 10) {
+			const rows = Array.from({ length: Math.min(10, 121 - start) }, (_, offset) => start + offset);
+			await forms.db
+				.prepare(
+					`INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, position, created_at, updated_at, completed_at)
+						VALUES ${rows.map(() => "(?, ?, ?, 1, 'test-seal', 'desk', NULL, ?, ?, ?)").join(", ")}`,
+				)
+				.bind(
+					...rows.flatMap((index) => {
+						const at = 4_100_000_000_000 + index;
+						return [popular(index), BRANCH, version?.definition_hash ?? "", at, at, at];
+					}),
+				)
+				.run();
+			for (const index of rows) {
+				for (const [question, value] of [
+					["branch", { option: "yes" }],
+					["detail", { option: "leafy" }],
+				] as const) {
+					await forms.db
+						.prepare(
+							"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, ?, '', ?, 1000, 0, 1)",
+						)
+						.bind(popular(index), question, JSON.stringify(value))
+						.run();
+				}
+			}
+		}
+
+		const firstPage = await forms
+			.fetch(`/forms/${BRANCH}/responses?q=detail&o=leafy`, as(owner))
+			.then(async (response) => {
+				expect(response.status).toBe(200);
+				return response.text();
+			});
+		expect(firstPage).toContain("Counting 121 of the 123 responses to this version.");
+		expect(firstPage.match(/data-response=/g)).toHaveLength(50);
+		expect(firstPage).not.toContain(`data-response="${shorter.id}"`);
+
+		const cursor = decodeURIComponent(firstPage.match(/cursor=([^"&]+)/)?.[1] ?? "");
+		expect(cursor).not.toBe("");
+		const secondPage = await forms
+			.fetch(
+				`/forms/${BRANCH}/responses?q=detail&o=leafy&cursor=${encodeURIComponent(cursor)}`,
+				as(owner),
+			)
+			.then(async (response) => {
+				expect(response.status).toBe(200);
+				return response.text();
+			});
+		expect(secondPage).toContain("Counting 121 of the 123 responses to this version.");
+		expect(secondPage.match(/data-response=/g)).toHaveLength(50);
+
+		await forms.db
+			.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'popular-%'")
+			.bind(BRANCH)
+			.run();
+	});
+
 	it("makes the overview and the paged responses list agree on a choice filter", async () => {
 		for (const path of ["?q=detail&o=leafy", "/responses?q=detail&o=leafy"]) {
 			const html = await forms
