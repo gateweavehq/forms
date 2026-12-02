@@ -11,11 +11,6 @@ const TEST_SECRET_KEYS = new Set<string>(
 const TEST_KEYS = new Set<string>([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
 
 /**
- * Throws before the public demo answers on a published test key. Both values are write-only
- * Worker secrets there, so the deploy can inspect only their names; this is the check that
- * catches a wrong value after it has been set.
- */
-/**
  * Whether the deployment may use Cloudflare's published test keys: only a mode that is
  * explicitly local or staging. Anything else, including an unset or unknown value, is
  * production — a missing variable never weakens the check.
@@ -24,6 +19,11 @@ function turnstileTestMode(env: { GATEWEAVE_ENVIRONMENT?: string }): boolean {
 	return env.GATEWEAVE_ENVIRONMENT === "local" || env.GATEWEAVE_ENVIRONMENT === "staging";
 }
 
+/**
+ * Throws before the public demo answers on a published test key. Both values are write-only
+ * Worker secrets there, so the deploy can inspect only their names; this is the check that
+ * catches a wrong value after it has been set.
+ */
 export function refuseProductionDemoTurnstileTestKeys(env: {
 	FORMS_DEMO?: string;
 	GATEWEAVE_ENVIRONMENT?: string;

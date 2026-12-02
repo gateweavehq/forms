@@ -29,9 +29,11 @@ export default defineConfig(({ command }) => ({
 						: {};
 				if (command !== "serve") return localForms;
 				// In dev only: `secrets.required` would drop the optional settings in .dev.vars.
+				// The dev server is the explicit local mode: Turnstile's test keys are deliberate
+				// here, and a deployment mode in .dev.vars still wins when the developer sets one.
 				return {
 					secrets: { required: devSecrets(config.secrets?.required ?? [], devVarsKeys()) },
-					...localForms,
+					vars: { GATEWEAVE_ENVIRONMENT: "local", ...localForms.vars },
 				};
 			},
 		}),

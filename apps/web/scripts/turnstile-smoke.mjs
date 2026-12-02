@@ -104,3 +104,10 @@ export async function smokeDemoTurnstile(
 			: `The public demo did not answer the deployed build after deployment (last status ${lastStatus})`,
 	);
 }
+
+/** Stops a demo deploy whose mode variable is missing or mistyped, before the build goes out. */
+export function assertDemoDeployMode(vars) {
+	if (vars?.GATEWEAVE_ENVIRONMENT !== "cloud") {
+		throw new Error('The demo deploy must set GATEWEAVE_ENVIRONMENT to "cloud" in wrangler.jsonc');
+	}
+}
