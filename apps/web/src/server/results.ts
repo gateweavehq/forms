@@ -3,7 +3,6 @@ import {
 	applyFilter,
 	type Device,
 	filterQuestions,
-	median,
 	type ResponseRecord,
 	reached,
 } from "@gateweave/forms-results";
@@ -206,7 +205,7 @@ export async function countResponses(
 
 const BIND_BATCH = 90;
 // Each batch needs two D1 reads. Leave room in the Free plan's 50-query allowance for
-// the request's authentication, form lookup, counts and one legacy timing batch.
+// the request's authentication, form lookup, counts and one timing batch.
 const CHOICE_BATCHES = 16;
 
 async function answersOfResponses(
@@ -407,7 +406,7 @@ async function backfillReachedActiveMs(
 	hash: string,
 	definition: Definition,
 ): Promise<void> {
-	// One batch per page request. New completions write the same value on completion.
+	// One batch per page request, using answers that can no longer change after completion.
 	const heads = await readRows<ResponseHead>(db, {
 		sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
 				FROM response
@@ -434,8 +433,8 @@ async function backfillReachedActiveMs(
 
 /**
  * The median active time of completed responses through the same reached-answer semantics as
- * every other result. The per-response summary is written at completion; older rows are
- * repaired one batch at a time. An incomplete summary must not label a response as fast.
+ * every other result. Missing per-response summaries are prepared one batch at a time from
+ * completed answers. An incomplete summary must not label a response as fast.
  */
 export async function medianActiveMs(
 	db: Database,
@@ -444,25 +443,38 @@ export async function medianActiveMs(
 	definition: Definition,
 ): Promise<{ value: number | null; pending: boolean }> {
 	await backfillReachedActiveMs(db, row, hash, definition);
-	const countRows = await readRows<{ count: number; reached_active_ms: number }>(db, {
-		sql: `SELECT count(*) AS count, count(reached_active_ms) AS reached_active_ms FROM response
-			WHERE form_id = ?1 AND definition_hash = ?2 AND completed_at IS NOT NULL`,
-		params: [row.id, hash],
-	});
-	const count = countRows[0]?.count ?? 0;
-	if (count === 0) return { value: null, pending: false };
-	if (countRows[0]?.reached_active_ms !== count) return { value: null, pending: true };
-	const offset = Math.floor((count - 1) / 2);
-	const limit = count % 2 === 0 ? 2 : 1;
-	const rows = await readRows<{ active_ms: number }>(db, {
-		sql: `SELECT reached_active_ms AS active_ms FROM response
+	// A completion or withdrawal can change the set between separate count and median reads.
+	// Read both from one snapshot. Twice the middle rank lies between the count and count + 2.
+	const [timing] = await readRows<{
+		sample_count: number;
+		prepared_count: number;
+		active_ms: number | null;
+	}>(db, {
+		sql: `WITH timing_counts AS (
+			SELECT count(*) AS sample_count, count(reached_active_ms) AS prepared_count
+			FROM response
 			WHERE form_id = ?1 AND definition_hash = ?2 AND completed_at IS NOT NULL
-				AND reached_active_ms IS NOT NULL
-			ORDER BY reached_active_ms
-			LIMIT ?3 OFFSET ?4`,
-		params: [row.id, hash, limit, offset],
+		)
+		SELECT sample_count, prepared_count,
+			CASE WHEN sample_count = prepared_count AND sample_count > 0 THEN (
+				SELECT avg(reached_active_ms)
+				FROM (
+					SELECT reached_active_ms,
+						row_number() OVER (ORDER BY reached_active_ms) AS sample_rank
+					FROM response
+					WHERE form_id = ?1 AND definition_hash = ?2 AND completed_at IS NOT NULL
+						AND reached_active_ms IS NOT NULL
+				)
+				WHERE sample_rank + sample_rank >= timing_counts.sample_count
+					AND sample_rank + sample_rank <= timing_counts.sample_count + ?3
+			) ELSE NULL END AS active_ms
+		FROM timing_counts`,
+		params: [row.id, hash, 2],
 	});
-	return { value: median(rows.map(({ active_ms }) => active_ms)), pending: false };
+	return {
+		value: timing?.active_ms ?? null,
+		pending: timing?.sample_count !== timing?.prepared_count,
+	};
 }
 
 /** One response of this form with its answers and the definition it was given to, or nothing. */

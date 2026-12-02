@@ -1,10 +1,11 @@
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Progress, RequestFailed } from "../lib/client";
 import { SaveQueue } from "../lib/save-queue";
-import { createDb } from "./db";
+import { createDb, schema } from "./db";
 import { faulty, migratedD1 } from "./db/faulty-d1";
 import { unownedForm, withOwnedForm } from "./db/made-up";
-import type { Form } from "./forms";
+import { type Form, hashOf } from "./forms";
 import {
 	completeResponse,
 	createResponse,
@@ -13,6 +14,7 @@ import {
 	saveProgress,
 	withdrawResponse,
 } from "./responses";
+import { medianActiveMs } from "./results";
 import { randomToken, sealSecret } from "./secret";
 
 // A save the database committed, whose reply never reached the page. The page cannot tell that
@@ -33,6 +35,80 @@ let dispose: () => Promise<void>;
 
 beforeAll(async () => {
 	({ d1: real, dispose } = await migratedD1("resent-save-test"));
+});
+
+it("summarizes the final reached answers when a save lands just before completion", async () => {
+	const { db, form, state, row, id } = await begun(real, "tea-completion-timing-race", true);
+	state.beforeBatch = async () => {
+		await saveProgress(createDb(real), form.definition, row, {
+			answer: { question: "why", value: WHY, activeMs: 4200 },
+			position: "q:why",
+		});
+	};
+	await completeResponse(db, form.definition, row);
+
+	const completed = await real
+		.prepare("SELECT completed_at FROM response WHERE id = ?")
+		.bind(id)
+		.first<{ completed_at: number | null }>();
+	expect(completed?.completed_at).toEqual(expect.any(Number));
+	expect(await stored(real, id)).toEqual([
+		{ question_id: "why", value: JSON.stringify(WHY), active_ms: 4200, changes: 0 },
+	]);
+
+	const ownerDb = createDb(real);
+	const ownerForm = await ownerDb
+		.select()
+		.from(schema.form)
+		.where(eq(schema.form.id, form.definition.id))
+		.get();
+	if (!ownerForm) throw new Error("The owner's form was not made");
+	const timing = faulty(real);
+	expect(
+		await medianActiveMs(createDb(timing.database), ownerForm, form.hash, form.definition),
+	).toEqual({
+		value: 4200,
+		pending: false,
+	});
+	// The repair reads response ids and their answers. A single read then gets timing readiness
+	// and the median without letting a completion or withdrawal separate their snapshots.
+	expect(timing.state.sent).toHaveLength(3);
+});
+
+it("keeps reached answers when a completion that read an older branch loses", async () => {
+	const form = await unownedForm("tea-completion-branch-race");
+	const section = form.definition.sections[0];
+	const why = section?.type === "questions" && section.questions.find(({ id }) => id === "why");
+	if (!why) throw new Error("The form needs a follow-up question");
+	why.showIf = { question: "drink", is: "yes" };
+	form.hash = await hashOf(form.definition);
+	const { database, state } = faulty(real);
+	const db = createDb(database);
+	const { id, secret } = await createResponse(db, form, "phone");
+	const row = await findResponse(db, id, secret);
+	if (!row) throw new Error("The response was not made");
+	await saveProgress(db, form.definition, row, {
+		answer: { question: "drink", value: { option: "no" }, activeMs: 1000 },
+	});
+	// An older write left a stored answer in the branch that is currently closed.
+	await real
+		.prepare(
+			"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		)
+		.bind(id, "why", "", JSON.stringify(WHY), 3200, 0, 1)
+		.run();
+	state.beforeBatch = async () => {
+		const winning = createDb(real);
+		await saveProgress(winning, form.definition, row, {
+			answer: { question: "drink", value: { option: "yes" }, activeMs: 0 },
+		});
+		await completeResponse(winning, form.definition, row);
+	};
+	await completeResponse(db, form.definition, row);
+	expect(await stored(real, id)).toEqual([
+		{ question_id: "drink", value: JSON.stringify({ option: "yes" }), active_ms: 1000, changes: 1 },
+		{ question_id: "why", value: JSON.stringify(WHY), active_ms: 3200, changes: 0 },
+	]);
 });
 
 afterAll(async () => {
