@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { unstable_readConfig } from "wrangler";
 import { checkDemoSecrets, hasDemoTurnstileSecrets } from "./demo-secrets.mjs";
 import {
+	assertDemoDeployMode,
 	assertNoConfiguredTestKeys,
 	configuredTurnstileKeys,
 	smokeDemoTurnstile,
@@ -95,9 +96,7 @@ if (process.env.CLOUDFLARE_ENV === "demo") {
 	// an explicit local or staging mode is production to it. A demo deploy whose variable is
 	// missing or mistyped fails closed at runtime either way, but then the deployment answers as
 	// production while its operator believes otherwise — stop it here instead.
-	if (deployConfig.vars?.GATEWEAVE_ENVIRONMENT !== "cloud") {
-		throw new Error('The demo deploy must set GATEWEAVE_ENVIRONMENT to "cloud" in wrangler.jsonc');
-	}
+	assertDemoDeployMode(deployConfig.vars);
 }
 // The build's marker: the demo smoke retries until the live pages carry it, so it never
 // passes on the deploy before this one. Vite bakes it into every page head (vite.config.ts).

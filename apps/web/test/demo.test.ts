@@ -248,6 +248,34 @@ describe("the public demo", () => {
 		},
 	);
 
+	it("accepts the always-pass test pair in an explicit staging mode", async () => {
+		const staging = await startForms({
+			settings: {
+				...settings,
+				GATEWEAVE_ENVIRONMENT: "staging",
+				TURNSTILE_SITE_KEY: turnstileTestKeys.alwaysPass.siteKey,
+				TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysPass.secretKey,
+			},
+		});
+		try {
+			const response = await staging.fetch("/api/forms/home-baking/responses", {
+				method: "POST",
+				headers: json,
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "browser-test-token" }),
+			});
+			expect(response.status).toBe(201);
+		} finally {
+			await staging.dispose();
+		}
+	});
+
+	it("carries the deploy's build marker in every page head", async () => {
+		const page = await forms.fetch("/f/home-baking");
+		expect(page.status).toBe(200);
+		const html = await page.text();
+		expect(html).toContain('name="gateweave-build"');
+	});
+
 	it("shows a demo-only sign-in notice and no account creation", async () => {
 		const page = await forms.fetch("/login");
 		expect(page.status).toBe(200);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	assertDemoDeployMode,
 	assertNoConfiguredTestKeys,
 	smokeDemoTurnstile,
 	turnstileBuildMarkerIn,
@@ -114,4 +115,19 @@ test("the smoke refuses when the deployed build never appears", async () => {
 		),
 		/deployed build/,
 	);
+});
+
+test("the demo deploy mode assertion stops a missing or mistyped production mode", () => {
+	assertDemoDeployMode({ GATEWEAVE_ENVIRONMENT: "cloud" });
+	for (const vars of [
+		{},
+		{ GATEWEAVE_ENVIRONMENT: "cluod" },
+		{ GATEWEAVE_ENVIRONMENT: "local" },
+		undefined,
+	]) {
+		assert.throws(
+			() => assertDemoDeployMode(vars),
+			(error) => error.message.includes("GATEWEAVE_ENVIRONMENT") && error.message.includes("cloud"),
+		);
+	}
 });
