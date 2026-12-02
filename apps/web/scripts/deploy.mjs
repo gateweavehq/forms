@@ -91,7 +91,17 @@ if (process.env.CLOUDFLARE_ENV === "demo") {
 		TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
 	});
 	assertNoConfiguredTestKeys(configuredTurnstileKeys(deployConfig.vars));
+	// The mode the Worker reads decides whether Turnstile's test keys may pass, and anything but
+	// an explicit local or staging mode is production to it. A demo deploy whose variable is
+	// missing or mistyped fails closed at runtime either way, but then the deployment answers as
+	// production while its operator believes otherwise — stop it here instead.
+	if (deployConfig.vars?.GATEWEAVE_ENVIRONMENT !== "cloud") {
+		throw new Error('The demo deploy must set GATEWEAVE_ENVIRONMENT to "cloud" in wrangler.jsonc');
+	}
 }
+// The build's marker: the demo smoke retries until the live pages carry it, so it never
+// passes on the deploy before this one. Vite bakes it into every page head (vite.config.ts).
+process.env.PUBLIC_DEPLOY_BUILD = randomBytes(12).toString("hex");
 run("vite", "vite", ["build"], web);
 // Refuses a build that serves the example forms (see check-deploy.mjs).
 execFileSync(process.execPath, [join(web, "scripts", "check-deploy.mjs")], {
@@ -127,7 +137,9 @@ if (process.env.CLOUDFLARE_ENV === "demo") {
 	// the completed bootstrap deployment look failed.
 	const secretNames = existingSecretNames ?? ["BETTER_AUTH_SECRET"];
 	if (hasDemoTurnstileSecrets(secretNames)) {
-		await smokeDemoTurnstile("https://forms-demo.gateweave.com");
+		await smokeDemoTurnstile("https://forms-demo.gateweave.com", fetch, 12, {
+			expectedBuild: process.env.PUBLIC_DEPLOY_BUILD,
+		});
 		console.log("The public demo serves a real Turnstile site key.");
 	} else {
 		console.warn(

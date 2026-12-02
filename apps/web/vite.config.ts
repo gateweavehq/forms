@@ -10,6 +10,9 @@ import { devSecrets } from "./scripts/dev-secrets";
 
 export default defineConfig(({ command }) => ({
 	resolve: { tsconfigPaths: true },
+	// The deploy's build marker, baked in so the smoke can tell the deploy it triggered from the
+	// one before it. Empty outside a deploy.
+	define: { __FORMS_BUILD__: JSON.stringify(process.env.PUBLIC_DEPLOY_BUILD ?? "") },
 	plugins: [
 		cloudflare({
 			// At the repository root, where the siblings keep theirs (see wrangler.jsonc).
