@@ -588,6 +588,96 @@ describe("a stored answer on a branch the response never reached", () => {
 				.run();
 		}
 	});
+
+	it("pages equal timestamps once and in order through both list kinds", async () => {
+		const stamp = 4_200_000_000_000;
+		const tieId = (index: number) => `tie-${String(index).padStart(3, "0")}`;
+		const expected = Array.from({ length: 60 }, (_, index) => tieId(59 - index));
+		const idsIn = (html: string) =>
+			[...html.matchAll(/data-response="([^"]+)"/g)].flatMap((match) =>
+				typeof match[1] === "string" ? [match[1]] : [],
+			);
+		const nextCursor = (html: string) => {
+			const link = html.match(/<a\b[^>]*>Next responses<\/a>/)?.[0];
+			const cursor = link?.match(/cursor=([^"&]+)/)?.[1];
+			return cursor === undefined ? null : decodeURIComponent(cursor);
+		};
+		const walk = async (filter: Record<string, string>) => {
+			const ids: string[] = [];
+			let cursor: string | null = null;
+			for (let pageIndex = 0; pageIndex < 4; pageIndex += 1) {
+				const search = new URLSearchParams(filter);
+				if (cursor) search.set("cursor", cursor);
+				const suffix = search.size ? `?${search}` : "";
+				const found = await forms.fetch(`/forms/${BRANCH}/responses${suffix}`, as(owner));
+				expect(found.status).toBe(200);
+				const html = await found.text();
+				ids.push(...idsIn(html).filter((id) => id.startsWith("tie-")));
+				cursor = nextCursor(html);
+				if (!cursor) break;
+			}
+			return ids;
+		};
+
+		try {
+			await forms.db
+				.prepare(
+					`WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 59)
+					INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, completed_at)
+					SELECT printf('tie-%03d', n), form.id, form.definition_hash, 1, 'test-seal', 'phone', ?, ?, ?
+					FROM seq, form WHERE form.id = ?`,
+				)
+				.bind(stamp, stamp, stamp, BRANCH)
+				.run();
+			await forms.db
+				.prepare(
+					`WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 1380)
+					INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, completed_at)
+					SELECT printf('aa-fill-%04d', n), form.id, form.definition_hash, 1, 'test-seal', 'desk', ?, ?, ?
+					FROM seq, form WHERE form.id = ?`,
+				)
+				.bind(stamp, stamp, stamp, BRANCH)
+				.run();
+			// The filler rows carry the filtered answer but never reach its conditional branch.
+			// They make the scan resumable while leaving the 60 phone rows as its only matches.
+			await forms.db
+				.prepare(
+					`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+					SELECT id, 'detail', '', ?, 1000, 0, 1 FROM response WHERE form_id = ? AND id LIKE 'aa-fill-%'`,
+				)
+				.bind(JSON.stringify({ option: "leafy" }), BRANCH)
+				.run();
+			for (const question of ["branch", "detail"]) {
+				await forms.db
+					.prepare(
+						`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+						SELECT id, ?, '', ?, 1000, 0, 1 FROM response WHERE form_id = ? AND id LIKE 'tie-%'`,
+					)
+					.bind(
+						question,
+						JSON.stringify({ option: question === "branch" ? "yes" : "leafy" }),
+						BRANCH,
+					)
+					.run();
+			}
+
+			const filters: Record<string, string>[] = [{ device: "phone" }, { q: "detail", o: "leafy" }];
+			for (const filter of filters) {
+				const ids = await walk(filter);
+				expect(ids).toEqual(expected);
+				expect(new Set(ids).size).toBe(expected.length);
+			}
+		} finally {
+			await forms.db
+				.prepare(
+					"DELETE FROM response WHERE form_id = ? AND (id LIKE 'tie-%' OR id LIKE 'aa-fill-%')",
+				)
+				.bind(BRANCH)
+				.run();
+		}
+	});
 });
 
 describe("the exports", () => {
