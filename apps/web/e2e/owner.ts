@@ -29,9 +29,9 @@ export function tab(page: Page, name: string): Locator {
 }
 
 /** Brings the made-up plant form in from its definition and opens it for answers. */
-export async function bringIn(page: Page, id: string): Promise<void> {
+export async function bringIn(page: Page, id: string, definition = plantForm(id)): Promise<void> {
 	await page.getByRole("link", { name: "New form" }).click();
-	await page.getByLabel("Or paste it").fill(JSON.stringify(plantForm(id)));
+	await page.getByLabel("Or paste it").fill(JSON.stringify(definition));
 	await page.getByRole("button", { name: "Check it" }).click();
 	const outline = page.getByRole("region", { name: "What it becomes" });
 	await expect(outline).toContainText(`Its address will be /f/${id}`);
@@ -46,7 +46,7 @@ export async function respond(
 	browser: Browser,
 	id: string,
 	light: string,
-	{ finish }: { finish: boolean },
+	{ finish, beforeFinish }: { finish: boolean; beforeFinish?: (page: Page) => Promise<void> },
 ): Promise<void> {
 	const context = await browser.newContext();
 	const page = await context.newPage();
@@ -59,6 +59,7 @@ export async function respond(
 	await choose(page, light);
 	await forward(page);
 	await expect(heading(page, "How many plants do you have?")).toBeVisible();
+	await beforeFinish?.(page);
 	if (finish) await skipTo(page, "Thank you");
 	// An answer is sent after the next card is shown. Closing the browser before it has
 	// arrived would drop it, and the owner's pages would count a response that answered nothing.
