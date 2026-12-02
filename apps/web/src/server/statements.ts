@@ -16,6 +16,26 @@ export interface Statement {
 	params: Array<string | number | null>;
 }
 
+/** Take back unreached answers and finish in one batch, while the response is still open. */
+export function completeStatements(
+	id: string,
+	stale: readonly { questionId: string; itemId: string }[],
+	now: number,
+): Statement[] {
+	return [
+		...stale.map(({ questionId, itemId }) => ({
+			sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3
+				AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)`,
+			params: [id, questionId, itemId],
+		})),
+		{
+			sql: `UPDATE response SET completed_at = ?2, updated_at = ?2
+				WHERE id = ?1 AND completed_at IS NULL`,
+			params: [id, now],
+		},
+	];
+}
+
 export interface EntryAuthority {
 	entryMode?: "open" | "by-link";
 	entrySeal?: string | null;

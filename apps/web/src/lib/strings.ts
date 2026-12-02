@@ -214,7 +214,7 @@ export const strings = {
 			signals: "Worth a look",
 			signalsLead: (median: string) =>
 				`"Fast" is a completed response with under 30% of the median active time (${median}). "Same answer" is a group where three or more items got the same status. Neither proves anything.`,
-			medianPending: "Median active time is still being prepared for older responses.",
+			medianPending: "Median active time is still being prepared for completed responses.",
 			continueMedian: "Continue preparing median",
 			fast: "Fast",
 			straight: (groups: string[]) => `Same answer: ${groups.join(", ")}`,
@@ -442,7 +442,7 @@ export const strings = {
 					"When your response last changed: an answer given or changed, a move to another card, or finishing.",
 				completedAt: "When you finished.",
 				reachedActiveMs:
-					"How long the questions your response reached were visible, saved when you finish so the results pages do not read every answer again.",
+					"How long the questions you reached were visible in your completed response. The form’s results use it to calculate the median.",
 			},
 			answer: {
 				responseId: "Which response the answer belongs to.",

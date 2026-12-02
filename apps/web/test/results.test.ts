@@ -443,7 +443,9 @@ describe("a stored answer on a branch the response never reached", () => {
 		expect(firstPage).toContain("Counting 121 of the 123 responses to this version.");
 		expect(firstPage.match(/data-response=/g)).toHaveLength(50);
 		expect(firstPage).not.toContain(`data-response="${shorter.id}"`);
-		expect(firstPage).toContain("Median active time is still being prepared for older responses.");
+		expect(firstPage).toContain(
+			"Median active time is still being prepared for completed responses.",
+		);
 
 		const cursor = decodeURIComponent(firstPage.match(/cursor=([^"&]+)/)?.[1] ?? "");
 		expect(cursor).not.toBe("");
@@ -528,7 +530,9 @@ describe("a stored answer on a branch the response never reached", () => {
 			const first = await load(choice);
 			expect(first).toContain("No matching responses on this page.");
 			expect(first).toContain("A total is unavailable for this filter.");
-			expect(first).toContain("Median active time is still being prepared for older responses.");
+			expect(first).toContain(
+				"Median active time is still being prepared for completed responses.",
+			);
 			expect(first).not.toContain("median active time (");
 			const prepared = await forms.db
 				.prepare(
