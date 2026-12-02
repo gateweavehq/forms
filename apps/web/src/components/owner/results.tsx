@@ -232,16 +232,26 @@ export function QuestionCard({ summary }: { summary: QuestionSummary }) {
 					<table className="w-full text-left text-sm">
 						<thead className="text-muted-foreground">
 							<tr>
-								<th className="py-1.5 pr-3 font-medium">{t.ranking.option}</th>
-								<th className="py-1.5 pr-3 font-medium">{t.ranking.meanPlace}</th>
-								<th className="py-1.5 pr-3 font-medium">{t.ranking.first}</th>
-								<th className="py-1.5 font-medium">{t.ranking.ranked}</th>
+								<th scope="col" className="py-1.5 pr-3 font-medium">
+									{t.ranking.option}
+								</th>
+								<th scope="col" className="py-1.5 pr-3 font-medium">
+									{t.ranking.meanPlace}
+								</th>
+								<th scope="col" className="py-1.5 pr-3 font-medium">
+									{t.ranking.first}
+								</th>
+								<th scope="col" className="py-1.5 font-medium">
+									{t.ranking.ranked}
+								</th>
 							</tr>
 						</thead>
 						<tbody>
 							{tally.options.map((option) => (
 								<tr key={option.id} className="border-t">
-									<th className="py-1.5 pr-3 font-normal break-words">{option.label}</th>
+									<th scope="row" className="py-1.5 pr-3 font-normal break-words">
+										{option.label}
+									</th>
 									<td className="py-1.5 pr-3 tabular-nums">
 										{option.meanPlace === null ? "" : rounded(option.meanPlace)}
 									</td>
