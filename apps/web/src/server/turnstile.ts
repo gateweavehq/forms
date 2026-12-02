@@ -15,13 +15,22 @@ const TEST_KEYS = new Set<string>([...TEST_SITE_KEYS, ...TEST_SECRET_KEYS]);
  * Worker secrets there, so the deploy can inspect only their names; this is the check that
  * catches a wrong value after it has been set.
  */
+/**
+ * Whether the deployment may use Cloudflare's published test keys: only a mode that is
+ * explicitly local or staging. Anything else, including an unset or unknown value, is
+ * production — a missing variable never weakens the check.
+ */
+function turnstileTestMode(env: { GATEWEAVE_ENVIRONMENT?: string }): boolean {
+	return env.GATEWEAVE_ENVIRONMENT === "local" || env.GATEWEAVE_ENVIRONMENT === "staging";
+}
+
 export function refuseProductionDemoTurnstileTestKeys(env: {
 	FORMS_DEMO?: string;
 	GATEWEAVE_ENVIRONMENT?: string;
 	TURNSTILE_SITE_KEY?: string;
 	TURNSTILE_SECRET_KEY?: string;
 }): void {
-	if (env.FORMS_DEMO !== "1" || env.GATEWEAVE_ENVIRONMENT !== "cloud") return;
+	if (env.FORMS_DEMO !== "1" || turnstileTestMode(env)) return;
 	const testSiteKey = env.TURNSTILE_SITE_KEY && TEST_KEYS.has(env.TURNSTILE_SITE_KEY);
 	const testSecretKey = env.TURNSTILE_SECRET_KEY && TEST_KEYS.has(env.TURNSTILE_SECRET_KEY);
 	if (testSiteKey || testSecretKey) {
@@ -43,6 +52,7 @@ export async function turnstilePasses(
 	secret: string,
 	token: string,
 	hostname: string,
+	env: { GATEWEAVE_ENVIRONMENT?: string } = {},
 ): Promise<boolean | undefined> {
 	let response: Response;
 	try {
@@ -60,8 +70,10 @@ export async function turnstilePasses(
 	try {
 		const answer = answerSchema.parse(await response.json());
 		// Cloudflare's always-pass test token has no action and reports example.com, whatever
-		// page served it. Only that exact published test secret skips the real widget's checks.
-		const alwaysPassTestKey = secret === turnstileTestKeys.alwaysPass.secretKey;
+		// page served it. Only that exact published test secret skips the real widget's checks,
+		// and only in a deployment whose mode is explicitly local or staging.
+		const alwaysPassTestKey =
+			turnstileTestMode(env) && secret === turnstileTestKeys.alwaysPass.secretKey;
 		return (
 			answer.success &&
 			(alwaysPassTestKey || (answer.action === "start-response" && answer.hostname === hostname))

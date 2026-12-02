@@ -49,7 +49,18 @@ export function turnstileSiteKeysIn(html) {
 	return keysInPage;
 }
 
-export async function smokeDemoTurnstile(origin, fetcher = fetch, attempts = 12) {
+/** The build marker the deploy script puts in every page head. */
+export function turnstileBuildMarkerIn(html) {
+	const tag = /<meta\b[^>]*name=["']gateweave-build["'][^>]*>/i.exec(html)?.[0];
+	return tag ? /\bcontent=["']([^"']+)["']/i.exec(tag)?.[1] : undefined;
+}
+
+export async function smokeDemoTurnstile(
+	origin,
+	fetcher = fetch,
+	attempts = 12,
+	{ expectedBuild, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {},
+) {
 	let lastStatus = 0;
 	let lastError;
 	for (let attempt = 0; attempt < attempts; attempt++) {
@@ -61,16 +72,24 @@ export async function smokeDemoTurnstile(origin, fetcher = fetch, attempts = 12)
 			});
 		} catch (error) {
 			lastError = error;
-			await new Promise((resolve) => setTimeout(resolve, 2_500));
+			await sleep(2_500);
 			continue;
 		}
 		if (!response.ok) {
 			lastStatus = response.status;
 			lastError = undefined;
-			await new Promise((resolve) => setTimeout(resolve, 2_500));
+			await sleep(2_500);
 			continue;
 		}
-		const keysInPage = turnstileSiteKeysIn(await response.text());
+		const text = await response.text();
+		// The page the smoke checks must be the build this deploy just made: without the marker
+		// the smoke can pass on the previous deploy and prove nothing about the new one.
+		if (expectedBuild && turnstileBuildMarkerIn(text) !== expectedBuild) {
+			lastError = undefined;
+			await sleep(2_500);
+			continue;
+		}
+		const keysInPage = turnstileSiteKeysIn(text);
 		if (keysInPage.some((key) => TEST_KEYS.has(key))) {
 			throw new Error("The public demo serves a published Turnstile test key");
 		}
@@ -82,6 +101,6 @@ export async function smokeDemoTurnstile(origin, fetcher = fetch, attempts = 12)
 	throw new Error(
 		lastError
 			? "The public demo could not be reached after deployment"
-			: `The public demo did not answer 200 after deployment (last status ${lastStatus})`,
+			: `The public demo did not answer the deployed build after deployment (last status ${lastStatus})`,
 	);
 }
