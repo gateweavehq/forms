@@ -7,15 +7,17 @@ deployment stores, and what deleting does, is in [data.md](data.md).
 
 ## Settings
 
-| Name                  | What it does                                                                 |
-| --------------------- | ---------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET`  | Required secret. Signs the sessions of the people who run forms              |
-| `BETTER_AUTH_URL`     | Optional. The app's own URL, which requests that change something must match |
-| `SIGN_UP_ALLOW`       | Optional. Who may make an account: whole addresses, comma-separated          |
-| `FORMS_EXAMPLES`      | Never on a deployment. `"1"` serves the made-up forms in `examples/`         |
-| `FORMS_DEMO`          | Never for self-hosting. `"1"` is Gateweave's public demo switch              |
-| `FORMS_PRIVATE_ENTRY` | Optional. `"1"` lets owners switch an open form to private entry             |
-| `TURNSTILE_*`         | The demo's Turnstile settings. Not used outside it                           |
+| Name                   | What it does                                                                 |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`   | Required secret. Signs the sessions of the people who run forms              |
+| `BETTER_AUTH_URL`      | Optional. The app's own URL, which requests that change something must match |
+| `SIGN_UP_ALLOW`        | Optional. Who may make an account: whole addresses, comma-separated          |
+| `FORMS_EXAMPLES`       | Never on a deployment. `"1"` serves the made-up forms in `examples/`         |
+| `FORMS_DEMO`           | Never for self-hosting. `"1"` is Gateweave's public demo switch              |
+| `FORMS_PRIVATE_ENTRY`  | Optional. `"1"` lets owners switch an open form to private entry             |
+| `TURNSTILE_SITE_KEY`   | Public key of the demo's Turnstile widget                                    |
+| `TURNSTILE_SECRET_KEY` | Secret key for the same Turnstile widget                                     |
+| `TURNSTILE_HOSTNAME`   | Hostname where the demo's Turnstile token must have been issued              |
 
 Set `BETTER_AUTH_URL` and `SIGN_UP_ALLOW` on anything that is reachable from outside. Without
 `SIGN_UP_ALLOW`, anyone who reaches the server can make an account and bring forms in. No email
