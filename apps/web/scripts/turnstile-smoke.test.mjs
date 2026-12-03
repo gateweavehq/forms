@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	assertDemoDeployMode,
 	assertNoConfiguredTestKeys,
 	smokeDemoTurnstile,
+	turnstileBuildMarkerIn,
 	turnstileSiteKeysIn,
 } from "./turnstile-smoke.mjs";
 
@@ -77,4 +79,55 @@ test("a transient connection failure is retried", async () => {
 		2,
 	);
 	assert.equal(calls, 2);
+});
+
+const withMarker = (marker, body) =>
+	`<html><head><meta name="gateweave-build" content="${marker}"></head><body>${body}</body></html>`;
+
+test("reads the build marker from a page head", () => {
+	assert.equal(turnstileBuildMarkerIn(withMarker("abc123", "")), "abc123");
+	assert.equal(turnstileBuildMarkerIn(widget(realKey)), undefined);
+});
+
+test("the smoke waits for the build it deployed rather than pass on the one before", async () => {
+	const noSleep = () => Promise.resolve();
+	let calls = 0;
+	await smokeDemoTurnstile(
+		"https://forms-demo.example.test",
+		async () => {
+			calls += 1;
+			return new Response(withMarker(calls === 1 ? "old-build" : "new-build", widget(realKey)));
+		},
+		3,
+		{ expectedBuild: "new-build", sleep: noSleep },
+	);
+	assert.equal(calls, 2);
+});
+
+test("the smoke refuses when the deployed build never appears", async () => {
+	const noSleep = () => Promise.resolve();
+	await assert.rejects(
+		smokeDemoTurnstile(
+			"https://x",
+			async () => new Response(withMarker("old-build", widget(realKey))),
+			2,
+			{ expectedBuild: "new-build", sleep: noSleep },
+		),
+		/deployed build/,
+	);
+});
+
+test("the demo deploy mode assertion stops a missing or mistyped production mode", () => {
+	assertDemoDeployMode({ GATEWEAVE_ENVIRONMENT: "cloud" });
+	for (const vars of [
+		{},
+		{ GATEWEAVE_ENVIRONMENT: "cluod" },
+		{ GATEWEAVE_ENVIRONMENT: "local" },
+		undefined,
+	]) {
+		assert.throws(
+			() => assertDemoDeployMode(vars),
+			(error) => error.message.includes("GATEWEAVE_ENVIRONMENT") && error.message.includes("cloud"),
+		);
+	}
 });

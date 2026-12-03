@@ -31,8 +31,9 @@ import * as schema from "./schema";
 
 /** The SQL the statements are written in. A statement that needs another word adds it here. */
 const WORDS = new Set(
-	`select from where and or not exists in is null insert into values on conflict do nothing json_extract
-	update set delete case when then else end coalesce excluded join order by limit count round unixepoch`
+	`select from where and or not exists in is null insert into values on conflict do nothing
+	update set delete case when then else end coalesce excluded join order by limit offset count round unixepoch desc as group sum left json_extract
+	with avg row_number over timing_counts sample_count prepared_count sample_rank`
 		.split(/\s+/)
 		.filter(Boolean),
 );

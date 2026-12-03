@@ -93,6 +93,7 @@ describe("starting a response", () => {
 			"form_id",
 			"id",
 			"position",
+			"reached_active_ms",
 			"secret_seal",
 			"updated_at",
 		]);

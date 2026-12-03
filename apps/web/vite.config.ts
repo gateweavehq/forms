@@ -10,6 +10,9 @@ import { devSecrets } from "./scripts/dev-secrets";
 
 export default defineConfig(({ command }) => ({
 	resolve: { tsconfigPaths: true },
+	// The deploy's build marker, baked in so the smoke can tell the deploy it triggered from the
+	// one before it. Empty outside a deploy.
+	define: { __FORMS_BUILD__: JSON.stringify(process.env.PUBLIC_DEPLOY_BUILD ?? "") },
 	plugins: [
 		cloudflare({
 			// At the repository root, where the siblings keep theirs (see wrangler.jsonc).
@@ -39,9 +42,11 @@ export default defineConfig(({ command }) => ({
 						: {};
 				if (command !== "serve") return localForms;
 				// In dev only: `secrets.required` would drop the optional settings in .dev.vars.
+				// The dev server is the explicit local mode: Turnstile's test keys are deliberate
+				// here, and a deployment mode in .dev.vars still wins when the developer sets one.
 				return {
 					secrets: { required: devSecrets(config.secrets?.required ?? [], devVarsKeys()) },
-					...localForms,
+					vars: { GATEWEAVE_ENVIRONMENT: "local", ...localForms.vars },
 				};
 			},
 		}),

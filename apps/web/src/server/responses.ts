@@ -31,6 +31,7 @@ import {
 import type { Form } from "./forms";
 import { randomToken, sealSecret, secretMatches } from "./secret";
 import {
+	completeStatements,
 	type DetachedAuthority,
 	keepApartExampleStatement,
 	keepApartLeaseStatement,
@@ -470,29 +471,7 @@ export async function completeResponse(
 	// The same rule a saved answer applies, asked once more: rows written before that rule
 	// existed, or by a request that raced another, must not outlive completion.
 	const stale = reachedAnswers(definition, answers).unreached;
-
-	const now = Date.now();
-	await db.batch([
-		// Only if it is still open: of two requests to complete, one does it and the other
-		// changes nothing, so the time of completion is never moved.
-		db
-			.update(response)
-			.set({ completedAt: now, updatedAt: now })
-			.where(and(eq(response.id, row.id), isNull(response.completedAt))),
-		// Deleted, not kept with a mark: a mark is something every export and every count
-		// would have to remember, and one that forgot would report them as given.
-		...stale.map(({ questionId, itemId }) =>
-			db
-				.delete(answer)
-				.where(
-					and(
-						eq(answer.responseId, row.id),
-						eq(answer.questionId, questionId),
-						eq(answer.itemId, itemId),
-					),
-				),
-		),
-	]);
+	await runBatch(db, completeStatements(row.id, stale, Date.now()));
 }
 
 /**

@@ -5,6 +5,9 @@ import { getDemoMode } from "#/lib/demo";
 import { strings } from "#/lib/strings";
 import appCss from "../styles.css?url";
 
+declare const __FORMS_BUILD__: string;
+const buildMarker = typeof __FORMS_BUILD__ === "string" ? __FORMS_BUILD__ : "";
+
 export const Route = createRootRoute({
 	loader: async () => ({ demo: await getDemoMode() }),
 	head: () => ({
@@ -15,6 +18,9 @@ export const Route = createRootRoute({
 			{ name: "description", content: strings.tagline },
 			// A form's link is for the people it was sent to, and a response's address is private.
 			{ name: "robots", content: "noindex" },
+			// The deploy's marker, so its smoke waits for the deploy it triggered rather than pass
+			// on the one before it (scripts/turnstile-smoke.mjs).
+			{ name: "gateweave-build", content: buildMarker },
 		],
 		links: [
 			{ rel: "stylesheet", href: appCss },

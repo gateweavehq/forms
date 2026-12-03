@@ -4,14 +4,14 @@ packages:
 
 # Versions shared across workspace packages. Reference them with "catalog:".
 catalog:
-  "@types/node": 26.6.6
+  "@types/node": 26.6.11
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
   tsx: 4.23.15
   typescript: 7.0.2
-  vite: 8.3.8
-  vitest: 5.1.1
-  wrangler: 4.166.0
+  vite: 8.4.0
+  vitest: 5.1.2
+  wrangler: 4.169.0
   zod: 4.6.7
 
 allowBuilds:
@@ -26,3 +26,6 @@ overrides:
   # (GHSA-67mh-4wv8-2f99). drizzle-kit brings 0.18.20 through @esbuild-kit/core-utils, which only
   # calls transform and transformSync and never starts that server.
   esbuild@<0.25.0: 0.25.12
+  # These development tools pin ws versions affected by GHSA-37g9-w4hg-h9qr.
+  "@cloudflare/vite-plugin>ws@>=8.0.0 <8.23.0": 8.23.1
+  "miniflare>ws@>=8.0.0 <8.23.0": 8.23.1

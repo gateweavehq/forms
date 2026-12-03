@@ -170,6 +170,9 @@ export const strings = {
 					? `Counting all ${all} ${all === 1 ? "response" : "responses"} to this version.`
 					: `Counting ${counted} of the ${all} ${all === 1 ? "response" : "responses"} to this version.`,
 			clear: "Clear the filter",
+			countUnavailable:
+				"Showing matching responses by page. A total is unavailable for this filter.",
+			noneOnPage: "No matching responses on this page.",
 			none: "No responses yet.",
 			noneCounted: "No response matches this filter.",
 			started: "Started",
@@ -222,11 +225,14 @@ export const strings = {
 			signals: "Worth a look",
 			signalsLead: (median: string) =>
 				`"Fast" is a completed response with under 30% of the median active time (${median}). "Same answer" is a group where three or more items got the same status. Neither proves anything.`,
+			medianPending: "Median active time is still being prepared for completed responses.",
+			continueMedian: "Continue preparing median",
 			fast: "Fast",
 			straight: (groups: string[]) => `Same answer: ${groups.join(", ")}`,
 			changed: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
 			open: "Open",
 			backToResponses: "All responses",
+			nextResponses: "Next responses",
 			startedAt: "Started",
 			completedAt: "Completed",
 			notShown: "Left empty",
@@ -451,6 +457,8 @@ export const strings = {
 				updatedAt:
 					"When your response last changed: an answer given or changed, a move to another card, or finishing.",
 				completedAt: "When you finished.",
+				reachedActiveMs:
+					"How long the questions you reached were visible in your completed response. The form’s results use it to calculate the median.",
 			},
 			answer: {
 				responseId: "Which response the answer belongs to.",

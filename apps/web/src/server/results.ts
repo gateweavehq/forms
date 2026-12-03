@@ -1,4 +1,11 @@
-import type { ResponseRecord } from "@gateweave/forms-results";
+import {
+	activeMsOf,
+	applyFilter,
+	type Device,
+	filterQuestions,
+	type ResponseRecord,
+	reached,
+} from "@gateweave/forms-results";
 import {
 	type AnswerValue,
 	type Definition,
@@ -8,8 +15,8 @@ import {
 	type ResponseAnswers,
 	withAnswer,
 } from "@gateweave/forms-schema";
-import { and, eq } from "drizzle-orm";
-import { type Database, readRows } from "./db";
+import { and, eq, isNotNull } from "drizzle-orm";
+import { type Database, readRows, runBatch } from "./db";
 import { definition as definitions, detachedAnswer, response } from "./db/schema";
 import { readStored } from "./forms";
 import { definitionOfVersion, type FormRow } from "./owner";
@@ -65,11 +72,18 @@ export async function loadRecords(
 	db: Database,
 	row: FormRow,
 	hash: string,
+	{ completedOnly = false }: { completedOnly?: boolean } = {},
 ): Promise<ResponseRecord[]> {
 	const rows = await db
 		.select()
 		.from(response)
-		.where(and(eq(response.formId, row.id), eq(response.definitionHash, hash)))
+		.where(
+			and(
+				eq(response.formId, row.id),
+				eq(response.definitionHash, hash),
+				...(completedOnly ? [isNotNull(response.completedAt)] : []),
+			),
+		)
 		.orderBy(response.createdAt, response.id)
 		.all();
 	const answers = new Map<string, ResponseAnswers>(rows.map(({ id }) => [id, emptyAnswers()]));
@@ -83,6 +97,7 @@ export async function loadRecords(
 					answer.active_ms, answer.changes
 				FROM response JOIN answer ON answer.response_id = response.id
 				WHERE response.form_id = ?1 AND response.definition_hash = ?2
+					${completedOnly ? "AND response.completed_at IS NOT NULL" : ""}
 					AND (answer.response_id, answer.question_id, answer.item_id) > (?3, ?4, ?5)
 				ORDER BY answer.response_id, answer.question_id, answer.item_id
 				LIMIT ?6`,
@@ -105,6 +120,361 @@ export async function loadRecords(
 		position: found.position,
 		answers: answers.get(found.id) ?? emptyAnswers(),
 	}));
+}
+
+/** Responses one owner's list reads at once. */
+export const RESPONSES_PER_PAGE = 50;
+
+export interface ResponsesFilter {
+	device?: Device | undefined;
+	question?: string | undefined;
+	option?: string | undefined;
+}
+
+export interface ResponseCursor {
+	createdAt: number;
+	id: string;
+}
+
+/** The cursor as one search-param value. Ids are base64url, so the first dot is the only one. */
+export function encodeCursor(cursor: ResponseCursor): string {
+	return `${cursor.createdAt}.${cursor.id}`;
+}
+
+/** A cursor that does not parse is left out by the search schema before this; undefined is first page. */
+export function decodeCursor(text: string | undefined): ResponseCursor | undefined {
+	if (!text) return undefined;
+	const dot = text.indexOf(".");
+	const createdAt = Number(text.slice(0, dot));
+	const id = text.slice(dot + 1);
+	if (!Number.isSafeInteger(createdAt) || createdAt < 0) return undefined;
+	if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return undefined;
+	return { createdAt, id };
+}
+
+interface ResponseHead {
+	id: string;
+	device: Device;
+	created_at: number;
+	completed_at: number | null;
+	position: string | null;
+}
+
+interface Where {
+	sql: string;
+	params: Array<string | number | null>;
+}
+
+/**
+ * The response-list filter as SQL. The answer half is a plain question outside the repeat
+ * sections, so item_id is the empty string; both it and the JSON path are bound, never written.
+ */
+function responseWhere(row: FormRow, hash: string, filter: ResponsesFilter): Where {
+	const where = ["response.form_id = ?1", "response.definition_hash = ?2"];
+	const params: Array<string | number | null> = [row.id, hash];
+	if (filter.device !== undefined) {
+		params.push(filter.device);
+		where.push(`response.device = ?${params.length}`);
+	}
+	if (filter.question !== undefined && filter.option !== undefined) {
+		params.push(filter.question, "", "$.option", filter.option);
+		const at = params.length - 3;
+		where.push(
+			`EXISTS (SELECT 1 FROM answer WHERE answer.response_id = response.id
+				AND answer.question_id = ?${at} AND answer.item_id = ?${at + 1}
+				AND json_extract(answer.value, ?${at + 2}) = ?${at + 3})`,
+		);
+	}
+	return { sql: where.join(" AND "), params };
+}
+
+/** How many responses match the SQL predicate, including stored choice candidates. */
+export async function countResponses(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter = {},
+): Promise<number> {
+	const where = responseWhere(row, hash, filter);
+	const rows = await readRows<{ count: number }>(db, {
+		sql: `SELECT count(*) AS count FROM response WHERE ${where.sql}`,
+		params: where.params,
+	});
+	return rows[0]?.count ?? 0;
+}
+
+const BIND_BATCH = 90;
+// Each batch needs two D1 reads. Leave room in the Free plan's 50-query allowance for
+// the request's authentication, form lookup, counts and one timing batch.
+const CHOICE_BATCHES = 16;
+
+async function answersOfResponses(
+	db: Database,
+	ids: readonly string[],
+): Promise<Map<string, ResponseAnswers>> {
+	const answers = new Map<string, ResponseAnswers>(ids.map((id) => [id, emptyAnswers()]));
+	// D1 accepts at most 100 bound parameters in one statement. Batches stay below that while
+	// keeping only the responses currently being evaluated in memory.
+	for (let start = 0; start < ids.length; start += BIND_BATCH) {
+		const batch = ids.slice(start, start + BIND_BATCH);
+		if (batch.length === 0) break;
+		const places = batch.map((_, index) => `?${index + 1}`).join(", ");
+		const results = await readRows<AnswerRow>(db, {
+			sql: `SELECT response_id, question_id, item_id, value, active_ms, changes
+				FROM answer WHERE response_id IN (${places})
+				ORDER BY response_id, question_id, item_id`,
+			params: [...batch],
+		});
+		for (const found of results) {
+			const own = answers.get(found.response_id);
+			if (own) answers.set(found.response_id, add(own, found));
+		}
+	}
+	return answers;
+}
+
+function recordsOf(heads: ResponseHead[], answers: Map<string, ResponseAnswers>): ResponseRecord[] {
+	return heads.map((found) => ({
+		id: found.id,
+		device: found.device,
+		createdAt: found.created_at,
+		completedAt: found.completed_at,
+		position: found.position,
+		answers: answers.get(found.id) ?? emptyAnswers(),
+	}));
+}
+
+function choiceQuestion(definition: Definition, filter: ResponsesFilter) {
+	return filter.question !== undefined && filter.option !== undefined
+		? filterQuestions(definition).find(({ id }) => id === filter.question)
+		: undefined;
+}
+
+function beforeCursor(
+	record: { createdAt: number; id: string },
+	cursor: ResponseCursor | undefined,
+): boolean {
+	return (
+		!cursor ||
+		record.createdAt < cursor.createdAt ||
+		(record.createdAt === cursor.createdAt && record.id < cursor.id)
+	);
+}
+
+/**
+ * A conditional question's stored answer may have been taken back. Evaluate it through the
+ * form's flow. Small sets get an exact count. For a larger set, continue the scan at the
+ * supplied cursor and stop after finding a page or using this request's batch budget.
+ */
+async function scanChoiceResponses(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter,
+	cursorText: string | undefined,
+	definition: Definition,
+): Promise<{ counted: number | null; records: ResponseRecord[]; nextCursor: string | null }> {
+	const where = responseWhere(row, hash, filter);
+	const cursor = decodeCursor(cursorText);
+	const capacity = BIND_BATCH * CHOICE_BATCHES;
+	const [size] = await readRows<{ count: number }>(db, {
+		sql: `SELECT count(*) AS count FROM (
+			SELECT 1 FROM response WHERE ${where.sql} LIMIT ?${where.params.length + 1}
+		)`,
+		params: [...where.params, capacity + 1],
+	});
+	const canCount = (size?.count ?? 0) <= capacity;
+	let counted = 0;
+	const selected: ResponseRecord[] = [];
+	let scanCursor = canCount ? undefined : cursor;
+	let more = false;
+	for (let batch = 0; batch < CHOICE_BATCHES; batch++) {
+		const params = [...where.params];
+		let paging = "";
+		if (scanCursor) {
+			params.push(scanCursor.createdAt, scanCursor.id);
+			paging = ` AND (response.created_at, response.id) < (?${params.length - 1}, ?${params.length})`;
+		}
+		params.push(BIND_BATCH + 1);
+		const candidates = await readRows<ResponseHead>(db, {
+			sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
+				FROM response WHERE ${where.sql}${paging}
+				ORDER BY response.created_at desc, response.id desc
+				LIMIT ?${params.length}`,
+			params,
+		});
+		more = candidates.length > BIND_BATCH;
+		const heads = candidates.slice(0, BIND_BATCH);
+		const last = heads.at(-1);
+		if (!last) break;
+		scanCursor = { createdAt: last.created_at, id: last.id };
+		const answers = await answersOfResponses(
+			db,
+			heads.map(({ id }) => id),
+		);
+		const matched = applyFilter(definition, recordsOf(heads, answers), filter);
+		counted += matched.length;
+		for (const record of matched) {
+			if (beforeCursor(record, cursor) && selected.length < RESPONSES_PER_PAGE + 1) {
+				selected.push(record);
+			}
+		}
+		if (!more || (!canCount && selected.length > RESPONSES_PER_PAGE)) break;
+	}
+	const page = selected.slice(0, RESPONSES_PER_PAGE);
+	const last = selected.length > RESPONSES_PER_PAGE ? page.at(-1) : undefined;
+	const next = last ?? (more && scanCursor && beforeCursor(scanCursor, cursor) ? scanCursor : null);
+	return {
+		counted: canCount && !more ? counted : null,
+		records: page,
+		nextCursor: next ? encodeCursor(next) : null,
+	};
+}
+
+/** One page and its exact count when it can be calculated within the request's budget. */
+export async function loadCountedResponsePage(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter,
+	cursorText: string | undefined,
+	definition: Definition,
+): Promise<{ counted: number | null; records: ResponseRecord[]; nextCursor: string | null }> {
+	const question = choiceQuestion(definition, filter);
+	if (question?.showIf) {
+		return scanChoiceResponses(db, row, hash, filter, cursorText, definition);
+	}
+	// A choice outside a repeat section with no condition is always in the flow.
+	const effective = question ? filter : { device: filter.device };
+	const [counted, page] = await Promise.all([
+		countResponses(db, row, hash, effective),
+		loadResponsePage(db, row, hash, effective, cursorText),
+	]);
+	return { counted, ...page };
+}
+
+/**
+ * One newest-first page of responses, with only those responses' answers hydrated. The cursor
+ * is the last row of the page before it, so rows written meanwhile cannot shift the page.
+ */
+async function loadResponsePage(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	filter: ResponsesFilter,
+	cursorText: string | undefined,
+): Promise<{ records: ResponseRecord[]; nextCursor: string | null }> {
+	const where = responseWhere(row, hash, filter);
+	const params = [...where.params];
+	const cursor = decodeCursor(cursorText);
+	let paging = "";
+	if (cursor) {
+		params.push(cursor.createdAt, cursor.id);
+		paging = ` AND (response.created_at, response.id) < (?${params.length - 1}, ?${params.length})`;
+	}
+	params.push(RESPONSES_PER_PAGE + 1);
+	const heads = await readRows<ResponseHead>(db, {
+		sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
+			FROM response WHERE ${where.sql}${paging}
+			ORDER BY response.created_at desc, response.id desc
+			LIMIT ?${params.length}`,
+		params,
+	});
+	const page = heads.slice(0, RESPONSES_PER_PAGE);
+	const answers = await answersOfResponses(
+		db,
+		page.map(({ id }) => id),
+	);
+	const records = recordsOf(page, answers);
+	const last = page.at(-1);
+	return {
+		records,
+		nextCursor:
+			heads.length > RESPONSES_PER_PAGE && last
+				? encodeCursor({ createdAt: last.created_at, id: last.id })
+				: null,
+	};
+}
+
+/**
+ * The median active time of completed responses through the same reached-answer semantics as
+ * every other result. A stored answer whose branch the response does not reach never counts.
+ */
+async function backfillReachedActiveMs(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	definition: Definition,
+): Promise<void> {
+	// One batch per page request, using answers that can no longer change after completion.
+	const heads = await readRows<ResponseHead>(db, {
+		sql: `SELECT response.id, response.device, response.created_at, response.completed_at, response.position
+				FROM response
+				WHERE response.form_id = ?1 AND response.definition_hash = ?2
+					AND response.completed_at IS NOT NULL AND response.reached_active_ms IS NULL
+				ORDER BY response.created_at, response.id
+				LIMIT ?3`,
+		params: [row.id, hash, BIND_BATCH],
+	});
+	if (heads.length === 0) return;
+	const answers = await answersOfResponses(
+		db,
+		heads.map(({ id }) => id),
+	);
+	await runBatch(
+		db,
+		recordsOf(heads, answers).map((record) => ({
+			sql: `UPDATE response SET reached_active_ms = ?2
+					WHERE id = ?1 AND reached_active_ms IS NULL`,
+			params: [record.id, activeMsOf(reached(definition, record))],
+		})),
+	);
+}
+
+/**
+ * The median active time of completed responses through the same reached-answer semantics as
+ * every other result. Missing per-response summaries are prepared one batch at a time from
+ * completed answers. An incomplete summary must not label a response as fast.
+ */
+export async function medianActiveMs(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	definition: Definition,
+): Promise<{ value: number | null; pending: boolean }> {
+	await backfillReachedActiveMs(db, row, hash, definition);
+	// A completion or withdrawal can change the set between separate count and median reads.
+	// Read both from one snapshot. Twice the middle rank lies between the count and count + 2.
+	const [timing] = await readRows<{
+		sample_count: number;
+		prepared_count: number;
+		active_ms: number | null;
+	}>(db, {
+		sql: `WITH timing_counts AS (
+			SELECT count(*) AS sample_count, count(reached_active_ms) AS prepared_count
+			FROM response
+			WHERE form_id = ?1 AND definition_hash = ?2 AND completed_at IS NOT NULL
+		)
+		SELECT sample_count, prepared_count,
+			CASE WHEN sample_count = prepared_count AND sample_count > 0 THEN (
+				SELECT avg(reached_active_ms)
+				FROM (
+					SELECT reached_active_ms,
+						row_number() OVER (ORDER BY reached_active_ms) AS sample_rank
+					FROM response
+					WHERE form_id = ?1 AND definition_hash = ?2 AND completed_at IS NOT NULL
+						AND reached_active_ms IS NOT NULL
+				)
+				WHERE sample_rank + sample_rank >= timing_counts.sample_count
+					AND sample_rank + sample_rank <= timing_counts.sample_count + ?3
+			) ELSE NULL END AS active_ms
+		FROM timing_counts`,
+		params: [row.id, hash, 2],
+	});
+	return {
+		value: timing?.active_ms ?? null,
+		pending: timing?.sample_count !== timing?.prepared_count,
+	};
 }
 
 /** One response of this form with its answers and the definition it was given to, or nothing. */

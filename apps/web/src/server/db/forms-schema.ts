@@ -113,6 +113,8 @@ export const response = sqliteTable(
 		createdAt: integer("created_at").notNull(),
 		updatedAt: integer("updated_at").notNull(),
 		completedAt: integer("completed_at"),
+		/** Active milliseconds of the answers this completed response reaches; null until summarized. */
+		reachedActiveMs: integer("reached_active_ms"),
 	},
 	(table) => [index("response_form_idx").on(table.formId)],
 );

@@ -15,6 +15,7 @@ export const resultsSearch = z.object({
 	device: z.enum(["phone", "tablet", "desk"]).optional().catch(undefined),
 	q: z.string().max(64).optional().catch(undefined),
 	o: z.string().max(64).optional().catch(undefined),
+	cursor: z.string().max(128).optional().catch(undefined),
 });
 
 export type ResultsSearch = z.infer<typeof resultsSearch>;
@@ -29,25 +30,84 @@ export const getResults = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		const { currentUser, db } = await import("#/server/auth");
 		const { NotFound, ownedForm } = await import("#/server/owner");
-		const { loadRecords, versionOf } = await import("#/server/results");
+		const { countResponses, loadCountedResponsePage, loadRecords, medianActiveMs, versionOf } =
+			await import("#/server/results");
 		const results = await import("@gateweave/forms-results");
 		try {
 			const row = await ownedForm(db, await currentUser(), data.form);
 			const { hash, definition } = await versionOf(db, row, data.v);
+			const filterQuestions = results.filterQuestions(definition);
+			const choice =
+				data.q !== undefined && data.o !== undefined
+					? filterQuestions.find(({ id }) => id === data.q)
+					: undefined;
+			const filter = {
+				device: data.device,
+				question: choice?.id,
+				option: choice ? data.o : undefined,
+			};
+			const filters = filterQuestions.map((question) => ({
+				id: question.id,
+				label: question.label,
+				options:
+					"options" in question ? question.options.map(({ id, label }) => ({ id, label })) : [],
+			}));
+			if (data.view === "responses") {
+				const allCount = await countResponses(db, row, hash);
+				const [page, timing] = await Promise.all([
+					loadCountedResponsePage(db, row, hash, filter, data.cursor, definition),
+					medianActiveMs(db, row, hash, definition),
+				]);
+				const medianMs = timing.value;
+				const frame = {
+					version: hash,
+					/** Responses to this version, and how many of them the filter keeps. */
+					all: allCount,
+					counted: page.counted,
+					filters,
+				};
+				// `signals` still reads each listed response through the flow, so an escaped answer is
+				// left out. Its own median is only the page's, though: fast is measured against the
+				// version-wide median queried above.
+				const pageSignals = new Map(
+					results.signals(definition, page.records).responses.map((entry) => [entry.id, entry]),
+				);
+				return {
+					view: data.view,
+					frame,
+					medianMs,
+					medianPending: timing.pending,
+					nextCursor: page.nextCursor,
+					responses: page.records.map((record) => {
+						const found = pageSignals.get(record.id);
+						const activeMs = found?.activeMs ?? 0;
+						return {
+							id: record.id,
+							device: record.device,
+							createdAt: record.createdAt,
+							completedAt: record.completedAt,
+							signals: {
+								id: record.id,
+								activeMs,
+								fast:
+									record.completedAt !== null &&
+									medianMs !== null &&
+									activeMs < medianMs * results.FAST_SHARE,
+								straight: found?.straight ?? [],
+								changes: found?.changes ?? 0,
+							},
+						};
+					}),
+				};
+			}
 			const all = await loadRecords(db, row, hash);
-			const filter = { device: data.device, question: data.q, option: data.o };
 			const counted = results.applyFilter(definition, all, filter);
 			const frame = {
 				version: hash,
 				/** Responses to this version, and how many of them the filter keeps. */
 				all: all.length,
 				counted: counted.length,
-				filters: results.filterQuestions(definition).map((question) => ({
-					id: question.id,
-					label: question.label,
-					options:
-						"options" in question ? question.options.map(({ id, label }) => ({ id, label })) : [],
-				})),
+				filters,
 			};
 			if (data.view === "overview") {
 				return { view: data.view, frame, overview: results.overview(definition, counted) };
@@ -62,32 +122,6 @@ export const getResults = createServerFn({ method: "GET" })
 			if (data.view === "items") {
 				return { view: data.view, frame, tables: results.repeatTables(definition, counted) };
 			}
-			// "Fast" is measured against every completed response of the version, filtered or not.
-			const signals = results.signals(definition, all);
-			const signalsOf = new Map(signals.responses.map((entry) => [entry.id, entry]));
-			const kept = new Set(counted.map(({ id }) => id));
-			return {
-				view: data.view,
-				frame,
-				medianMs: signals.medianMs,
-				// Newest first: the one that just came in is the one being looked for.
-				responses: all
-					.filter(({ id }) => kept.has(id))
-					.reverse()
-					.map((record) => ({
-						id: record.id,
-						device: record.device,
-						createdAt: record.createdAt,
-						completedAt: record.completedAt,
-						signals: signalsOf.get(record.id) ?? {
-							id: record.id,
-							activeMs: 0,
-							fast: false,
-							straight: [],
-							changes: 0,
-						},
-					})),
-			};
 		} catch (error) {
 			if (error instanceof NotFound) return null;
 			throw error;

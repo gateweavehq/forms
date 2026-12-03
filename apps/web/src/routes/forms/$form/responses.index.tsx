@@ -1,4 +1,5 @@
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
+import { Button } from "#/components/button";
 import { Counted, Nothing } from "#/components/owner/results";
 import { duration, moment } from "#/lib/format";
 import { getResults, type ResultsOf } from "#/lib/results";
@@ -17,12 +18,24 @@ export const Route = createFileRoute("/forms/$form/responses/")({
 const t = strings.owner.results;
 
 function ResponsesPage() {
-	const { frame, medianMs, responses } = Route.useLoaderData();
+	const { frame, medianMs, medianPending, nextCursor, responses } = Route.useLoaderData();
 	const { form } = Route.useParams();
+	const router = useRouter();
 	return (
 		<>
 			<Counted frame={frame} from={Route.fullPath} />
 			{frame.counted === 0 && <Nothing frame={frame} />}
+			{frame.counted === null && responses.length === 0 && (
+				<p className="text-sm text-muted-foreground">{t.noneOnPage}</p>
+			)}
+			{medianPending && (
+				<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+					<p>{t.medianPending}</p>
+					<Button variant="outline" onClick={() => void router.invalidate()}>
+						{t.continueMedian}
+					</Button>
+				</div>
+			)}
 			{medianMs !== null && (
 				<p className="text-sm text-muted-foreground">{t.signalsLead(duration(medianMs))}</p>
 			)}
@@ -60,6 +73,16 @@ function ResponsesPage() {
 					);
 				})}
 			</ul>
+			{nextCursor !== null && (
+				<Link
+					to="/forms/$form/responses"
+					params={{ form }}
+					search={(previous) => ({ ...previous, cursor: nextCursor })}
+					className="inline-flex min-h-11 items-center self-start rounded-md border border-input bg-background px-4 font-medium hover:bg-accent"
+				>
+					{t.nextResponses}
+				</Link>
+			)}
 		</>
 	);
 }

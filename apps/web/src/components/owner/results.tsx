@@ -59,7 +59,10 @@ export function Counted({
 	// overview, and a filter must not move the person to another tab.
 	const navigate = useNavigate({ from });
 	const change = (next: Partial<ResultsSearch>) =>
-		void navigate({ search: (previous) => ({ ...previous, ...next }), replace: true });
+		void navigate({
+			search: (previous) => ({ ...previous, ...next, cursor: undefined }),
+			replace: true,
+		});
 	const filtered = search.device !== undefined || search.q !== undefined;
 	// A filter works only through the page's script. Chosen before the script has run, it
 	// would show as chosen and count nothing, so the lists wait for it, as the buttons do.
@@ -137,7 +140,7 @@ export function Counted({
 			</div>
 			<div className="flex flex-wrap items-center gap-3">
 				<p className="font-medium" data-testid="counted">
-					{t.counted(frame.counted, frame.all)}
+					{frame.counted === null ? t.countUnavailable : t.counted(frame.counted, frame.all)}
 				</p>
 				{filtered && (
 					<Button
@@ -229,16 +232,26 @@ export function QuestionCard({ summary }: { summary: QuestionSummary }) {
 					<table className="w-full text-left text-sm">
 						<thead className="text-muted-foreground">
 							<tr>
-								<th className="py-1.5 pr-3 font-medium">{t.ranking.option}</th>
-								<th className="py-1.5 pr-3 font-medium">{t.ranking.meanPlace}</th>
-								<th className="py-1.5 pr-3 font-medium">{t.ranking.first}</th>
-								<th className="py-1.5 font-medium">{t.ranking.ranked}</th>
+								<th scope="col" className="py-1.5 pr-3 font-medium">
+									{t.ranking.option}
+								</th>
+								<th scope="col" className="py-1.5 pr-3 font-medium">
+									{t.ranking.meanPlace}
+								</th>
+								<th scope="col" className="py-1.5 pr-3 font-medium">
+									{t.ranking.first}
+								</th>
+								<th scope="col" className="py-1.5 font-medium">
+									{t.ranking.ranked}
+								</th>
 							</tr>
 						</thead>
 						<tbody>
 							{tally.options.map((option) => (
 								<tr key={option.id} className="border-t">
-									<th className="py-1.5 pr-3 font-normal break-words">{option.label}</th>
+									<th scope="row" className="py-1.5 pr-3 font-normal break-words">
+										{option.label}
+									</th>
 									<td className="py-1.5 pr-3 tabular-nums">
 										{option.meanPlace === null ? "" : rounded(option.meanPlace)}
 									</td>

@@ -1,7 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { parseDefinition } from "@gateweave/forms-schema";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createDb, schema } from "../src/server/db";
+import { faulty } from "../src/server/db/faulty-d1";
+import { loadCountedResponsePage, medianActiveMs } from "../src/server/results";
 import { as, signUp } from "./accounts";
 import { type Forms, startForms } from "./forms-worker";
 import { plantForm } from "./made-up";
+
+vi.mock("cloudflare:workers", () => ({ env: {} }));
 
 /**
  * The results of a form, read back through its owner's pages and exports after answering it
@@ -201,6 +208,45 @@ describe("the responses", () => {
 		expect(one).toContain("It dried out, twice");
 	});
 
+	it("pages thousands of responses instead of listing them all", async () => {
+		const version = await forms.db
+			.prepare("SELECT definition_hash FROM form WHERE id = ?")
+			.bind(FORM)
+			.first<{ definition_hash: string }>();
+		const bulk = (index: number) => `bulk-${String(index).padStart(4, "0")}`;
+		for (let start = 0; start < 2_500; start += 10) {
+			const rows = Array.from({ length: 10 }, (_, offset) => start + offset);
+			await forms.db
+				.prepare(
+					`INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, position, created_at, updated_at, completed_at)
+						VALUES ${rows.map(() => "(?, ?, ?, 1, 'test-seal', 'desk', NULL, ?, ?, NULL)").join(", ")}`,
+				)
+				.bind(
+					...rows.flatMap((index) => {
+						const at = 4_000_000_000_000 + index;
+						return [bulk(index), FORM, version?.definition_hash ?? "", at, at];
+					}),
+				)
+				.run();
+		}
+
+		const firstPage = await page("/responses");
+		expect(firstPage.match(/data-response=/g)).toHaveLength(50);
+		expect(firstPage).toContain(`data-response="${bulk(2_499)}"`);
+		expect(firstPage).not.toContain(`data-response="${bulk(2_449)}"`);
+
+		const cursor = `${4_000_000_000_000 + 2_450}.${bulk(2_450)}`;
+		const secondPage = await page(`/responses?cursor=${encodeURIComponent(cursor)}`);
+		expect(secondPage.match(/data-response=/g)).toHaveLength(50);
+		expect(secondPage).toContain(`data-response="${bulk(2_449)}"`);
+		expect(secondPage).not.toContain(`data-response="${bulk(2_450)}"`);
+		await forms.db
+			.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'bulk-%'")
+			.bind(FORM)
+			.run();
+	});
+
 	it("never shows what is kept apart beside a response", async () => {
 		for (const path of ["", "/questions", "/items", "/responses", `/responses/${first.id}`]) {
 			expect(await page(path), path).not.toContain("reader@example.test");
@@ -258,6 +304,379 @@ describe("an answer that was taken back", () => {
 		// Later tests count three responses.
 		const removed = await ownerCall("DELETE", `forms/${FORM}/responses/${fourth.id}`);
 		expect(removed.status).toBe(200);
+	});
+});
+
+describe("a stored answer on a branch the response never reached", () => {
+	const BRANCH = "branch-results";
+	let shorter: Started;
+	let longer: Started;
+
+	const branchDefinition = {
+		version: 1,
+		id: BRANCH,
+		title: "Branches",
+		controller: { name: "Made-up Plant Study", contact: "plant-study@example.org" },
+		sections: [
+			{
+				type: "questions",
+				id: "branching",
+				title: "Branching",
+				questions: [
+					{
+						id: "branch",
+						type: "single_choice",
+						label: "Do you keep plants?",
+						options: [
+							{ id: "yes", label: "Yes" },
+							{ id: "no", label: "No" },
+						],
+					},
+					{
+						id: "detail",
+						type: "single_choice",
+						label: "Which kind do you keep most?",
+						showIf: { question: "branch", is: "yes" },
+						options: [
+							{ id: "leafy", label: "Leafy" },
+							{ id: "succulent", label: "Succulent" },
+						],
+					},
+				],
+			},
+		],
+	};
+
+	const startBranch = async (activeMs: number): Promise<Started> => {
+		const created = await forms.fetch(`/api/forms/${BRANCH}/responses`, {
+			method: "POST",
+			headers: json,
+			body: JSON.stringify({ device: "desk" }),
+		});
+		expect(created.status).toBe(201);
+		const started = (await created.json()) as Started;
+		const answer = await forms.fetch(`/api/responses/${started.id}/progress`, {
+			method: "POST",
+			headers: { ...json, Authorization: `Bearer ${started.secret}` },
+			body: JSON.stringify({
+				answer: { question: "branch", value: { option: "no" }, activeMs },
+				position: "q:branch",
+			}),
+		});
+		expect(answer.status).toBe(200);
+		const done = await forms.fetch(`/api/responses/${started.id}/complete`, {
+			method: "POST",
+			headers: { ...json, Authorization: `Bearer ${started.secret}` },
+			body: "{}",
+		});
+		expect(done.status).toBe(200);
+		return started;
+	};
+
+	beforeAll(async () => {
+		expect((await ownerCall("POST", "forms", { definition: branchDefinition })).status).toBe(201);
+		expect((await ownerCall("POST", `forms/${BRANCH}/state`, { state: "open" })).status).toBe(200);
+		shorter = await startBranch(3000);
+		longer = await startBranch(5000);
+		// An escaped write left a 40-second answer to the branch this response never reached.
+		await forms.db
+			.prepare(
+				"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, 'detail', '', ?, 40000, 0, 1)",
+			)
+			.bind(shorter.id, JSON.stringify({ option: "leafy" }))
+			.run();
+	});
+
+	it("keeps the reached answers' median active time on the responses page", async () => {
+		const html = await forms
+			.fetch(`/forms/${BRANCH}/responses`, as(owner))
+			.then(async (response) => {
+				expect(response.status).toBe(200);
+				return response.text();
+			});
+		expect(html).toContain("median active time (4 s)");
+		expect(html).not.toContain("median active time (24 s)");
+	});
+
+	it("counts and pages a popular choice with more than 100 matching responses", async () => {
+		const version = await forms.db
+			.prepare("SELECT definition_hash FROM form WHERE id = ?")
+			.bind(BRANCH)
+			.first<{ definition_hash: string }>();
+		const popular = (index: number) => `popular-${String(index).padStart(3, "0")}`;
+		for (let start = 0; start < 121; start += 10) {
+			const rows = Array.from({ length: Math.min(10, 121 - start) }, (_, offset) => start + offset);
+			await forms.db
+				.prepare(
+					`INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, position, created_at, updated_at, completed_at)
+						VALUES ${rows.map(() => "(?, ?, ?, 1, 'test-seal', 'desk', NULL, ?, ?, ?)").join(", ")}`,
+				)
+				.bind(
+					...rows.flatMap((index) => {
+						const at = 4_100_000_000_000 + index;
+						return [popular(index), BRANCH, version?.definition_hash ?? "", at, at, at];
+					}),
+				)
+				.run();
+			for (const index of rows) {
+				for (const [question, value] of [
+					["branch", { option: "yes" }],
+					["detail", { option: "leafy" }],
+				] as const) {
+					await forms.db
+						.prepare(
+							"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, ?, '', ?, 1000, 0, 1)",
+						)
+						.bind(popular(index), question, JSON.stringify(value))
+						.run();
+				}
+			}
+		}
+
+		const firstPage = await forms
+			.fetch(`/forms/${BRANCH}/responses?q=detail&o=leafy`, as(owner))
+			.then(async (response) => {
+				expect(response.status).toBe(200);
+				return response.text();
+			});
+		expect(firstPage).toContain("Counting 121 of the 123 responses to this version.");
+		expect(firstPage.match(/data-response=/g)).toHaveLength(50);
+		expect(firstPage).not.toContain(`data-response="${shorter.id}"`);
+		expect(firstPage).toContain(
+			"Median active time is still being prepared for completed responses.",
+		);
+
+		const cursor = decodeURIComponent(firstPage.match(/cursor=([^"&]+)/)?.[1] ?? "");
+		expect(cursor).not.toBe("");
+		const secondPage = await forms
+			.fetch(
+				`/forms/${BRANCH}/responses?q=detail&o=leafy&cursor=${encodeURIComponent(cursor)}`,
+				as(owner),
+			)
+			.then(async (response) => {
+				expect(response.status).toBe(200);
+				return response.text();
+			});
+		expect(secondPage).toContain("Counting 121 of the 123 responses to this version.");
+		expect(secondPage.match(/data-response=/g)).toHaveLength(50);
+		expect(secondPage).toContain("median active time (2 s)");
+
+		await forms.db
+			.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'popular-%'")
+			.bind(BRANCH)
+			.run();
+	});
+
+	it("makes the overview and the paged responses list agree on a choice filter", async () => {
+		for (const path of ["?q=detail&o=leafy", "/responses?q=detail&o=leafy"]) {
+			const html = await forms
+				.fetch(`/forms/${BRANCH}${path}`, as(owner))
+				.then(async (response) => {
+					expect(response.status).toBe(200);
+					return response.text();
+				});
+			expect(html, path).toContain("Counting 0 of the 2 responses to this version.");
+			expect(html, path).not.toContain(`data-response="${shorter.id}"`);
+			expect(html, path).not.toContain(`data-response="${longer.id}"`);
+		}
+	});
+
+	it("resumes a sparse choice scan and prepares legacy timing in bounded batches", async () => {
+		const load = async (search: string) => {
+			const found = await forms.fetch(`/forms/${BRANCH}/responses?${search}`, as(owner));
+			expect(found.status).toBe(200);
+			return found.text();
+		};
+		const next = (html: string) => {
+			const link = html.match(/<a\b[^>]*>Next responses<\/a>/)?.[0];
+			const cursor = link?.match(/cursor=([^"&]+)/)?.[1];
+			expect(cursor).toBeDefined();
+			return cursor;
+		};
+		const choice = "q=detail&o=leafy";
+
+		try {
+			await forms.db
+				.prepare(
+					`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 2500)
+					INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, completed_at)
+					SELECT printf('dense-%04d', n), form.id, form.definition_hash, 1, 'test-seal', 'desk',
+						4100000000000 + n, 4100000000000 + n, 4100000000000 + n
+					FROM seq, form WHERE form.id = ?`,
+				)
+				.bind(BRANCH)
+				.run();
+			await forms.db
+				.prepare(
+					`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+					SELECT id, 'branch', '', CASE WHEN id <= 'dense-0055' THEN ? ELSE ? END, 1000, 0, 1
+					FROM response WHERE form_id = ? AND id LIKE 'dense-%'`,
+				)
+				.bind(JSON.stringify({ option: "yes" }), JSON.stringify({ option: "no" }), BRANCH)
+				.run();
+			await forms.db
+				.prepare(
+					`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+					SELECT id, 'detail', '', ?, 1000, 0, 1
+					FROM response WHERE form_id = ? AND id LIKE 'dense-%'`,
+				)
+				.bind(JSON.stringify({ option: "leafy" }), BRANCH)
+				.run();
+
+			// Newer candidates have a stored answer on a hidden branch. The first request
+			// must be able to stop before the 55 older responses that really match.
+			const first = await load(choice);
+			expect(first).toContain("No matching responses on this page.");
+			expect(first).toContain("A total is unavailable for this filter.");
+			expect(first).toContain(
+				"Median active time is still being prepared for completed responses.",
+			);
+			expect(first).not.toContain("median active time (");
+			const prepared = await forms.db
+				.prepare(
+					"SELECT count(*) FROM response WHERE form_id = ? AND reached_active_ms IS NOT NULL AND id LIKE 'dense-%'",
+				)
+				.bind(BRANCH)
+				.first("count(*)");
+			expect(prepared).toBe(90);
+
+			// Count actual D1 dispatches for the same worst-case read and legacy repair together.
+			// Leave at least ten calls for the loader's authentication and other reads.
+			const budget = faulty(forms.db as unknown as D1Database);
+			const db = createDb(budget.database);
+			const row = await db.select().from(schema.form).where(eq(schema.form.id, BRANCH)).get();
+			const parsed = parseDefinition(branchDefinition);
+			if (!row || !parsed.ok) throw new Error("Missing branch results fixture");
+			const [paged, timing] = await Promise.all([
+				loadCountedResponsePage(
+					db,
+					row,
+					row.definitionHash,
+					{ question: "detail", option: "leafy" },
+					undefined,
+					parsed.definition,
+				),
+				medianActiveMs(db, row, row.definitionHash, parsed.definition),
+			]);
+			expect(paged.records).toHaveLength(0);
+			expect(paged.nextCursor).not.toBeNull();
+			expect(timing.pending).toBe(true);
+			expect(budget.state.sent.length + budget.state.batches.length).toBeLessThanOrEqual(40);
+
+			const second = await load(`${choice}&cursor=${next(first)}`);
+			expect(second.match(/data-response=/g)).toHaveLength(50);
+			expect(second).toContain('data-response="dense-0055"');
+			expect(second).toContain('data-response="dense-0006"');
+			expect(second).not.toContain('data-response="dense-0056"');
+
+			const third = await load(`${choice}&cursor=${next(second)}`);
+			expect(third.match(/data-response=/g)).toHaveLength(5);
+			expect(third).toContain('data-response="dense-0005"');
+			expect(third).toContain('data-response="dense-0001"');
+			expect(third).not.toContain('data-response="dense-0006"');
+
+			// The larger set for a question without a condition still has an exact count.
+			const unconditional = await load("q=branch&o=no");
+			expect(unconditional).toContain("Counting 2447 of the 2502 responses to this version.");
+			expect(unconditional.match(/data-response=/g)).toHaveLength(50);
+		} finally {
+			await forms.db
+				.prepare("DELETE FROM response WHERE form_id = ? AND id LIKE 'dense-%'")
+				.bind(BRANCH)
+				.run();
+		}
+	});
+
+	it("pages equal timestamps once and in order through both list kinds", async () => {
+		const stamp = 4_200_000_000_000;
+		const tieId = (index: number) => `tie-${String(index).padStart(3, "0")}`;
+		const expected = Array.from({ length: 60 }, (_, index) => tieId(59 - index));
+		const idsIn = (html: string) =>
+			[...html.matchAll(/data-response="([^"]+)"/g)].flatMap((match) =>
+				typeof match[1] === "string" ? [match[1]] : [],
+			);
+		const nextCursor = (html: string) => {
+			const link = html.match(/<a\b[^>]*>Next responses<\/a>/)?.[0];
+			const cursor = link?.match(/cursor=([^"&]+)/)?.[1];
+			return cursor === undefined ? null : decodeURIComponent(cursor);
+		};
+		const walk = async (filter: Record<string, string>) => {
+			const ids: string[] = [];
+			let cursor: string | null = null;
+			for (let pageIndex = 0; pageIndex < 4; pageIndex += 1) {
+				const search = new URLSearchParams(filter);
+				if (cursor) search.set("cursor", cursor);
+				const suffix = search.size ? `?${search}` : "";
+				const found = await forms.fetch(`/forms/${BRANCH}/responses${suffix}`, as(owner));
+				expect(found.status).toBe(200);
+				const html = await found.text();
+				ids.push(...idsIn(html).filter((id) => id.startsWith("tie-")));
+				cursor = nextCursor(html);
+				if (!cursor) break;
+			}
+			return ids;
+		};
+
+		try {
+			await forms.db
+				.prepare(
+					`WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 59)
+					INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, completed_at)
+					SELECT printf('tie-%03d', n), form.id, form.definition_hash, 1, 'test-seal', 'phone', ?, ?, ?
+					FROM seq, form WHERE form.id = ?`,
+				)
+				.bind(stamp, stamp, stamp, BRANCH)
+				.run();
+			await forms.db
+				.prepare(
+					`WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 1380)
+					INSERT INTO response
+						(id, form_id, definition_hash, answers_version, secret_seal, device, created_at, updated_at, completed_at)
+					SELECT printf('aa-fill-%04d', n), form.id, form.definition_hash, 1, 'test-seal', 'desk', ?, ?, ?
+					FROM seq, form WHERE form.id = ?`,
+				)
+				.bind(stamp, stamp, stamp, BRANCH)
+				.run();
+			// The filler rows carry the filtered answer but never reach its conditional branch.
+			// They make the scan resumable while leaving the 60 phone rows as its only matches.
+			await forms.db
+				.prepare(
+					`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+					SELECT id, 'detail', '', ?, 1000, 0, 1 FROM response WHERE form_id = ? AND id LIKE 'aa-fill-%'`,
+				)
+				.bind(JSON.stringify({ option: "leafy" }), BRANCH)
+				.run();
+			for (const question of ["branch", "detail"]) {
+				await forms.db
+					.prepare(
+						`INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at)
+						SELECT id, ?, '', ?, 1000, 0, 1 FROM response WHERE form_id = ? AND id LIKE 'tie-%'`,
+					)
+					.bind(
+						question,
+						JSON.stringify({ option: question === "branch" ? "yes" : "leafy" }),
+						BRANCH,
+					)
+					.run();
+			}
+
+			const filters: Record<string, string>[] = [{ device: "phone" }, { q: "detail", o: "leafy" }];
+			for (const filter of filters) {
+				const ids = await walk(filter);
+				expect(ids).toEqual(expected);
+				expect(new Set(ids).size).toBe(expected.length);
+			}
+		} finally {
+			await forms.db
+				.prepare(
+					"DELETE FROM response WHERE form_id = ? AND (id LIKE 'tie-%' OR id LIKE 'aa-fill-%')",
+				)
+				.bind(BRANCH)
+				.run();
+		}
 	});
 });
 
