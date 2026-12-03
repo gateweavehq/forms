@@ -159,9 +159,30 @@ describe("the public demo", () => {
 			const response = await local.fetch("/api/forms/home-baking/responses", {
 				method: "POST",
 				headers: json,
-				body: JSON.stringify({ device: "desk", consent: true, turnstile: "browser-test-token" }),
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "XXXX.DUMMY.TOKEN.XXXX" }),
 			});
 			expect(response.status).toBe(201);
+		} finally {
+			await local.dispose();
+		}
+	});
+
+	it("refuses a wrong token with the always-pass test pair", async () => {
+		const local = await startForms({
+			settings: {
+				...settings,
+				GATEWEAVE_ENVIRONMENT: "local",
+				TURNSTILE_SITE_KEY: turnstileTestKeys.alwaysPass.siteKey,
+				TURNSTILE_SECRET_KEY: turnstileTestKeys.alwaysPass.secretKey,
+			},
+		});
+		try {
+			const response = await local.fetch("/api/forms/home-baking/responses", {
+				method: "POST",
+				headers: json,
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "wrong-token" }),
+			});
+			expect(response.status).toBe(403);
 		} finally {
 			await local.dispose();
 		}
@@ -178,7 +199,7 @@ describe("the public demo", () => {
 			const response = await local.fetch("/api/forms/home-baking/responses", {
 				method: "POST",
 				headers: json,
-				body: JSON.stringify({ device: "desk", consent: true, turnstile: "browser-test-token" }),
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "XXXX.DUMMY.TOKEN.XXXX" }),
 			});
 			expect(response.status).toBe(403);
 		} finally {
@@ -261,7 +282,7 @@ describe("the public demo", () => {
 			const response = await staging.fetch("/api/forms/home-baking/responses", {
 				method: "POST",
 				headers: json,
-				body: JSON.stringify({ device: "desk", consent: true, turnstile: "browser-test-token" }),
+				body: JSON.stringify({ device: "desk", consent: true, turnstile: "XXXX.DUMMY.TOKEN.XXXX" }),
 			});
 			expect(response.status).toBe(201);
 		} finally {
