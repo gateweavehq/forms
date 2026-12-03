@@ -100,6 +100,8 @@ export const response = sqliteTable(
 			.references(() => definition.hash),
 		/** The version of the answers' shape (`ANSWERS_VERSION`) this response's rows are in. */
 		answersVersion: integer("answers_version").notNull(),
+		/** Advanced by the database when an answer is written while this response is open. */
+		answerRevision: integer("answer_revision").notNull().default(0),
 		/**
 		 * What proves the secret without being it (see `server/secret.ts`). The secret itself is
 		 * only in the person's address bar.

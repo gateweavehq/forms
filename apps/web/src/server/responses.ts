@@ -19,6 +19,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { and, eq, isNull } from "drizzle-orm";
+import { strings } from "../lib/strings";
 import { type Database, runBatch } from "./db";
 import {
 	answer,
@@ -455,18 +456,36 @@ export async function completeResponse(
 	row: ResponseRow,
 ): Promise<void> {
 	if (row.completedAt !== null) return;
-	const answers = await readAnswers(db, row.id);
-	const missing = unansweredRequired(definition, answers);
-	if (missing.length > 0) {
-		throw new Refusal(422, "Some questions that need an answer have none.", {
-			missing: missing.map((step) => step.key),
-		});
-	}
+	let answerRevision = row.answerRevision;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		// Read the revision before the answers, so a save on either side of the answer read
+		// invalidates a decision made under the earlier revision.
+		const answers = await readAnswers(db, row.id);
+		const missing = unansweredRequired(definition, answers);
+		if (missing.length === 0) {
+			const stale = reachedAnswers(definition, answers).unreached;
+			const changed = await runBatch(
+				db,
+				completeStatements(row.id, answerRevision, stale, Date.now()),
+			);
+			if (changed.at(-1)) return;
+		}
 
-	// The same rule a saved answer applies, asked once more: rows written before that rule
-	// existed, or by a request that raced another, must not outlive completion.
-	const stale = reachedAnswers(definition, answers).unreached;
-	await runBatch(db, completeStatements(row.id, stale, Date.now()));
+		const latest = await db
+			.select({ answerRevision: response.answerRevision, completedAt: response.completedAt })
+			.from(response)
+			.where(and(eq(response.id, row.id), eq(response.secretSeal, row.secretSeal)))
+			.get();
+		if (!latest) throw new Refusal(404, strings.responseApi.notFound);
+		if (latest.completedAt !== null) return;
+		if (missing.length > 0 && latest.answerRevision === answerRevision) {
+			throw new Refusal(422, "Some questions that need an answer have none.", {
+				missing: missing.map((step) => step.key),
+			});
+		}
+		answerRevision = latest.answerRevision;
+	}
+	throw new Refusal(409, strings.responseApi.changed);
 }
 
 /**
