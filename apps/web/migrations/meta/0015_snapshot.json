@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "fa2e0dc6-ee22-45c3-9096-33187a24c141",
+  "id": "19214932-b120-4cd5-bb8a-5f9894c9a006",
   "prevId": "c05c4411-bb6d-43b8-bfa8-8e0da4ed4942",
   "tables": {
     "account": {
@@ -769,6 +769,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "answer_revision": {
+          "name": "answer_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "secret_seal": {
           "name": "secret_seal",
           "type": "text",
@@ -781,13 +789,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "embed_context": {
-          "name": "embed_context",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "position": {

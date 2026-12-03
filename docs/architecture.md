@@ -381,7 +381,8 @@ things stand in the way of a flood, and a third is planned:
   content. A form that has not changed adds no row. Beside it, `withdrawn`: how many responses
   to it were taken back by the people who gave them.
 - `response`: id, form id, the hash of its definition, the version of the answers' shape, a seal
-  of the secret, the device class, the position, and when it was created, updated and completed.
+  of the secret, the device class, the position, when it was created, updated and completed,
+  the answer revision, and the completed response's total reached active time.
 - `answer`: one row per response, question and item, with the value as JSON, the active time and
   the number of changes. The server counts a change in the statement that writes the answer.
   `save_id` is the mark of the save that last wrote the row (see below).
@@ -417,9 +418,18 @@ question is saved.** Someone who changes "stopped" to "never" has taken back why
 whether or not they go on to finish; kept until completion, it would sit in the results of
 exactly the responses that were not finished. The page drops it from its own copy at the same
 moment, so changing the answer back asks the follow-up again, empty. Completion applies the
-rule once more, for a row that got past it. Deleting was chosen over marking because a mark is
-something every export and count would have to remember. The rule is one function,
+rule once more, for a row that got past it, and sums the time of the remaining rows in the
+same batch. The owner's responses page still prepares missing totals for older completions
+in bounded batches. Deleting was chosen over marking because a mark is something every export
+and count would have to remember. The rule is one function,
 `reachedAnswers` in `packages/schema`, used by the server, the page and the results.
+
+Completion reads the answer revision before reading the answers. The database advances
+that revision on answer inserts and updates for unfinished responses, including saves from
+an older Worker still running during a deployment. A position-only save or a retried mark
+that changes nothing leaves it alone. Every completion write asks for the revision it read
+and an unfinished response. If a save won in between, completion checks the new answers
+and required questions before trying again, up to three attempts.
 
 **A save that arrives twice is stored once, its time included.** The page's queue sends a save
 again when no reply came, and the database may have committed it all the same: a 500 after
@@ -516,10 +526,10 @@ run, with what is Forms' own said below.
   can carry what a row held. A read that works is sent once and waits for nothing.
 - **What a resent read cannot change.** Everything a read prepares is decided again by a
   write, and a write goes once. An answer's save, the start of a response, a kept-apart row, a
-  withdrawal, a new definition and the deletion of a form are batches, whose statements ask
-  again whether the response is unfinished or the form open (`server/statements.ts`, and
-  `saveProgress`); completing is a batch of Drizzle's, and opening or closing a form and
-  deleting an account are single writes, each with its condition in the statement. So a read
+  withdrawal, completion, a new definition and the deletion of a form are batches. Their
+  statements ask again whether the response is unfinished or the form open
+  (`server/statements.ts`, and `saveProgress`). Opening or closing a form and deleting an account
+  are single writes, each with its condition in the statement. So a read
   that came back a moment later, with a form closed in
   between, is still followed by a statement that says no. A response's secret is checked
   against the row whichever attempt read it, and a read that failed for good is a 500, never

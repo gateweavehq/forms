@@ -16,22 +16,25 @@ export interface Statement {
 	params: Array<string | number | null>;
 }
 
-/** Take back unreached answers and finish in one batch, while the response is still open. */
+/** Take back unreached answers and sum the remaining time under the same completion guard. */
 export function completeStatements(
 	id: string,
+	answerRevision: number,
 	stale: readonly { questionId: string; itemId: string }[],
 	now: number,
 ): Statement[] {
+	const openAtRevision = "id = ?1 AND answer_revision = ?2 AND completed_at IS NULL";
 	return [
 		...stale.map(({ questionId, itemId }) => ({
-			sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3
-				AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NULL)`,
-			params: [id, questionId, itemId],
+			sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?3 AND item_id = ?4
+				AND EXISTS (SELECT 1 FROM response WHERE ${openAtRevision})`,
+			params: [id, answerRevision, questionId, itemId],
 		})),
 		{
-			sql: `UPDATE response SET completed_at = ?2, updated_at = ?2
-				WHERE id = ?1 AND completed_at IS NULL`,
-			params: [id, now],
+			sql: `UPDATE response SET completed_at = ?3, updated_at = ?3,
+				reached_active_ms = (SELECT COALESCE(SUM(active_ms), 0) FROM answer WHERE response_id = ?1)
+				WHERE ${openAtRevision}`,
+			params: [id, answerRevision, now],
 		},
 	];
 }

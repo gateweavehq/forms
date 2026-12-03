@@ -10,6 +10,7 @@ import {
 	completeResponse,
 	createResponse,
 	findResponse,
+	Refusal,
 	readAnswers,
 	saveProgress,
 	withdrawResponse,
@@ -48,10 +49,10 @@ it("summarizes the final reached answers when a save lands just before completio
 	await completeResponse(db, form.definition, row);
 
 	const completed = await real
-		.prepare("SELECT completed_at FROM response WHERE id = ?")
+		.prepare("SELECT completed_at, reached_active_ms FROM response WHERE id = ?")
 		.bind(id)
-		.first<{ completed_at: number | null }>();
-	expect(completed?.completed_at).toEqual(expect.any(Number));
+		.first();
+	expect(completed).toEqual({ completed_at: expect.any(Number), reached_active_ms: 4200 });
 	expect(await stored(real, id)).toEqual([
 		{ question_id: "why", value: JSON.stringify(WHY), active_ms: 4200, changes: 0 },
 	]);
@@ -70,23 +71,26 @@ it("summarizes the final reached answers when a save lands just before completio
 		value: 4200,
 		pending: false,
 	});
-	// The repair reads response ids and their answers. A single read then gets timing readiness
-	// and the median without letting a completion or withdrawal separate their snapshots.
-	expect(timing.state.sent).toHaveLength(3);
+	// The legacy check finds no rows to repair. Only that check and the median read run.
+	expect(timing.state.sent).toHaveLength(2);
+	expect(timing.state.batches).toHaveLength(0);
 });
 
-it("keeps reached answers when a completion that read an older branch loses", async () => {
-	const form = await unownedForm("tea-completion-branch-race");
+async function branchRace(id: string, required = false) {
+	const form = await unownedForm(id);
 	const section = form.definition.sections[0];
 	const why = section?.type === "questions" && section.questions.find(({ id }) => id === "why");
 	if (!why) throw new Error("The form needs a follow-up question");
 	why.showIf = { question: "drink", is: "yes" };
+	why.required = required;
 	form.hash = await hashOf(form.definition);
 	const { database, state } = faulty(real);
 	const db = createDb(database);
-	const { id, secret } = await createResponse(db, form, "phone");
-	const row = await findResponse(db, id, secret);
+	const started = await createResponse(db, form, "phone");
+	const row = await findResponse(db, started.id, started.secret);
 	if (!row) throw new Error("The response was not made");
+	// Both saves finish within the same clock tick, including the response's updated_at.
+	vi.spyOn(Date, "now").mockReturnValue(1000);
 	await saveProgress(db, form.definition, row, {
 		answer: { question: "drink", value: { option: "no" }, activeMs: 1000 },
 	});
@@ -95,20 +99,136 @@ it("keeps reached answers when a completion that read an older branch loses", as
 		.prepare(
 			"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		)
-		.bind(id, "why", "", JSON.stringify(WHY), 3200, 0, 1)
+		.bind(row.id, "why", "", required ? null : JSON.stringify(WHY), 3200, 0, 1)
 		.run();
+	const before = await findResponse(db, row.id, started.secret);
+	if (!before) throw new Error("The response was not found before completion");
+	return { db, form, state, started, before };
+}
+
+it.each([false, true])(
+	"keeps a followed-up answer after the branch opens (winner completes: %s)",
+	async (finishWinner) => {
+		const { db, form, state, started, before } = await branchRace(
+			`tea-completion-branch-${finishWinner}`,
+		);
+		state.beforeBatch = async () => {
+			const winning = createDb(real);
+			await saveProgress(winning, form.definition, before, {
+				answer: { question: "drink", value: { option: "yes" }, activeMs: 0 },
+			});
+			const latest = await findResponse(winning, started.id, started.secret);
+			expect(latest).toMatchObject({
+				updatedAt: before.updatedAt,
+				answerRevision: before.answerRevision + 1,
+				answersVersion: before.answersVersion,
+			});
+			if (finishWinner && latest) await completeResponse(winning, form.definition, latest);
+		};
+		await completeResponse(db, form.definition, before);
+		expect(await stored(real, started.id)).toEqual([
+			{
+				question_id: "drink",
+				value: JSON.stringify({ option: "yes" }),
+				active_ms: 1000,
+				changes: 1,
+			},
+			{ question_id: "why", value: JSON.stringify(WHY), active_ms: 3200, changes: 0 },
+		]);
+		expect(await findResponse(db, started.id, started.secret)).toMatchObject({
+			completedAt: 1000,
+			reachedActiveMs: 4200,
+		});
+	},
+);
+
+it("keeps a reached answer when a save from the previous Worker wins", async () => {
+	const { db, form, state, started, before } = await branchRace("tea-completion-legacy-save");
 	state.beforeBatch = async () => {
-		const winning = createDb(real);
-		await saveProgress(winning, form.definition, row, {
+		// The previous Worker writes the answer and touches the response without knowing the revision.
+		await real.batch([
+			real
+				.prepare(
+					"UPDATE answer SET value = ?, changes = changes + 1, updated_at = ? WHERE response_id = ? AND question_id = ?",
+				)
+				.bind(JSON.stringify({ option: "yes" }), 1000, started.id, "drink"),
+			real
+				.prepare("UPDATE response SET updated_at = ? WHERE id = ? AND completed_at IS NULL")
+				.bind(1000, started.id),
+		]);
+	};
+	await completeResponse(db, form.definition, before);
+	expect(await stored(real, started.id)).toContainEqual({
+		question_id: "why",
+		value: JSON.stringify(WHY),
+		active_ms: 3200,
+		changes: 0,
+	});
+	expect(await findResponse(db, started.id, started.secret)).toMatchObject({
+		answerRevision: before.answerRevision + 1,
+		completedAt: 1000,
+		reachedActiveMs: 4200,
+	});
+});
+
+it("refuses completion when the winning save opens an unanswered required question", async () => {
+	const { db, form, state, started, before } = await branchRace("tea-completion-required", true);
+	state.beforeBatch = () =>
+		saveProgress(createDb(real), form.definition, before, {
 			answer: { question: "drink", value: { option: "yes" }, activeMs: 0 },
 		});
-		await completeResponse(winning, form.definition, row);
+	const completion = completeResponse(db, form.definition, before);
+	await expect(completion).rejects.toBeInstanceOf(Refusal);
+	await expect(completion).rejects.toMatchObject({ status: 422, details: { missing: ["q:why"] } });
+	expect(await findResponse(db, started.id, started.secret)).toMatchObject({
+		completedAt: null,
+		reachedActiveMs: null,
+	});
+	expect(await stored(real, started.id)).toContainEqual({
+		question_id: "why",
+		value: null,
+		active_ms: 3200,
+		changes: 0,
+	});
+});
+
+it("returns not found when a withdrawal wins before the completion batch", async () => {
+	const { db, form, state, row } = await begun(real, "tea-completion-withdrawn");
+	state.beforeBatch = async () => {
+		expect(await withdrawResponse(createDb(real), form.definition, row, form)).toBe("withdrawn");
 	};
-	await completeResponse(db, form.definition, row);
+	await expect(completeResponse(db, form.definition, row)).rejects.toMatchObject({ status: 404 });
+});
+
+it("returns a retryable conflict when answer saves keep winning every completion attempt", async () => {
+	const { db, form, state, row, id } = await begun(real, "tea-completion-busy");
+	const win = async () => {
+		await saveProgress(createDb(real), form.definition, row, {
+			answer: { question: "why", value: WHY, activeMs: 1 },
+		});
+		state.beforeBatch = win;
+	};
+	state.beforeBatch = win;
+	const before = state.batches.length;
+	await expect(completeResponse(db, form.definition, row)).rejects.toMatchObject({ status: 409 });
+	expect(state.batches.length - before).toBe(3);
 	expect(await stored(real, id)).toEqual([
-		{ question_id: "drink", value: JSON.stringify({ option: "yes" }), active_ms: 1000, changes: 1 },
-		{ question_id: "why", value: JSON.stringify(WHY), active_ms: 3200, changes: 0 },
+		{ question_id: "why", value: JSON.stringify(WHY), active_ms: 3, changes: 0 },
 	]);
+});
+
+it("does not advance the answer revision for a save retry or a position-only save", async () => {
+	const { db, form, row, id } = await begun(real, "tea-completion-save-retry");
+	const progress = { answer: { question: "why", value: WHY, activeMs: 1 }, save: "d".repeat(32) };
+	await saveProgress(db, form.definition, row, progress);
+	await saveProgress(db, form.definition, row, progress);
+	await saveProgress(db, form.definition, row, { position: "q:drink" });
+	const saved = await db.select().from(schema.response).where(eq(schema.response.id, id)).get();
+	expect(saved).toMatchObject({
+		answerRevision: 1,
+		answersVersion: row.answersVersion,
+		position: "q:drink",
+	});
 });
 
 afterAll(async () => {

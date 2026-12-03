@@ -378,13 +378,18 @@ describe("a stored answer on a branch the response never reached", () => {
 		expect((await ownerCall("POST", `forms/${BRANCH}/state`, { state: "open" })).status).toBe(200);
 		shorter = await startBranch(3000);
 		longer = await startBranch(5000);
-		// An escaped write left a 40-second answer to the branch this response never reached.
-		await forms.db
-			.prepare(
-				"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, 'detail', '', ?, 40000, 0, 1)",
-			)
-			.bind(shorter.id, JSON.stringify({ option: "leafy" }))
-			.run();
+		// As before completion stored a summary: an escaped write left a 40-second answer
+		// to the branch this response never reached.
+		await forms.db.batch([
+			forms.db
+				.prepare("UPDATE response SET reached_active_ms = NULL WHERE id = ?")
+				.bind(shorter.id),
+			forms.db
+				.prepare(
+					"INSERT INTO answer (response_id, question_id, item_id, value, active_ms, changes, updated_at) VALUES (?, 'detail', '', ?, 40000, 0, 1)",
+				)
+				.bind(shorter.id, JSON.stringify({ option: "leafy" })),
+		]);
 	});
 
 	it("keeps the reached answers' median active time on the responses page", async () => {
@@ -396,6 +401,12 @@ describe("a stored answer on a branch the response never reached", () => {
 			});
 		expect(html).toContain("median active time (4 s)");
 		expect(html).not.toContain("median active time (24 s)");
+		expect(
+			await forms.db
+				.prepare("SELECT reached_active_ms FROM response WHERE id = ?")
+				.bind(shorter.id)
+				.first("reached_active_ms"),
+		).toBe(3000);
 	});
 
 	it("counts and pages a popular choice with more than 100 matching responses", async () => {

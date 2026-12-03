@@ -82,8 +82,14 @@ describe("starting a response", () => {
 		);
 		const started = (await response.json()) as Started;
 		const [row] = (await rows("response")).filter(({ id }) => id === started.id);
-		expect(row).toMatchObject({ form_id: "home-baking", device: "tablet", completed_at: null });
+		expect(row).toMatchObject({
+			form_id: "home-baking",
+			device: "tablet",
+			completed_at: null,
+			answer_revision: 0,
+		});
 		expect(Object.keys(row ?? {}).sort()).toEqual([
+			"answer_revision",
 			"answers_version",
 			"completed_at",
 			"created_at",

@@ -368,6 +368,10 @@ export const strings = {
 			"If it keeps happening, whoever runs this server can find it in the log under the reference",
 		retry: "Try again",
 	},
+	responseApi: {
+		notFound: "There is no such response, or the link to it is incomplete.",
+		changed: "The answers changed while finishing. Try again.",
+	},
 	start: {
 		begin: "Start",
 		closed: "This form is closed and takes no new answers. Thank you for coming.",
@@ -446,6 +450,8 @@ export const strings = {
 				definitionHash:
 					"Which wording of the form you answered, so that your answers are read against the questions you saw.",
 				answersVersion: "A number for the format answers are stored in. It says nothing about you.",
+				answerRevision:
+					"A count of answer saves used to check whether answers changed while finishing.",
 				secretSeal:
 					"A seal that proves the long code at the end of your address, without being that code. The code itself is only in your address.",
 				device:
