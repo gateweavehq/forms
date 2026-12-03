@@ -13,6 +13,9 @@ BETTER_AUTH_SECRET=
 # Without it, anyone who reaches the server can sign up.
 # SIGN_UP_ALLOW=you@example.com, colleague@example.org
 
+# Allows form owners to offer private entry. Local development enables it.
+# FORMS_PRIVATE_ENTRY=
+
 # To work on the public demo locally, uncomment FORMS_DEMO. The published Cloudflare test pair
 # below is for local development only; the deployed demo refuses it.
 # FORMS_DEMO=1
