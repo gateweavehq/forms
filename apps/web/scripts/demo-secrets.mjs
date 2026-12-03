@@ -19,6 +19,13 @@ export function checkDemoSecrets(secretNames, warn = console.warn) {
 	const missing = ["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"].filter(
 		(name) => !secrets.has(name),
 	);
+	if (missing.length === 1) {
+		const present =
+			missing[0] === "TURNSTILE_SITE_KEY" ? "TURNSTILE_SECRET_KEY" : "TURNSTILE_SITE_KEY";
+		throw new Error(
+			`The demo Worker has ${present} but not ${missing[0]}; set both Turnstile secrets or neither.`,
+		);
+	}
 	if (missing.length > 0) {
 		warn(`Demo Turnstile is not configured (${missing.join(", ")}); Start fails closed.`);
 	}

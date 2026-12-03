@@ -104,7 +104,10 @@ export async function startForms({
 							if (sent.get("secret") === turnstileTestKeys.alwaysPass.secretKey) {
 								// Cloudflare still requires the browser's dummy token; only then does this
 								// secret return its actionless example.com success.
-								return Response.json({ success: Boolean(token), hostname: "example.com" });
+								return Response.json({
+									success: token === "XXXX.DUMMY.TOKEN.XXXX",
+									hostname: "example.com",
+								});
 							}
 							const checked =
 								secret !== undefined && sent.get("secret") === secret && token !== "wrong-token";
