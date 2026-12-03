@@ -107,9 +107,10 @@ describe("a response whose answers were changed on the way", () => {
 		expect(JSON.stringify(results)).not.toContain("recipe-fix");
 	});
 
-	it("removes at completion a row that got past that, however it did", async () => {
+	it("removes a legacy unreached row before storing the reached time at completion", async () => {
 		const started = await start();
 		await save(started, "made", { option: "never" }, "naan");
+		await save(started, "often", null);
 		// As a row from before this rule, or from two requests at once, would be.
 		await forms.db
 			.prepare(
@@ -118,9 +119,18 @@ describe("a response whose answers were changed on the way", () => {
 			.bind(started.id)
 			.run();
 		expect((await complete(started)).status).toBe(200);
-		expect((await read(started)).answers.items.naan).toEqual({
-			made: { value: { option: "never" }, activeMs: 500, changes: 0 },
-		});
+		const { results } = await forms.db
+			.prepare("SELECT question_id FROM answer WHERE response_id = ? ORDER BY question_id")
+			.bind(started.id)
+			.all();
+		expect(results).toEqual([{ question_id: "made" }, { question_id: "often" }]);
+		// Two reached cards at 500 ms each, including the skipped one, and no owner read.
+		expect(
+			await forms.db
+				.prepare("SELECT reached_active_ms FROM response WHERE id = ?")
+				.bind(started.id)
+				.first("reached_active_ms"),
+		).toBe(1000);
 	});
 
 	it("leaves alone what a saved answer does not close", async () => {
@@ -199,17 +209,16 @@ describe("a response whose answers were changed on the way", () => {
 		const started = await start();
 		const [first, second] = await Promise.all([complete(started), complete(started)]);
 		expect([first.status, second.status]).toEqual([200, 200]);
-		const at = async () =>
-			(
-				await forms.db
-					.prepare("SELECT completed_at FROM response WHERE id = ?")
-					.bind(started.id)
-					.first<{ completed_at: number }>()
-			)?.completed_at;
-		const completedAt = await at();
+		const summary = () =>
+			forms.db
+				.prepare("SELECT completed_at, reached_active_ms FROM response WHERE id = ?")
+				.bind(started.id)
+				.first();
+		const completed = await summary();
+		expect(completed).toEqual({ completed_at: expect.any(Number), reached_active_ms: 0 });
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect((await complete(started)).status).toBe(200);
-		expect(await at()).toBe(completedAt);
+		expect(await summary()).toEqual(completed);
 	});
 
 	it("closes the response to an answer that was already on its way", async () => {

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { detachedQuestions, withdrawalOf } from "@gateweave/forms-schema";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { strings } from "../lib/strings";
 import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
 import { detachedCapability } from "./db/schema";
@@ -113,7 +114,7 @@ function presentedSecret(request: Request): string {
 	return header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
 }
 
-const NOT_FOUND = "There is no such response, or the link to it is incomplete.";
+const NOT_FOUND = strings.responseApi.notFound;
 
 /** Runs a handler and turns a refusal into its answer. Anything else is a fault of ours. */
 async function answering(handler: () => Promise<Response>): Promise<Response> {
