@@ -437,9 +437,10 @@ export async function completeResponse(
 		// invalidates a decision made under the earlier revision.
 		const answers = await readAnswers(db, row.id);
 		const missing = unansweredRequired(definition, answers);
+		let copy: Awaited<ReturnType<typeof completionCopy>> | undefined;
 		if (missing.length === 0) {
 			const now = Date.now();
-			const copy = feedbackPreview
+			copy = feedbackPreview
 				? await completionCopy(db, row, answerRevision, feedbackPreview, now)
 				: undefined;
 			const unreached = reachedAnswers(definition, answers).unreached;
@@ -465,8 +466,9 @@ export async function completeResponse(
 		}
 		if (
 			feedbackPreview &&
+			copy &&
 			latest.answerRevision === answerRevision &&
-			!(await feedbackPreviewCurrent(db, row, answerRevision, feedbackPreview))
+			!(await feedbackPreviewCurrent(db, row, answerRevision, copy))
 		) {
 			throw feedbackStale();
 		}

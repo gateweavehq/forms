@@ -1,5 +1,8 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createDb, runBatch } from "../src/server/db";
+import { response } from "../src/server/db/schema";
+import { completionCopy } from "../src/server/feedback";
 import {
 	completeStatements,
 	feedbackPreviewStatement,
@@ -111,6 +114,20 @@ describe("a server-held feedback copy", () => {
 		expect((await complete(started)).status).toBe(200);
 		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
 		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+	});
+
+	it("accepts an authenticated bodyless completion as the explicit no-copy path", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const strict = await complete(started, { feedbackPreview: 1 });
+		expect(strict.status).toBe(400);
+		const done = await forms.fetch(`/api/responses/${started.id}/complete`, {
+			method: "POST",
+			headers: bearer(started),
+		});
+		expect(done.status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
 	});
 
 	it("freezes exactly the prepared projection with the completion, once across a retry", async () => {
@@ -295,6 +312,69 @@ describe("a server-held feedback copy", () => {
 		).toBeNull();
 	});
 
+	it("compares the exact frozen projection and authority inside the completion batch", async () => {
+		for (const mutation of ["projection", "generation"] as const) {
+			await seedConnector();
+			const started = await start();
+			await answerFeedback(started);
+			const prepared = await preview(started);
+			const shown = (await prepared.json()) as { preview: string };
+			const db = createDb(forms.db);
+			const row = await db.select().from(response).where(eq(response.id, started.id)).get();
+			expect(row).toBeDefined();
+			if (!row) throw new Error("missing fixture response");
+			const now = Date.now();
+			const copy = await completionCopy(db, row, row.answerRevision, shown.preview, now);
+
+			if (mutation === "projection") {
+				await forms.db
+					.prepare("UPDATE feedback_preview SET projection_json = ? WHERE id = ?")
+					.bind('{"choice":"monthly"}', shown.preview)
+					.run();
+			} else {
+				await forms.db
+					.prepare("UPDATE feedback_connector SET generation = 'changed-generation' WHERE id = ?")
+					.bind("fixture-connector")
+					.run();
+			}
+
+			const finished = await runBatch(
+				db,
+				completeStatements(started.id, row.answerRevision, [], now, copy),
+			);
+			expect(finished).toEqual([0, 0, 0]);
+			expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+			expect(
+				await forms.db
+					.prepare("SELECT completed_at FROM response WHERE id = ?")
+					.bind(started.id)
+					.first("completed_at"),
+			).toBeNull();
+		}
+	});
+
+	it("refuses damaged stored preview data instead of letting it control the payload", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		await forms.db
+			.prepare("UPDATE feedback_preview SET projection_json = ? WHERE id = ?")
+			.bind('{"kind":"feedback","generation":"controlled","choice":"weekly"}', shown.preview)
+			.run();
+
+		const done = await complete(started, { feedbackPreview: shown.preview });
+		expect(done.status).toBe(409);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+		expect(
+			await forms.db
+				.prepare("SELECT completed_at FROM response WHERE id = ?")
+				.bind(started.id)
+				.first("completed_at"),
+		).toBeNull();
+	});
+
 	it("refuses a preview after the connector version changes", async () => {
 		await seedConnector();
 		const started = await start();
@@ -378,6 +458,8 @@ describe("a server-held feedback copy", () => {
 				formId: "home-baking",
 				outboxId: "losing-copy",
 				connectorId: "fixture-connector",
+				generation: "fixture-generation",
+				projection: "{}",
 				deliveryId: "losing-delivery",
 				sentAt: now,
 				payload: "{}",

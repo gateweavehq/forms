@@ -268,6 +268,8 @@ describe("a statement written by hand", () => {
 				formId: marked("form"),
 				outboxId: marked("outbox"),
 				connectorId: marked("connector"),
+				generation: marked("generation"),
+				projection: marked("projection"),
 				deliveryId: marked("delivery"),
 				sentAt: 1,
 				payload: marked("payload"),

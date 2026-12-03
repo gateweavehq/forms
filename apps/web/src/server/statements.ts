@@ -22,23 +22,41 @@ export interface CompletionCopy {
 	formId: string;
 	outboxId: string;
 	connectorId: string;
+	generation: string;
+	projection: string;
 	deliveryId: string;
 	sentAt: number;
 	payload: string;
 }
 
-function copyMatches(
-	responseAt: number,
-	revisionAt: number,
-	previewAt: number,
-	definitionAt: number,
-	formAt: number,
-): string {
+/** The values read before the batch, in the order copyMatches asks for them again inside it. */
+function copyParams(copy: CompletionCopy): Array<string | number | null> {
+	return [
+		copy.previewId,
+		copy.projection,
+		copy.connectorId,
+		copy.generation,
+		copy.definitionHash,
+		copy.formId,
+	];
+}
+
+function copyMatches(responseAt: number, revisionAt: number, firstAt: number): string {
+	const previewAt = firstAt;
+	const projectionAt = firstAt + 1;
+	const connectorAt = firstAt + 2;
+	const generationAt = firstAt + 3;
+	const definitionAt = firstAt + 4;
+	const formAt = firstAt + 5;
 	return `EXISTS (SELECT 1 FROM feedback_preview
 		JOIN feedback_connector ON feedback_connector.id = feedback_preview.connector_id
 		WHERE feedback_preview.id = ?${previewAt}
 		AND feedback_preview.response_id = ?${responseAt}
 		AND feedback_preview.answer_revision = ?${revisionAt}
+		AND feedback_preview.projection_json = ?${projectionAt}
+		AND feedback_preview.connector_id = ?${connectorAt}
+		AND feedback_connector.id = ?${connectorAt}
+		AND feedback_connector.generation = ?${generationAt}
 		AND feedback_preview.definition_hash = ?${definitionAt}
 		AND feedback_connector.form_id = ?${formAt}
 		AND feedback_connector.version = feedback_preview.connector_version)`;
@@ -58,8 +76,8 @@ export function completeStatements(
 ): Statement[] {
 	const openAtRevision = "id = ?1 AND answer_revision = ?2 AND completed_at IS NULL";
 	const copyOpen = copy
-		? `EXISTS (SELECT 1 FROM response WHERE id = ?2 AND answer_revision = ?10 AND completed_at IS NULL)
-			AND ${copyMatches(2, 10, 7, 8, 9)}`
+		? `EXISTS (SELECT 1 FROM response WHERE id = ?2 AND answer_revision = ?13 AND completed_at IS NULL)
+			AND ${copyMatches(2, 13, 7)}`
 		: "";
 	return [
 		...stale.map(({ questionId, itemId }) => {
@@ -72,16 +90,8 @@ export function completeStatements(
 			}
 			return {
 				sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?3 AND item_id = ?4
-					AND EXISTS (SELECT 1 FROM response WHERE ${openAtRevision}) AND ${copyMatches(1, 2, 5, 6, 7)}`,
-				params: [
-					id,
-					answerRevision,
-					questionId,
-					itemId,
-					copy.previewId,
-					copy.definitionHash,
-					copy.formId,
-				],
+					AND EXISTS (SELECT 1 FROM response WHERE ${openAtRevision}) AND ${copyMatches(1, 2, 5)}`,
+				params: [id, answerRevision, questionId, itemId, ...copyParams(copy)],
 			};
 		}),
 		...(copy
@@ -97,9 +107,7 @@ export function completeStatements(
 							copy.deliveryId,
 							copy.sentAt,
 							copy.payload,
-							copy.previewId,
-							copy.definitionHash,
-							copy.formId,
+							...copyParams(copy),
 							answerRevision,
 						],
 					},
@@ -109,8 +117,8 @@ export function completeStatements(
 			? {
 					sql: `UPDATE response SET completed_at = ?3, updated_at = ?3,
 						reached_active_ms = (SELECT COALESCE(SUM(active_ms), 0) FROM answer WHERE response_id = ?1)
-						WHERE ${openAtRevision} AND ${copyMatches(1, 2, 4, 5, 6)}`,
-					params: [id, answerRevision, now, copy.previewId, copy.definitionHash, copy.formId],
+						WHERE ${openAtRevision} AND ${copyMatches(1, 2, 4)}`,
+					params: [id, answerRevision, now, ...copyParams(copy)],
 				}
 			: {
 					sql: `UPDATE response SET completed_at = ?3, updated_at = ?3,

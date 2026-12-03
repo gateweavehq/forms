@@ -142,6 +142,64 @@ function projectionOf(
 	return { ...projection, ...approvedContext(connector) };
 }
 
+/** Parses the server's frozen projection back only when it is still exactly that shape. */
+function storedProjection(text: string): FeedbackProjection {
+	let value: unknown;
+	try {
+		value = JSON.parse(text);
+	} catch {
+		throw unavailable();
+	}
+	if (typeof value !== "object" || value === null || Array.isArray(value)) throw unavailable();
+	const projection = value as Record<string, unknown>;
+	const allowed = new Set(["choice", "rating", "note", "product", "version", "route", "plan"]);
+	if (Object.keys(projection).some((key) => !allowed.has(key))) throw unavailable();
+	const textValue = (
+		key: "choice" | "note" | "product" | "version" | "route" | "plan",
+		max: number,
+	) => {
+		const item = projection[key];
+		if (item === undefined) return;
+		if (typeof item !== "string" || item.length === 0 || item.length > max || !wellFormed(item)) {
+			throw unavailable();
+		}
+	};
+	textValue("choice", 200);
+	textValue("note", 2_000);
+	for (const key of ["product", "version", "plan"] as const) {
+		const item = projection[key];
+		if (item !== undefined && (typeof item !== "string" || item.trim() !== item))
+			throw unavailable();
+	}
+	textValue("product", 80);
+	textValue("version", 80);
+	textValue("route", 80);
+	textValue("plan", 80);
+	if (
+		projection.route !== undefined &&
+		(typeof projection.route !== "string" ||
+			!/^(?:[A-Za-z0-9._-]+|\/[A-Za-z0-9/_~.-]*)$/.test(projection.route))
+	) {
+		throw unavailable();
+	}
+	if (
+		projection.rating !== undefined &&
+		(typeof projection.rating !== "number" ||
+			!Number.isInteger(projection.rating) ||
+			projection.rating < 1 ||
+			projection.rating > 5)
+	) {
+		throw unavailable();
+	}
+	if (
+		(projection.choice === undefined && projection.rating === undefined) ||
+		(projection.choice !== undefined && projection.rating !== undefined)
+	) {
+		throw unavailable();
+	}
+	return projection as FeedbackProjection;
+}
+
 async function revisionOf(db: Database, row: ResponseRow) {
 	return db
 		.select({ answerRevision: response.answerRevision, completedAt: response.completedAt })
@@ -242,15 +300,16 @@ export async function completionCopy(
 	) {
 		throw unavailable();
 	}
-	const projection = JSON.parse(found.preview.projectionJson) as FeedbackProjection;
+	const projection = storedProjection(found.preview.projectionJson);
 	const deliveryId = randomToken(16);
 	const sentAt = now;
+	// Server-owned envelope fields go last, so even a damaged stored projection cannot replace them.
 	const payload = {
+		...projection,
 		kind: "feedback",
 		generation: found.connector.generation,
 		deliveryId,
 		sentAt: new Date(sentAt).toISOString(),
-		...projection,
 	};
 	return {
 		previewId,
@@ -258,6 +317,8 @@ export async function completionCopy(
 		formId: row.formId,
 		outboxId: randomToken(12),
 		connectorId: found.connector.id,
+		generation: found.connector.generation,
+		projection: found.preview.projectionJson,
 		deliveryId,
 		sentAt,
 		payload: JSON.stringify(payload),
@@ -269,15 +330,19 @@ export async function feedbackPreviewCurrent(
 	db: Database,
 	row: ResponseRow,
 	answerRevision: number,
-	previewId: string,
+	copy: CompletionCopy,
 ): Promise<boolean> {
 	const found = await db
-		.select({ id: feedbackPreview.id })
+		.select({
+			projection: feedbackPreview.projectionJson,
+			connectorId: feedbackPreview.connectorId,
+			generation: feedbackConnector.generation,
+		})
 		.from(feedbackPreview)
 		.innerJoin(feedbackConnector, eq(feedbackConnector.id, feedbackPreview.connectorId))
 		.where(
 			and(
-				eq(feedbackPreview.id, previewId),
+				eq(feedbackPreview.id, copy.previewId),
 				eq(feedbackPreview.responseId, row.id),
 				eq(feedbackPreview.definitionHash, row.definitionHash),
 				eq(feedbackPreview.answerRevision, answerRevision),
@@ -286,7 +351,12 @@ export async function feedbackPreviewCurrent(
 			),
 		)
 		.get();
-	return found !== undefined;
+	return (
+		found !== undefined &&
+		found.projection === copy.projection &&
+		found.connectorId === copy.connectorId &&
+		found.generation === copy.generation
+	);
 }
 
 export { stale as feedbackStale };

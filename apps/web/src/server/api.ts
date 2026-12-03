@@ -115,6 +115,24 @@ async function readBody<Shape>(request: Request, schema: z.ZodType<Shape>): Prom
 	return parsed.data;
 }
 
+/** Completion takes no body for the explicit no-copy path, or strict JSON when a copy is chosen. */
+async function readCompleteBody(request: Request): Promise<z.infer<typeof completeBody>> {
+	if (request.headers.get("Content-Type")?.startsWith("application/json")) {
+		return readBody(request, completeBody);
+	}
+	let text: string;
+	try {
+		text = await readCapped(request, MAX_BODY);
+	} catch (error) {
+		if (error instanceof TooLarge) {
+			throw new Refusal(413, "This is more than a form's answer can be.");
+		}
+		throw error;
+	}
+	if (text.length === 0) return {};
+	throw new Refusal(415, "Send JSON.");
+}
+
 /** The secret a request presents. It travels in a header, never in the address, so no log has it. */
 function presentedSecret(request: Request): string {
 	const header = request.headers.get("Authorization") ?? "";
@@ -364,7 +382,7 @@ export function postFeedbackPreview(request: Request, id: string): Promise<Respo
 export function postComplete(request: Request, id: string): Promise<Response> {
 	return answering(async () => {
 		const row = await responseOf(request, id);
-		const body = await readBody(request, completeBody);
+		const body = await readCompleteBody(request);
 		const db = createDb(env.DB);
 		const definition = await definitionOf(db, row);
 		await completeResponse(db, definition, row, body.feedbackPreview);
