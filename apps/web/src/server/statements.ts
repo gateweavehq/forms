@@ -16,25 +16,169 @@ export interface Statement {
 	params: Array<string | number | null>;
 }
 
-/** Take back unreached answers and sum the remaining time under the same completion guard. */
+export interface CompletionCopy {
+	previewId: string;
+	definitionHash: string;
+	formId: string;
+	outboxId: string;
+	connectorId: string;
+	deliveryId: string;
+	sentAt: number;
+	payload: string;
+}
+
+function copyMatches(
+	responseAt: number,
+	revisionAt: number,
+	previewAt: number,
+	definitionAt: number,
+	formAt: number,
+): string {
+	return `EXISTS (SELECT 1 FROM feedback_preview
+		JOIN feedback_connector ON feedback_connector.id = feedback_preview.connector_id
+		WHERE feedback_preview.id = ?${previewAt}
+		AND feedback_preview.response_id = ?${responseAt}
+		AND feedback_preview.answer_revision = ?${revisionAt}
+		AND feedback_preview.definition_hash = ?${definitionAt}
+		AND feedback_connector.form_id = ?${formAt}
+		AND feedback_connector.version = feedback_preview.connector_version)`;
+}
+
+/**
+ * Take back unreached answers, freeze any chosen feedback copy, and sum the remaining time under
+ * the same completion guard. When a copy is chosen, every write also asks for its exact preview
+ * and connector version: the copy and completion are in the batch together or not at all.
+ */
 export function completeStatements(
 	id: string,
 	answerRevision: number,
 	stale: readonly { questionId: string; itemId: string }[],
 	now: number,
+	copy?: CompletionCopy,
 ): Statement[] {
 	const openAtRevision = "id = ?1 AND answer_revision = ?2 AND completed_at IS NULL";
+	const copyOpen = copy
+		? `EXISTS (SELECT 1 FROM response WHERE id = ?2 AND answer_revision = ?10 AND completed_at IS NULL)
+			AND ${copyMatches(2, 10, 7, 8, 9)}`
+		: "";
 	return [
-		...stale.map(({ questionId, itemId }) => ({
-			sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?3 AND item_id = ?4
-				AND EXISTS (SELECT 1 FROM response WHERE ${openAtRevision})`,
-			params: [id, answerRevision, questionId, itemId],
-		})),
+		...stale.map(({ questionId, itemId }) => {
+			if (!copy) {
+				return {
+					sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?3 AND item_id = ?4
+						AND EXISTS (SELECT 1 FROM response WHERE ${openAtRevision})`,
+					params: [id, answerRevision, questionId, itemId],
+				};
+			}
+			return {
+				sql: `DELETE FROM answer WHERE response_id = ?1 AND question_id = ?3 AND item_id = ?4
+					AND EXISTS (SELECT 1 FROM response WHERE ${openAtRevision}) AND ${copyMatches(1, 2, 5, 6, 7)}`,
+				params: [
+					id,
+					answerRevision,
+					questionId,
+					itemId,
+					copy.previewId,
+					copy.definitionHash,
+					copy.formId,
+				],
+			};
+		}),
+		...(copy
+			? [
+					{
+						sql: `INSERT INTO feedback_outbox
+							(id, response_id, connector_id, delivery_id, sent_at, payload_json, created_at)
+							SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?5 WHERE ${copyOpen}`,
+						params: [
+							copy.outboxId,
+							id,
+							copy.connectorId,
+							copy.deliveryId,
+							copy.sentAt,
+							copy.payload,
+							copy.previewId,
+							copy.definitionHash,
+							copy.formId,
+							answerRevision,
+						],
+					},
+				]
+			: []),
+		copy
+			? {
+					sql: `UPDATE response SET completed_at = ?3, updated_at = ?3,
+						reached_active_ms = (SELECT COALESCE(SUM(active_ms), 0) FROM answer WHERE response_id = ?1)
+						WHERE ${openAtRevision} AND ${copyMatches(1, 2, 4, 5, 6)}`,
+					params: [id, answerRevision, now, copy.previewId, copy.definitionHash, copy.formId],
+				}
+			: {
+					sql: `UPDATE response SET completed_at = ?3, updated_at = ?3,
+						reached_active_ms = (SELECT COALESCE(SUM(active_ms), 0) FROM answer WHERE response_id = ?1)
+						WHERE ${openAtRevision}`,
+					params: [id, answerRevision, now],
+				},
 		{
-			sql: `UPDATE response SET completed_at = ?3, updated_at = ?3,
-				reached_active_ms = (SELECT COALESCE(SUM(active_ms), 0) FROM answer WHERE response_id = ?1)
-				WHERE ${openAtRevision}`,
-			params: [id, answerRevision, now],
+			sql: `DELETE FROM feedback_preview WHERE response_id = ?1
+				AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND completed_at IS NOT NULL)`,
+			params: [id],
+		},
+	];
+}
+
+/** Stores the exact feedback copy a respondent was shown, while its revision is still current. */
+export function feedbackPreviewStatement(preview: {
+	id: string;
+	responseId: string;
+	formId: string;
+	connectorId: string;
+	connectorVersion: number;
+	definitionHash: string;
+	answerRevision: number;
+	includeNote: boolean;
+	projection: string;
+	now: number;
+}): Statement[] {
+	const values = [
+		preview.responseId,
+		preview.connectorId,
+		preview.connectorVersion,
+		preview.definitionHash,
+		preview.answerRevision,
+		preview.formId,
+	];
+	return [
+		// A new preview supersedes earlier ones for the same response, under the same guard. Keeping
+		// every preview would let whoever holds the response secret accumulate rows without bound.
+		{
+			sql: `DELETE FROM feedback_preview WHERE response_id = ?1
+				AND EXISTS (SELECT 1 FROM response WHERE id = ?1 AND answer_revision = ?5
+				AND definition_hash = ?4 AND completed_at IS NULL)
+				AND EXISTS (SELECT 1 FROM feedback_connector WHERE id = ?2 AND form_id = ?6
+				AND version = ?3)`,
+			params: values,
+		},
+		{
+			sql: `INSERT INTO feedback_preview
+				(id, response_id, connector_id, connector_version, definition_hash, answer_revision,
+				include_note, projection_json, created_at)
+				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+				WHERE EXISTS (SELECT 1 FROM response WHERE id = ?2 AND answer_revision = ?6
+				AND definition_hash = ?5 AND completed_at IS NULL)
+				AND EXISTS (SELECT 1 FROM feedback_connector WHERE id = ?3 AND form_id = ?10
+				AND version = ?4)`,
+			params: [
+				preview.id,
+				preview.responseId,
+				preview.connectorId,
+				preview.connectorVersion,
+				preview.definitionHash,
+				preview.answerRevision,
+				preview.includeNote ? 1 : 0,
+				preview.projection,
+				preview.now,
+				preview.formId,
+			],
 		},
 	];
 }
@@ -287,6 +431,16 @@ export function withdrawStatements(withdrawal: {
 			sql: `DELETE FROM response_save WHERE response_id = ?1 AND ${still}`,
 			params: [withdrawal.responseId, may],
 		},
+		// No sender exists in this slice, so every copy here is unclaimed. One that completion
+		// froze but the person then takes back is removed with the response.
+		{
+			sql: `DELETE FROM feedback_outbox WHERE response_id = ?1 AND ${still}`,
+			params: [withdrawal.responseId, may],
+		},
+		{
+			sql: `DELETE FROM feedback_preview WHERE response_id = ?1 AND ${still}`,
+			params: [withdrawal.responseId, may],
+		},
 		{
 			sql: `DELETE FROM response WHERE id = ?1 AND ${allowed}`,
 			params: [withdrawal.responseId, may],
@@ -307,6 +461,14 @@ export function demoRetentionStatements(cutoff: number): Statement[] {
 		},
 		{
 			sql: "DELETE FROM response_save WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
+			params: [cutoff],
+		},
+		{
+			sql: "DELETE FROM feedback_outbox WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
+			params: [cutoff],
+		},
+		{
+			sql: "DELETE FROM feedback_preview WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
 			params: [cutoff],
 		},
 		{ sql: "DELETE FROM response WHERE created_at < ?1", params: [cutoff] },
@@ -382,7 +544,21 @@ export function deleteFormStatements(form: { id: string; ownerId: string }): Sta
 			params: [form.id, form.ownerId],
 		},
 		{
+			sql: `DELETE FROM feedback_outbox WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
+				AND ${OWNED}`,
+			params: [form.id, form.ownerId],
+		},
+		{
+			sql: `DELETE FROM feedback_preview WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
+				AND ${OWNED}`,
+			params: [form.id, form.ownerId],
+		},
+		{
 			sql: `DELETE FROM response WHERE form_id = ?1 AND ${OWNED}`,
+			params: [form.id, form.ownerId],
+		},
+		{
+			sql: `DELETE FROM feedback_connector WHERE form_id = ?1 AND ${OWNED}`,
 			params: [form.id, form.ownerId],
 		},
 		{

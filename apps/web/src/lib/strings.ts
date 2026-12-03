@@ -423,6 +423,8 @@ export const strings = {
 			answer: "For each answer you give",
 			responseSave: "For each time an answer is saved",
 			detachedAnswer: "Kept apart from your answers",
+			feedbackPreview: "While an optional feedback copy is previewed",
+			feedbackOutbox: "If you choose the optional feedback copy",
 		},
 		detachedLead:
 			"This form asks for something at the end that it keeps apart, such as an address for the results. It is stored with nothing that names your response: not its code, and no time.",
@@ -477,10 +479,34 @@ export const strings = {
 				saveId:
 					"A random code your browser made for sending these answers, so that answers sent twice over a poor connection are kept once. It is never a code of your response's answers, and it is removed when the form closes or the row is deleted.",
 			},
+			feedbackPreview: {
+				id: "A random code for this preview.",
+				responseId: "Which response it was prepared from.",
+				connectorId: "Which reviewed feedback destination it was prepared for.",
+				connectorVersion: "Which version of that destination's settings it was prepared under.",
+				definitionHash: "Which wording of the form its answers belong to.",
+				answerRevision:
+					"The answer-save count it was prepared from, so a later change cannot be mistaken for it.",
+				includeNote: "Whether you chose to include the note in the copy.",
+				projectionJson:
+					"The exact answers and approved context the preview shows for the optional copy, and nothing else of the response.",
+				createdAt: "When the preview was prepared.",
+			},
+			feedbackOutbox: {
+				id: "A random code for the waiting copy.",
+				responseId:
+					"Which response it belongs to inside this server, so a copy not yet sent can be removed if you take your answers back. This is not part of the copy.",
+				connectorId: "Which reviewed feedback destination it is for.",
+				deliveryId: "A random code that lets the destination recognize the same copy sent again.",
+				sentAt: "The sending time frozen when you finished, used if the copy has to be sent again.",
+				payloadJson:
+					"The exact feedback copy waiting to be sent: only the fields shown in its preview and the destination's authority.",
+				createdAt: "When the copy was frozen.",
+			},
 		} as Record<string, Record<string, string>>,
 		withdrawTitle: "Taking your answers back",
 		withdrawDoes:
-			"Taking your answers back deletes your response, every answer in it and the times that go with them, in one step. It is done from the address of your answers, on any device that has it.",
+			"Taking your answers back deletes your response, every answer in it and the times that go with them, and any optional feedback copy that has not been sent yet, in one step. It is done from the address of your answers, on any device that has it.",
 		withdrawCount:
 			"Whoever runs the form sees that a response is gone from their list, and may have looked at its answers before. A count of how many responses were taken back is kept as well. It holds no name and no time; what it adds for them is that a response which is gone was taken back by the person who gave it.",
 		withdrawDetached:

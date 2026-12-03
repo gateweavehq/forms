@@ -1,0 +1,292 @@
+import {
+	type Definition,
+	getAnswer,
+	placesOf,
+	type ResponseAnswers,
+	reachedAnswers,
+} from "@gateweave/forms-schema";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { readAnswers } from "./answer-store";
+import { type Database, runBatch } from "./db";
+import { feedbackConnector, feedbackPreview, response } from "./db/schema";
+import { Refusal } from "./refusal";
+import type { ResponseRow } from "./responses";
+import { randomToken } from "./secret";
+import { type CompletionCopy, feedbackPreviewStatement } from "./statements";
+
+const boundedContext = z.string().trim().min(1).max(80);
+const contextSchema = z.strictObject({
+	product: boundedContext.optional(),
+	version: boundedContext.optional(),
+	route: z
+		.string()
+		.trim()
+		.min(1)
+		.max(80)
+		.regex(/^(?:[A-Za-z0-9._-]+|\/[A-Za-z0-9/_~.-]*)$/)
+		.optional(),
+	plan: boundedContext.optional(),
+});
+
+export interface FeedbackProjection {
+	choice?: string;
+	rating?: number;
+	note?: string;
+	product?: string;
+	version?: string;
+	route?: string;
+	plan?: string;
+}
+
+type ConnectorRow = typeof feedbackConnector.$inferSelect;
+
+const unavailable = () => new Refusal(409, "This feedback copy is not available.");
+
+/** Track stores user text only when SQLite can return it unchanged. */
+function wellFormed(text: string): boolean {
+	return !text.includes("\0") && text.isWellFormed();
+}
+const stale = () =>
+	new Refusal(409, "This feedback preview is no longer current.", { feedback: "stale" });
+
+function approvedContext(row: ConnectorRow): FeedbackProjection {
+	let raw: unknown;
+	try {
+		raw = JSON.parse(row.contextJson);
+	} catch {
+		throw unavailable();
+	}
+	const parsed = contextSchema.safeParse(raw);
+	if (!parsed.success) throw unavailable();
+	const context: FeedbackProjection = {};
+	for (const key of ["product", "version", "route", "plan"] as const) {
+		const value = parsed.data[key];
+		if (value !== undefined && !wellFormed(value)) throw unavailable();
+		if (value !== undefined) context[key] = value;
+	}
+	return context;
+}
+
+function projectionOf(
+	definition: Definition,
+	answers: ResponseAnswers,
+	connector: ConnectorRow,
+	includeNote: boolean,
+): FeedbackProjection {
+	const reached = reachedAnswers(definition, answers).answers;
+	const places = placesOf(definition);
+	if (connector.measureKind !== "choice" && connector.measureKind !== "rating") throw unavailable();
+	const measurePlace = places.questions.get(connector.measureQuestionId);
+	if (!measurePlace || measurePlace.question.detached) throw unavailable();
+	const measure = getAnswer(reached, connector.measureQuestionId)?.value;
+	if (measure === undefined || measure === null) {
+		throw new Refusal(422, "The feedback question has no answer yet.", { feedback: "missing" });
+	}
+
+	const projection: FeedbackProjection = {};
+	if (connector.measureKind === "choice") {
+		if (
+			measurePlace.question.type !== "single_choice" &&
+			measurePlace.question.type !== "dropdown"
+		) {
+			throw unavailable();
+		}
+		if (
+			typeof measure !== "object" ||
+			!("option" in measure) ||
+			typeof measure.option !== "string" ||
+			measure.option.length === 0 ||
+			measure.option.length > 200
+		) {
+			throw unavailable();
+		}
+		if (!wellFormed(measure.option)) throw unavailable();
+		projection.choice = measure.option;
+	} else {
+		if (measurePlace.question.type !== "number") throw unavailable();
+		if (typeof measure !== "number" || !Number.isInteger(measure) || measure < 1 || measure > 5) {
+			throw unavailable();
+		}
+		projection.rating = measure;
+	}
+
+	if (includeNote) {
+		if (!connector.noteQuestionId) {
+			throw new Refusal(400, "This feedback copy has no note to include.");
+		}
+		const notePlace = places.questions.get(connector.noteQuestionId);
+		if (
+			!notePlace ||
+			notePlace.question.detached ||
+			(notePlace.question.type !== "long_text" && notePlace.question.type !== "short_text")
+		) {
+			throw unavailable();
+		}
+		const note = getAnswer(reached, connector.noteQuestionId)?.value;
+		if (note !== undefined && note !== null) {
+			if (typeof note !== "string") throw unavailable();
+			if (note.length > 2_000) {
+				throw new Refusal(422, "The note is too long for this feedback copy.", {
+					feedback: "note-too-long",
+				});
+			}
+			if (!wellFormed(note)) {
+				throw new Refusal(422, "The note cannot be carried by this feedback copy.", {
+					feedback: "note-malformed",
+				});
+			}
+			if (note.length > 0) projection.note = note;
+		}
+	}
+	return { ...projection, ...approvedContext(connector) };
+}
+
+async function revisionOf(db: Database, row: ResponseRow) {
+	return db
+		.select({ answerRevision: response.answerRevision, completedAt: response.completedAt })
+		.from(response)
+		.where(and(eq(response.id, row.id), eq(response.secretSeal, row.secretSeal)))
+		.get();
+}
+
+/** Prepares and stores the exact copy a page can show before the person chooses it. */
+export async function prepareFeedbackPreview(
+	db: Database,
+	definition: Definition,
+	row: ResponseRow,
+	includeNote: boolean,
+): Promise<{
+	preview: string;
+	destination: string;
+	audience: string;
+	includeNote: boolean;
+	projection: FeedbackProjection;
+}> {
+	if (row.completedAt !== null) throw new Refusal(409, "This response is complete.");
+	const connector = await db
+		.select()
+		.from(feedbackConnector)
+		.where(eq(feedbackConnector.formId, row.formId))
+		.get();
+	if (!connector) throw new Refusal(404, "There is no feedback copy to preview.");
+
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const before = await revisionOf(db, row);
+		if (!before) throw new Refusal(404, "There is no such response.");
+		if (before.completedAt !== null) throw new Refusal(409, "This response is complete.");
+		const answers = await readAnswers(db, row.id);
+		const after = await revisionOf(db, row);
+		if (!after) throw new Refusal(404, "There is no such response.");
+		if (after.completedAt !== null) throw new Refusal(409, "This response is complete.");
+		if (before.answerRevision !== after.answerRevision) continue;
+		const projection = projectionOf(definition, answers, connector, includeNote);
+		const preview = {
+			id: randomToken(12),
+			responseId: row.id,
+			formId: row.formId,
+			connectorId: connector.id,
+			connectorVersion: connector.version,
+			definitionHash: row.definitionHash,
+			answerRevision: after.answerRevision,
+			includeNote,
+			projection: JSON.stringify(projection),
+			now: Date.now(),
+		};
+		const written = await runBatch(db, feedbackPreviewStatement(preview));
+		if (written.at(-1) === 1) {
+			return {
+				preview: preview.id,
+				destination: connector.destination,
+				audience: connector.audience,
+				includeNote,
+				projection,
+			};
+		}
+	}
+	throw new Refusal(409, "This response changed while the copy was prepared.", {
+		feedback: "stale",
+	});
+}
+
+/** Reads the exact copy completion was given, or refuses it as stale before any write. */
+export async function completionCopy(
+	db: Database,
+	row: ResponseRow,
+	answerRevision: number,
+	previewId: string,
+	now: number,
+): Promise<CompletionCopy> {
+	const found = await db
+		.select({
+			preview: feedbackPreview,
+			connector: feedbackConnector,
+		})
+		.from(feedbackPreview)
+		.innerJoin(feedbackConnector, eq(feedbackConnector.id, feedbackPreview.connectorId))
+		.where(and(eq(feedbackPreview.id, previewId), eq(feedbackPreview.responseId, row.id)))
+		.get();
+	if (
+		!found ||
+		found.connector.formId !== row.formId ||
+		found.preview.definitionHash !== row.definitionHash ||
+		found.preview.answerRevision !== answerRevision ||
+		found.preview.connectorVersion !== found.connector.version
+	) {
+		throw stale();
+	}
+	if (
+		found.connector.generation.length === 0 ||
+		found.connector.generation.length > 64 ||
+		!wellFormed(found.connector.generation)
+	) {
+		throw unavailable();
+	}
+	const projection = JSON.parse(found.preview.projectionJson) as FeedbackProjection;
+	const deliveryId = randomToken(16);
+	const sentAt = now;
+	const payload = {
+		kind: "feedback",
+		generation: found.connector.generation,
+		deliveryId,
+		sentAt: new Date(sentAt).toISOString(),
+		...projection,
+	};
+	return {
+		previewId,
+		definitionHash: row.definitionHash,
+		formId: row.formId,
+		outboxId: randomToken(12),
+		connectorId: found.connector.id,
+		deliveryId,
+		sentAt,
+		payload: JSON.stringify(payload),
+	};
+}
+
+/** Whether the preview still passes the same checks the completion batch asks again. */
+export async function feedbackPreviewCurrent(
+	db: Database,
+	row: ResponseRow,
+	answerRevision: number,
+	previewId: string,
+): Promise<boolean> {
+	const found = await db
+		.select({ id: feedbackPreview.id })
+		.from(feedbackPreview)
+		.innerJoin(feedbackConnector, eq(feedbackConnector.id, feedbackPreview.connectorId))
+		.where(
+			and(
+				eq(feedbackPreview.id, previewId),
+				eq(feedbackPreview.responseId, row.id),
+				eq(feedbackPreview.definitionHash, row.definitionHash),
+				eq(feedbackPreview.answerRevision, answerRevision),
+				eq(feedbackConnector.formId, row.formId),
+				eq(feedbackConnector.version, feedbackPreview.connectorVersion),
+			),
+		)
+		.get();
+	return found !== undefined;
+}
+
+export { stale as feedbackStale };

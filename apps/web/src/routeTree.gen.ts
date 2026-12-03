@@ -33,6 +33,7 @@ import { Route as ApiFormsFormEntryRouteImport } from './routes/api/forms/$form.
 import { Route as ApiFormsFormResponsesRouteImport } from './routes/api/forms/$form.responses'
 import { Route as ApiResponsesResponseCompleteRouteImport } from './routes/api/responses/$response.complete'
 import { Route as ApiResponsesResponseDisclosuresRouteImport } from './routes/api/responses/$response.disclosures'
+import { Route as ApiResponsesResponseFeedbackPreviewRouteImport } from './routes/api/responses/$response.feedback-preview'
 import { Route as ApiResponsesResponseProgressRouteImport } from './routes/api/responses/$response.progress'
 import { Route as FFormRResponseRouteImport } from './routes/f/$form/r.$response'
 import { Route as FormsFormResponsesIndexRouteImport } from './routes/forms/$form/responses.index'
@@ -160,6 +161,12 @@ const ApiResponsesResponseDisclosuresRoute =
     path: '/disclosures',
     getParentRoute: () => ApiResponsesResponseRoute,
   } as any)
+const ApiResponsesResponseFeedbackPreviewRoute =
+  ApiResponsesResponseFeedbackPreviewRouteImport.update({
+    id: '/feedback-preview',
+    path: '/feedback-preview',
+    getParentRoute: () => ApiResponsesResponseRoute,
+  } as any)
 const ApiResponsesResponseProgressRoute =
   ApiResponsesResponseProgressRouteImport.update({
     id: '/progress',
@@ -208,6 +215,7 @@ export interface FileRoutesByFullPath {
   '/api/forms/$form/responses': typeof ApiFormsFormResponsesRoute
   '/api/responses/$response/complete': typeof ApiResponsesResponseCompleteRoute
   '/api/responses/$response/disclosures': typeof ApiResponsesResponseDisclosuresRoute
+  '/api/responses/$response/feedback-preview': typeof ApiResponsesResponseFeedbackPreviewRoute
   '/api/responses/$response/progress': typeof ApiResponsesResponseProgressRoute
   '/f/$form/r/$response': typeof FFormRResponseRoute
   '/forms/$form/responses/$response': typeof FormsFormResponsesResponseRoute
@@ -236,6 +244,7 @@ export interface FileRoutesByTo {
   '/api/forms/$form/responses': typeof ApiFormsFormResponsesRoute
   '/api/responses/$response/complete': typeof ApiResponsesResponseCompleteRoute
   '/api/responses/$response/disclosures': typeof ApiResponsesResponseDisclosuresRoute
+  '/api/responses/$response/feedback-preview': typeof ApiResponsesResponseFeedbackPreviewRoute
   '/api/responses/$response/progress': typeof ApiResponsesResponseProgressRoute
   '/f/$form/r/$response': typeof FFormRResponseRoute
   '/forms/$form/responses/$response': typeof FormsFormResponsesResponseRoute
@@ -267,6 +276,7 @@ export interface FileRoutesById {
   '/api/forms/$form/responses': typeof ApiFormsFormResponsesRoute
   '/api/responses/$response/complete': typeof ApiResponsesResponseCompleteRoute
   '/api/responses/$response/disclosures': typeof ApiResponsesResponseDisclosuresRoute
+  '/api/responses/$response/feedback-preview': typeof ApiResponsesResponseFeedbackPreviewRoute
   '/api/responses/$response/progress': typeof ApiResponsesResponseProgressRoute
   '/f/$form/r/$response': typeof FFormRResponseRoute
   '/forms/$form/responses/$response': typeof FormsFormResponsesResponseRoute
@@ -299,6 +309,7 @@ export interface FileRouteTypes {
     | '/api/forms/$form/responses'
     | '/api/responses/$response/complete'
     | '/api/responses/$response/disclosures'
+    | '/api/responses/$response/feedback-preview'
     | '/api/responses/$response/progress'
     | '/f/$form/r/$response'
     | '/forms/$form/responses/$response'
@@ -327,6 +338,7 @@ export interface FileRouteTypes {
     | '/api/forms/$form/responses'
     | '/api/responses/$response/complete'
     | '/api/responses/$response/disclosures'
+    | '/api/responses/$response/feedback-preview'
     | '/api/responses/$response/progress'
     | '/f/$form/r/$response'
     | '/forms/$form/responses/$response'
@@ -357,6 +369,7 @@ export interface FileRouteTypes {
     | '/api/forms/$form/responses'
     | '/api/responses/$response/complete'
     | '/api/responses/$response/disclosures'
+    | '/api/responses/$response/feedback-preview'
     | '/api/responses/$response/progress'
     | '/f/$form/r/$response'
     | '/forms/$form/responses/$response'
@@ -550,6 +563,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiResponsesResponseDisclosuresRouteImport
       parentRoute: typeof ApiResponsesResponseRoute
     }
+    '/api/responses/$response/feedback-preview': {
+      id: '/api/responses/$response/feedback-preview'
+      path: '/feedback-preview'
+      fullPath: '/api/responses/$response/feedback-preview'
+      preLoaderRoute: typeof ApiResponsesResponseFeedbackPreviewRouteImport
+      parentRoute: typeof ApiResponsesResponseRoute
+    }
     '/api/responses/$response/progress': {
       id: '/api/responses/$response/progress'
       path: '/progress'
@@ -624,12 +644,15 @@ const FormsFormRouteWithChildren = FormsFormRoute._addFileChildren(
 interface ApiResponsesResponseRouteChildren {
   ApiResponsesResponseCompleteRoute: typeof ApiResponsesResponseCompleteRoute
   ApiResponsesResponseDisclosuresRoute: typeof ApiResponsesResponseDisclosuresRoute
+  ApiResponsesResponseFeedbackPreviewRoute: typeof ApiResponsesResponseFeedbackPreviewRoute
   ApiResponsesResponseProgressRoute: typeof ApiResponsesResponseProgressRoute
 }
 
 const ApiResponsesResponseRouteChildren: ApiResponsesResponseRouteChildren = {
   ApiResponsesResponseCompleteRoute: ApiResponsesResponseCompleteRoute,
   ApiResponsesResponseDisclosuresRoute: ApiResponsesResponseDisclosuresRoute,
+  ApiResponsesResponseFeedbackPreviewRoute:
+    ApiResponsesResponseFeedbackPreviewRoute,
   ApiResponsesResponseProgressRoute: ApiResponsesResponseProgressRoute,
 }
 

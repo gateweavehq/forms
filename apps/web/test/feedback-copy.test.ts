@@ -1,0 +1,407 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createDb, runBatch } from "../src/server/db";
+import {
+	completeStatements,
+	feedbackPreviewStatement,
+	withdrawStatements,
+} from "../src/server/statements";
+import { type Forms, startForms } from "./forms-worker";
+
+let forms: Forms;
+
+beforeAll(async () => {
+	forms = await startForms();
+});
+afterAll(() => forms.dispose());
+
+interface Started {
+	id: string;
+	secret: string;
+}
+
+const json = { "Content-Type": "application/json" };
+const bearer = ({ secret }: Started) => ({ Authorization: `Bearer ${secret}` });
+
+function post(path: string, body: unknown, started?: Started) {
+	return forms.fetch(path, {
+		method: "POST",
+		headers: { ...json, ...(started ? bearer(started) : {}) },
+		body: JSON.stringify(body),
+	});
+}
+
+async function start(): Promise<Started> {
+	const response = await post("/api/forms/home-baking/responses", {
+		device: "phone",
+		consent: true,
+	});
+	expect(response.status).toBe(201);
+	return (await response.json()) as Started;
+}
+
+async function save(started: Started, question: string, value: unknown) {
+	const saved = await post(
+		`/api/responses/${started.id}/progress`,
+		{ answer: { question, value, activeMs: 500 } },
+		started,
+	);
+	expect(saved.status).toBe(200);
+}
+
+const complete = (started: Started, body: Record<string, unknown> = {}) =>
+	post(`/api/responses/${started.id}/complete`, body, started);
+
+const preview = (started: Started, includeNote = true) =>
+	post(`/api/responses/${started.id}/feedback-preview`, { includeNote }, started);
+
+async function count(table: string, column: string, id: string): Promise<number> {
+	const row = await forms.db
+		.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column} = ?`)
+		.bind(id)
+		.first<{ n: number }>();
+	return row?.n ?? -1;
+}
+
+async function seedConnector(version = 1) {
+	await forms.db.prepare("DELETE FROM feedback_connector").run();
+	await forms.db
+		.prepare(
+			`INSERT INTO feedback_connector
+			(id, form_id, destination, audience, generation, measure_question_id, measure_kind,
+			note_question_id, context_json, version, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+		)
+		.bind(
+			"fixture-connector",
+			"home-baking",
+			"Track / Made-up product feedback",
+			"the made-up product team",
+			"fixture-generation",
+			"often",
+			"choice",
+			"comments",
+			JSON.stringify({ product: "forms", version: "fixture", route: "form", plan: "test" }),
+			version,
+		)
+		.run();
+}
+
+async function answerFeedback(started: Started, note = "The cards made this easy.") {
+	await save(started, "often", { option: "weekly" });
+	await save(started, "comments", note);
+}
+
+beforeEach(() => forms.db.prepare("DELETE FROM feedback_connector").run());
+
+describe("a server-held feedback copy", () => {
+	it("is unavailable without a connector and ordinary completion stays unchanged", async () => {
+		const started = await start();
+		await answerFeedback(started);
+		expect((await preview(started)).status).toBe(404);
+		expect((await complete(started)).status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+	});
+
+	it("writes no copy when completion does not choose one", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		expect(prepared.status).toBe(200);
+		expect((await complete(started)).status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+	});
+
+	it("freezes exactly the prepared projection with the completion, once across a retry", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		expect(prepared.status).toBe(200);
+		const shown = (await prepared.json()) as {
+			preview: string;
+			destination: string;
+			audience: string;
+			projection: Record<string, unknown>;
+		};
+		expect(shown.destination).toBe("Track / Made-up product feedback");
+		expect(shown.audience).toBe("the made-up product team");
+		expect(shown.projection).toEqual({
+			choice: "weekly",
+			note: "The cards made this easy.",
+			product: "forms",
+			version: "fixture",
+			route: "form",
+			plan: "test",
+		});
+		expect(JSON.stringify(shown)).not.toContain("fixture-generation");
+
+		const done = await complete(started, { feedbackPreview: shown.preview });
+		expect(done.status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(1);
+		const row = await forms.db
+			.prepare(
+				"SELECT payload_json, sent_at, delivery_id FROM feedback_outbox WHERE response_id = ?",
+			)
+			.bind(started.id)
+			.first<{ payload_json: string; sent_at: number; delivery_id: string }>();
+		const payload = JSON.parse(row?.payload_json ?? "{}") as Record<string, unknown>;
+		const { kind, generation, deliveryId, sentAt, ...projection } = payload;
+		expect(kind).toBe("feedback");
+		expect(generation).toBe("fixture-generation");
+		expect(deliveryId).toBe(row?.delivery_id);
+		expect(new Date(row?.sent_at ?? 0).toISOString()).toBe(sentAt);
+		expect(projection).toEqual(shown.projection);
+		for (const forbidden of ["responseId", "secret", "position", "activeMs", "email"]) {
+			expect(payload).not.toHaveProperty(forbidden);
+		}
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+
+		const before = row?.payload_json;
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(1);
+		expect(
+			await forms.db
+				.prepare("SELECT payload_json FROM feedback_outbox WHERE response_id = ?")
+				.bind(started.id)
+				.first("payload_json"),
+		).toBe(before);
+	});
+
+	it("is unavailable when connector configuration cannot produce a valid payload", async () => {
+		await seedConnector();
+		await forms.db.prepare("UPDATE feedback_connector SET context_json = 'not-json'").run();
+		const badContext = await start();
+		await answerFeedback(badContext);
+		expect((await preview(badContext)).status).toBe(409);
+
+		await forms.db
+			.prepare("UPDATE feedback_connector SET context_json = ?, measure_kind = 'other'")
+			.bind(JSON.stringify({ product: "forms", route: "form" }))
+			.run();
+		const badKind = await start();
+		await answerFeedback(badKind);
+		expect((await preview(badKind)).status).toBe(409);
+	});
+
+	it("refuses a note Track could not store unchanged", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started, "broken\0text");
+		const prepared = await preview(started);
+		expect(prepared.status).toBe(422);
+		expect(await prepared.json()).toMatchObject({ feedback: "note-malformed" });
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+	});
+
+	it("omits the note when it was not selected", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started, false);
+		expect(prepared.status).toBe(200);
+		const shown = (await prepared.json()) as {
+			preview: string;
+			includeNote: boolean;
+			projection: Record<string, unknown>;
+		};
+		expect(shown.includeNote).toBe(false);
+		expect(shown.projection).not.toHaveProperty("note");
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(200);
+		const payload = await forms.db
+			.prepare("SELECT payload_json FROM feedback_outbox WHERE response_id = ?")
+			.bind(started.id)
+			.first<{ payload_json: string }>();
+		expect(JSON.parse(payload?.payload_json ?? "{}")).not.toHaveProperty("note");
+	});
+
+	it("never projects a detached answer", async () => {
+		await seedConnector();
+		const detachedMeasure = await start();
+		await answerFeedback(detachedMeasure);
+		await forms.db.prepare("UPDATE feedback_connector SET measure_question_id = 'contact'").run();
+		expect((await preview(detachedMeasure)).status).toBe(409);
+
+		await forms.db
+			.prepare(
+				"UPDATE feedback_connector SET measure_question_id = 'often', note_question_id = 'email'",
+			)
+			.run();
+		expect((await preview(detachedMeasure)).status).toBe(409);
+		expect(await count("feedback_preview", "response_id", detachedMeasure.id)).toBe(0);
+	});
+
+	it("keeps only the latest preview for a response", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const first = (await (await preview(started)).json()) as { preview: string };
+		const second = (await (await preview(started)).json()) as { preview: string };
+		expect(second.preview).not.toBe(first.preview);
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(1);
+		expect((await complete(started, { feedbackPreview: first.preview })).status).toBe(409);
+		expect((await complete(started, { feedbackPreview: second.preview })).status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(1);
+	});
+
+	it("writes no preview when an answer save wins first", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const before = await forms.db
+			.prepare("SELECT definition_hash, answer_revision FROM response WHERE id = ?")
+			.bind(started.id)
+			.first<{ definition_hash: string; answer_revision: number }>();
+		await save(started, "often", { option: "monthly" });
+
+		const written = await runBatch(
+			createDb(forms.db),
+			feedbackPreviewStatement({
+				id: "losing-preview",
+				responseId: started.id,
+				formId: "home-baking",
+				connectorId: "fixture-connector",
+				connectorVersion: 1,
+				definitionHash: before?.definition_hash ?? "",
+				answerRevision: before?.answer_revision ?? -1,
+				includeNote: true,
+				projection: "{}",
+				now: Date.now(),
+			}),
+		);
+		expect(written).toEqual([0, 0]);
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+	});
+
+	it("refuses a preview after an answer save changes the reached revision", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		await save(started, "often", { option: "monthly" });
+
+		const done = await complete(started, { feedbackPreview: shown.preview });
+		expect(done.status).toBe(409);
+		expect(await done.json()).toMatchObject({ feedback: "stale" });
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+		expect(await count("response", "id", started.id)).toBe(1);
+		expect(
+			await forms.db
+				.prepare("SELECT completed_at FROM response WHERE id = ?")
+				.bind(started.id)
+				.first("completed_at"),
+		).toBeNull();
+	});
+
+	it("refuses a preview after the connector version changes", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		await forms.db.prepare("UPDATE feedback_connector SET version = 2").run();
+
+		const done = await complete(started, { feedbackPreview: shown.preview });
+		expect(done.status).toBe(409);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+		expect(
+			await forms.db
+				.prepare("SELECT completed_at FROM response WHERE id = ?")
+				.bind(started.id)
+				.first("completed_at"),
+		).toBeNull();
+	});
+
+	it("does not freeze authority Track would refuse", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		await forms.db.prepare("UPDATE feedback_connector SET generation = ''").run();
+
+		const done = await complete(started, { feedbackPreview: shown.preview });
+		expect(done.status).toBe(409);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+		expect(
+			await forms.db
+				.prepare("SELECT completed_at FROM response WHERE id = ?")
+				.bind(started.id)
+				.first("completed_at"),
+		).toBeNull();
+	});
+
+	it("lets concurrent completions finish once without duplicating the copy", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		const [shared, plain] = await Promise.all([
+			complete(started, { feedbackPreview: shown.preview }),
+			complete(started),
+		]);
+		expect([shared.status, plain.status]).toEqual([200, 200]);
+		expect(await count("response", "id", started.id)).toBe(1);
+		expect((await count("feedback_outbox", "response_id", started.id)) <= 1).toBe(true);
+	});
+
+	it("writes no copy when withdrawal wins before the completion batch", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		const state = await forms.db
+			.prepare("SELECT definition_hash, answer_revision FROM response WHERE id = ?")
+			.bind(started.id)
+			.first<{ definition_hash: string; answer_revision: number }>();
+		const db = createDb(forms.db);
+		const withdrawn = await runBatch(
+			db,
+			withdrawStatements({
+				responseId: started.id,
+				definitionHash: state?.definition_hash ?? "",
+				afterCompletion: true,
+			}),
+		);
+		expect(withdrawn.at(-1)).toBe(1);
+
+		const now = Date.now();
+		const finished = await runBatch(
+			db,
+			completeStatements(started.id, state?.answer_revision ?? -1, [], now, {
+				previewId: shown.preview,
+				definitionHash: state?.definition_hash ?? "",
+				formId: "home-baking",
+				outboxId: "losing-copy",
+				connectorId: "fixture-connector",
+				deliveryId: "losing-delivery",
+				sentAt: now,
+				payload: "{}",
+			}),
+		);
+		expect(finished).toEqual([0, 0, 0]);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+	});
+
+	it("removes an unclaimed copy when a finished response is withdrawn", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(1);
+
+		const withdrawn = await forms.fetch(`/api/responses/${started.id}`, {
+			method: "DELETE",
+			headers: bearer(started),
+		});
+		expect(withdrawn.status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+		expect(await count("response", "id", started.id)).toBe(0);
+	});
+});

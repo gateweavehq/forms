@@ -14,6 +14,8 @@ import {
 	answer,
 	definition as definitions,
 	detachedAnswer,
+	feedbackOutbox,
+	feedbackPreview,
 	form as forms,
 	response,
 	responseSave,
@@ -456,18 +458,16 @@ export async function deleteResponse(
 	row: FormRow,
 	responseId: string,
 ): Promise<boolean> {
-	// The answers go with it: `answer` and `response_save` refer to `response` with ON
-	// DELETE CASCADE, and the save marks are deleted by name as well.
-	const [, removed] = await db.batch([
-		db.delete(responseSave).where(
-			inArray(
-				responseSave.responseId,
-				db
-					.select({ id: response.id })
-					.from(response)
-					.where(and(eq(response.id, responseId), eq(response.formId, row.id))),
-			),
-		),
+	// `answer` refers to `response` with ON DELETE CASCADE. Everything else that names the
+	// response is deleted by name, so no database setting decides what remains.
+	const ids = db
+		.select({ id: response.id })
+		.from(response)
+		.where(and(eq(response.id, responseId), eq(response.formId, row.id)));
+	const [, , , removed] = await db.batch([
+		db.delete(responseSave).where(inArray(responseSave.responseId, ids)),
+		db.delete(feedbackOutbox).where(inArray(feedbackOutbox.responseId, ids)),
+		db.delete(feedbackPreview).where(inArray(feedbackPreview.responseId, ids)),
 		db.delete(response).where(and(eq(response.id, responseId), eq(response.formId, row.id))),
 	]);
 	return removed.meta.changes > 0;
@@ -502,20 +502,16 @@ export async function holdings(db: Database, row: FormRow) {
  * its definitions stay.
  */
 export async function deleteAllResponses(db: Database, row: FormRow): Promise<void> {
-	await allOrNothing(() =>
-		db.batch([
-			db
-				.delete(responseSave)
-				.where(
-					inArray(
-						responseSave.responseId,
-						db.select({ id: response.id }).from(response).where(eq(response.formId, row.id)),
-					),
-				),
+	await allOrNothing(() => {
+		const ids = db.select({ id: response.id }).from(response).where(eq(response.formId, row.id));
+		return db.batch([
+			db.delete(responseSave).where(inArray(responseSave.responseId, ids)),
+			db.delete(feedbackOutbox).where(inArray(feedbackOutbox.responseId, ids)),
+			db.delete(feedbackPreview).where(inArray(feedbackPreview.responseId, ids)),
 			db.delete(response).where(eq(response.formId, row.id)),
 			db.delete(detachedAnswer).where(eq(detachedAnswer.formId, row.id)),
-		]),
-	);
+		]);
+	});
 }
 
 /**

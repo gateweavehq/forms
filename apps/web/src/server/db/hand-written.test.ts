@@ -2,8 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	completeStatements,
 	deleteFormStatements,
 	entryStatements,
+	feedbackPreviewStatement,
 	keepApartStatement,
 	replaceDefinitionStatements,
 	type Statement,
@@ -196,7 +198,8 @@ describe("a statement written by hand", () => {
 	const marked = (name: string) => `${MARK}${name}`;
 
 	/** Each statement would be sent, and none has a value it was given in its text. */
-	function expectBound(statements: Statement[]) {
+	function expectBound(oneOrMore: Statement | Statement[]) {
+		const statements = Array.isArray(oneOrMore) ? oneOrMore : [oneOrMore];
 		expect(statements.length).toBeGreaterThan(0);
 		for (const statement of statements) {
 			expect(() => refuseValues(statement)).not.toThrow();
@@ -257,5 +260,42 @@ describe("a statement written by hand", () => {
 			);
 		}
 		expectBound(deleteFormStatements({ id: marked("form"), ownerId: marked("owner") }));
+		for (const copy of [
+			undefined,
+			{
+				previewId: marked("preview"),
+				definitionHash: marked("hash"),
+				formId: marked("form"),
+				outboxId: marked("outbox"),
+				connectorId: marked("connector"),
+				deliveryId: marked("delivery"),
+				sentAt: 1,
+				payload: marked("payload"),
+			},
+		]) {
+			expectBound(
+				completeStatements(
+					marked("response"),
+					1,
+					[{ questionId: marked("question"), itemId: marked("item") }],
+					1,
+					copy,
+				),
+			);
+		}
+		expectBound(
+			feedbackPreviewStatement({
+				id: marked("preview"),
+				responseId: marked("response"),
+				formId: marked("form"),
+				connectorId: marked("connector"),
+				connectorVersion: 1,
+				definitionHash: marked("hash"),
+				answerRevision: 1,
+				includeNote: true,
+				projection: marked("projection"),
+				now: 1,
+			}),
+		);
 	});
 });
