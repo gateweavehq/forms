@@ -16,7 +16,9 @@ deployment stores, and what deleting does, is in [data.md](data.md).
 | `FORMS_DEMO`              | Never for self-hosting. `"1"` is Gateweave's public demo switch                                                   |
 | `FORMS_PRIVATE_ENTRY`     | Optional. `"1"` lets owners switch an open form to private entry                                                  |
 | `FORMS_RESPONDENT_ORIGIN` | Optional. A distinct Forms origin for registered product embeds. Requires `BETTER_AUTH_URL` for the owner origin. |
-| `TURNSTILE_*`             | The demo's Turnstile settings. Not used outside it                                                                |
+| `TURNSTILE_SITE_KEY`      | Public key of the demo's Turnstile widget                                                                         |
+| `TURNSTILE_SECRET_KEY`    | Secret key for the same Turnstile widget                                                                          |
+| `TURNSTILE_HOSTNAME`      | Hostname where the demo's Turnstile token must have been issued                                                   |
 
 Set `BETTER_AUTH_URL` and `SIGN_UP_ALLOW` on anything that is reachable from outside. Without
 `SIGN_UP_ALLOW`, anyone who reaches the server can make an account and bring forms in. No email

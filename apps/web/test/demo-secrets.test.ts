@@ -33,6 +33,17 @@ describe("the demo deploy's secret check", () => {
 		expect(result.stderr).toContain("Start fails closed");
 	});
 
+	it.each(["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"])(
+		"fails closed when only %s exists",
+		(present) => {
+			const result = check(["BETTER_AUTH_SECRET", present]);
+			expect(result.status).toBe(1);
+			expect(result.stderr).toBe(
+				`The demo Worker has ${present} but not ${present === "TURNSTILE_SITE_KEY" ? "TURNSTILE_SECRET_KEY" : "TURNSTILE_SITE_KEY"}; set both Turnstile secrets or neither.\n`,
+			);
+		},
+	);
+
 	it("accepts a demo that has its secrets", () => {
 		expect(check(["BETTER_AUTH_SECRET", "TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"]).status).toBe(
 			0,
