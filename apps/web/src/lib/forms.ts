@@ -12,15 +12,19 @@ export const getForm = createServerFn({ method: "GET" })
 	.handler(async ({ data: id }) => {
 		const { findForm } = await import("#/server/forms");
 		const { turnstileSiteKey } = await import("#/server/demo");
+		const { embedOrigins } = await import("#/server/embed");
 		const form = await findForm(id);
 		if (!form) return null;
+		const origins = embedOrigins() ?? null;
 		if (form.state === "draft")
-			return { state: form.state, definition: null, turnstileSiteKey: null };
+			return { state: form.state, definition: null, turnstileSiteKey: null, origins };
 		if (form.entryMode === "by-link")
-			return { state: "restricted" as const, definition: null, turnstileSiteKey: null };
+			return { state: "restricted" as const, definition: null, turnstileSiteKey: null, origins };
 		return {
 			state: form.state,
 			definition: form.definition,
+			version: form.hash,
+			origins,
 			turnstileSiteKey: turnstileSiteKey() ?? null,
 		};
 	});
@@ -70,6 +74,7 @@ export const getStored = createServerFn({ method: "GET" })
 			controller: definition.controller ?? null,
 			withdrawal: withdrawalOf(definition),
 			keepsApart: detachedQuestions(definition).length > 0,
+			embed: definition.embed ?? null,
 			feedback: await hasFeedbackConnector(definition.id),
 			columns: storedColumns(),
 			historyDays: HISTORY_DAYS,

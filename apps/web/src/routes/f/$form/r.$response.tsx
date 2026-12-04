@@ -9,7 +9,7 @@ export const Route = createFileRoute("/f/$form/r/$response")({
 
 function ResponsePage() {
 	const { response, form: formId } = Route.useParams();
-	const { definition } = form.useLoaderData();
+	const { definition, origins } = form.useLoaderData();
 	// Keyed by the response, so that opening another one starts from its own answers.
 	return (
 		<Runner
@@ -17,6 +17,7 @@ function ResponsePage() {
 			definition={definition ?? undefined}
 			formId={formId}
 			responseId={response}
+			resumeOrigin={origins?.owner}
 		/>
 	);
 }

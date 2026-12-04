@@ -6,6 +6,15 @@
 		"name": "Made-up Bread Study, Example Institute",
 		"contact": "bread-study@example.org"
 	},
+	"embed": {
+		"origin": "http://localhost:4771",
+		"context": {
+			"product": ["bread-lab"],
+			"publicVersion": ["v1"],
+			"publicRoute": ["/recipes", "/plans"],
+			"planCategory": ["free", "pro"]
+		}
+	},
 	"consent": {
 		"title": "Before you start",
 		"text": [

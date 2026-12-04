@@ -103,6 +103,28 @@ The report says what the source held, what each section became and what was chan
 
 ## The app (`apps/web`)
 
+### Embedded respondent origin
+
+An optional `FORMS_RESPONDENT_ORIGIN` and the owner `BETTER_AUTH_URL` split one Worker by exact
+origin in `server.ts`. The respondent origin exposes registered `/f/<id>` documents, their
+respondent APIs and static assets. It refuses auth, owner routes and TanStack server function
+addresses before the router, even with forged cookies. The published definition's `embed.origin`
+is the single exact ancestor allowed for that form's respondent documents; the rest retain
+`frame-ancestors 'none'`. The iframe and response CSP both require scripts, same origin and forms
+only. That leaves top navigation, popups and downloads outside the sandbox. Documents and errors
+are private and no-store, and the host registration grants no API CORS.
+
+The host's loader is a movable module at `embed/loader.mjs`. It creates an entry, a direct public
+link on the owner origin and the iframe after the host's initial content. Version 1 messages
+carry ready, size, close and declared context. Both sides check the sender window and exact
+origin. A nonce ties each ready and context exchange to the current document. After a disclosure
+page the loader responds with the same context it copied at mount. The form displays the first
+valid context before Start and saves it with the response. Every respondent-origin Start checks
+the published definition and live embed registration in the guarded write, including direct
+iframes that send no context. The same consent, stored-data, answer and withdrawal controls
+serve ordinary and embedded entry. The private address shown inside the form uses the owner
+origin so an issued response can still be opened when the embed registration changes.
+
 ### Pages
 
 | Address                           | What it is                                                      |

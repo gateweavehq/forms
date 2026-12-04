@@ -2,7 +2,7 @@ import { createFileRoute, Link, notFound, useLocation } from "@tanstack/react-ro
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Contact } from "#/components/about-form";
-import { LiveButton } from "#/components/live-button";
+import { DisclosurePrint } from "#/components/disclosure-print";
 import { Notice } from "#/components/notice";
 import { loadDisclosures } from "#/lib/client";
 import { getStored } from "#/lib/forms";
@@ -75,7 +75,8 @@ function StoredContent({
 }: {
 	found: NonNullable<Awaited<ReturnType<typeof loadDisclosures>>>;
 }) {
-	const { title, controller, withdrawal, keepsApart, feedback, columns, historyDays } = found;
+	const { title, controller, withdrawal, keepsApart, feedback, columns, historyDays, embed } =
+		found;
 	const hash = useLocation({ select: (location) => location.hash });
 	const [fragment, setFragment] = useState<string>();
 	useEffect(() => setFragment(hash), [hash]);
@@ -89,6 +90,24 @@ function StoredContent({
 			</header>
 			<p>{t.lead}</p>
 			<p>{t.entry}</p>
+			{embed && (
+				<section className="flex flex-col gap-2">
+					<h2 className={heading}>{t.embedTitle}</h2>
+					<p>{t.embed}</p>
+					<ul className="list-disc pl-5">
+						{Object.entries(embed.context).map(
+							([key, values]) =>
+								values &&
+								values.length > 0 && (
+									<li key={key}>
+										{strings.embed.fields[key as keyof typeof strings.embed.fields]}:{" "}
+										{values.join(", ")}
+									</li>
+								),
+						)}
+					</ul>
+				</section>
+			)}
 
 			<section className="flex flex-col gap-2">
 				<h2 className={heading}>{t.controllerTitle}</h2>
@@ -174,7 +193,7 @@ function StoredContent({
 
 			{/* What is on paper needs no buttons. */}
 			<div className="flex flex-wrap items-center gap-4 print:hidden">
-				<LiveButton onClick={() => window.print()}>{t.print}</LiveButton>
+				<DisclosurePrint label={t.print} />
 				{privateLink ? (
 					<a
 						href={`/f/${encodeURIComponent(form)}/r/${privateLink[1]}#${privateLink[2]}`}

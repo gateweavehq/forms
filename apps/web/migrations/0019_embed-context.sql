@@ -1,0 +1,1 @@
+ALTER TABLE `response` ADD `embed_context` text;

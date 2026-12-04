@@ -13,6 +13,7 @@ export {
 	withAnswer,
 } from "./answers";
 export {
+	acceptedEmbedContext,
 	type Block,
 	type Consent,
 	type Controller,
@@ -22,6 +23,8 @@ export {
 	type Definition,
 	type DefinitionInput,
 	definitionSchema,
+	type EmbedContext,
+	embedContextSchema,
 	type Group,
 	type Item,
 	idSchema,

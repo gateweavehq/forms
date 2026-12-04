@@ -4,6 +4,8 @@ declare namespace Cloudflare {
 	interface Env {
 		/** Public URL of the app. Inferred from the request when unset. */
 		BETTER_AUTH_URL?: string;
+		/** Distinct public origin used only for embedded respondent pages and APIs. */
+		FORMS_RESPONDENT_ORIGIN?: string;
 		/**
 		 * Who may make an account: whole addresses, separated by commas. Anyone when unset. An
 		 * entry that names a domain is ignored. See src/lib/sign-up-allow.ts.

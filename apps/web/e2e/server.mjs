@@ -20,7 +20,7 @@ rmSync(state, { recursive: true, force: true });
 // left alone.
 writeFileSync(
 	resolve(root, "dist/server/.dev.vars"),
-	`BETTER_AUTH_SECRET=${randomBytes(32).toString("hex")}\n`,
+	`BETTER_AUTH_SECRET=${randomBytes(32).toString("hex")}\nBETTER_AUTH_URL=http://localhost:${port}\nFORMS_RESPONDENT_ORIGIN=http://127.0.0.1:${port}\n`,
 );
 
 // Run the tools with this Node, not through a shell: Playwright stops the server by killing this
@@ -39,9 +39,17 @@ const server = spawn(
 	process.execPath,
 	[
 		resolve(root, "node_modules/vite/bin/vite.js"),
-		...["preview", "--port", String(port), "--strictPort"],
+		...["preview", "--host", "0.0.0.0", "--port", String(port), "--strictPort"],
 	],
-	{ stdio: "inherit", env: { ...process.env, FORMS_STATE_DIR: state } },
+	{
+		stdio: "inherit",
+		env: {
+			...process.env,
+			FORMS_STATE_DIR: state,
+			BETTER_AUTH_URL: `http://localhost:${port}`,
+			FORMS_RESPONDENT_ORIGIN: `http://127.0.0.1:${port}`,
+		},
+	},
 );
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
 server.on("exit", (code) => process.exit(code ?? 0));

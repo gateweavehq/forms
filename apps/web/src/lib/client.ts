@@ -49,6 +49,7 @@ const disclosureSchema = z.object({
 	controller: z.object({ name: z.string(), contact: z.string() }).nullable(),
 	withdrawal: z.enum(["until-closed", "until-complete"]),
 	keepsApart: z.boolean(),
+	embed: definitionSchema.shape.embed.nullable(),
 	feedback: z.boolean(),
 	columns: z.object({
 		response: z.array(z.string()),
@@ -210,6 +211,7 @@ export async function startResponse(
 	consent: boolean,
 	turnstile?: string,
 	review?: ReviewedEntry,
+	embed?: { version: string; context?: Record<string, string> },
 ): Promise<Started> {
 	const path = `/api/forms/${encodeURIComponent(formId)}/responses`;
 	return startedSchema.parse(
@@ -221,7 +223,11 @@ export async function startResponse(
 				...(turnstile ? { turnstile } : {}),
 			},
 			review?.token,
-			review ? { "X-Form-Version": review.version } : undefined,
+			{
+				...(review ? { "X-Form-Version": review.version } : {}),
+				...(embed ? { "X-Embed-Version": embed.version } : {}),
+				...(embed?.context ? { "X-Embed-Context": JSON.stringify(embed.context) } : {}),
+			},
 		),
 	);
 }

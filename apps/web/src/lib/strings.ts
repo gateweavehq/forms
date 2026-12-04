@@ -4,6 +4,17 @@
  */
 export const strings = {
 	product: "Gateweave Forms",
+	embed: {
+		purpose:
+			"This form may keep the public product details below with your answers. They help its controller understand where feedback was invited. No answer or private return link is sent to the page around this form.",
+		close: "Close feedback",
+		fields: {
+			product: "Product",
+			publicVersion: "Public version",
+			publicRoute: "Public page or route",
+			planCategory: "Plan category",
+		},
+	},
 	tagline: "Long surveys that people finish.",
 	demo: {
 		banner: "Made-up forms, answers deleted after a day.",
@@ -407,6 +418,9 @@ export const strings = {
 		lead: "This page lists everything the server keeps when you answer this form. It is made from the server's own list of what it stores, so nothing is kept that is not named here.",
 		entry:
 			"The owner can require a private entry link. The link's codes stay after # in your browser's address and go to the server only in an authorization header. The server stores seals for entry and optional contact, tied to this form and its wording, never the clear codes. Entry links expire after seven days or sooner if the owner rotates or revokes one. A response already started can continue and be taken back with its own separate code.",
+		embed:
+			"When opened inside a registered product, the product may send only the public values this form declares. Forms checks them and fixes the accepted values when you press Start. They are stored with this response. The product receives readiness, size and close messages only; it receives no answers, contact details or private return link. No feedback is dispatched from Forms by this feature.",
+		embedTitle: "Public product context",
 		controllerTitle: "Who runs this form",
 		controllerBody:
 			"They decide what the answers are used for, and they are who to ask about yours.",
@@ -444,6 +458,8 @@ export const strings = {
 					"A seal that proves the long code at the end of your address, without being that code. The code itself is only in your address.",
 				device:
 					"Whether you started on a phone, a tablet or a desk screen, judged by the width of the window.",
+				embedContext:
+					"The accepted public product, public version, public route and plan category values, when this response started in a registered embed. Empty for an ordinary link. These values stay with this response and are not dispatched by Forms.",
 				position: "Which card you are on, so that you can continue on another device.",
 				createdAt: "When you started.",
 				updatedAt:

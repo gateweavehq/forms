@@ -6,6 +6,7 @@ import {
 	definitionSchema,
 	detachedQuestions,
 	detachedQuestionsShown,
+	type EmbedContext,
 	isAnswered,
 	isChoices,
 	placesOf,
@@ -60,6 +61,7 @@ export async function createResponse(
 	db: Database,
 	form: Form,
 	device: Device,
+	embed?: { context?: EmbedContext; origin: string },
 ): Promise<{ id: string; secret: string }> {
 	const id = randomToken(12);
 	const secret = randomToken(32);
@@ -79,6 +81,7 @@ export async function createResponse(
 				answersVersion: ANSWERS_VERSION,
 				secretSeal: seal,
 				device,
+				embedContext: embed?.context ? JSON.stringify(embed.context) : null,
 				createdAt: now,
 				updatedAt: now,
 			}),
@@ -98,6 +101,8 @@ export async function createResponse(
 			answersVersion: ANSWERS_VERSION,
 			seal,
 			device,
+			embedContext: embed?.context ? JSON.stringify(embed.context) : null,
+			embedOrigin: embed?.origin,
 			now,
 			entryMode: form.entryMode,
 			entrySeal: form.entrySeal,

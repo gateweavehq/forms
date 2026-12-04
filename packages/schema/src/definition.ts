@@ -199,6 +199,50 @@ export const controllerSchema = z.strictObject({
  */
 export const withdrawalSchema = z.enum(["until-closed", "until-complete"]);
 
+/** Exact public values a product may offer to an embedded respondent. */
+const embedValues = z
+	.array(
+		z
+			.string()
+			.min(1)
+			.max(64)
+			.regex(/^[a-zA-Z0-9_/-]+$/),
+	)
+	.max(32);
+export const embedSchema = z.strictObject({
+	origin: z
+		.string()
+		.max(255)
+		.regex(/^(?:https:\/\/[a-z0-9.-]+|http:\/\/(?:localhost|127\.0\.0\.1))(?::[0-9]{1,5})?$/),
+	context: z.strictObject({
+		product: embedValues.optional(),
+		publicVersion: embedValues.optional(),
+		publicRoute: embedValues.optional(),
+		planCategory: embedValues.optional(),
+	}),
+});
+
+export const embedContextSchema = z.strictObject({
+	product: z.string().min(1).max(64).optional(),
+	publicVersion: z.string().min(1).max(64).optional(),
+	publicRoute: z.string().min(1).max(64).optional(),
+	planCategory: z.string().min(1).max(64).optional(),
+});
+
+export type EmbedContext = z.infer<typeof embedContextSchema>;
+
+export function acceptedEmbedContext(
+	definition: Pick<Definition, "embed">,
+	value: unknown,
+): EmbedContext | undefined {
+	const parsed = embedContextSchema.safeParse(value);
+	if (!parsed.success || !definition.embed) return undefined;
+	for (const [key, given] of Object.entries(parsed.data)) {
+		if (!definition.embed.context[key as keyof EmbedContext]?.includes(given)) return undefined;
+	}
+	return parsed.data;
+}
+
 /** What a definition that does not say gets: the rule that leaves the person more. */
 export const DEFAULT_WITHDRAWAL = "until-closed" satisfies z.infer<typeof withdrawalSchema>;
 
@@ -226,6 +270,8 @@ export const definitionSchema = z.strictObject({
 	withdrawal: withdrawalSchema.optional(),
 	/** Shown before any question, when the form has one. Nothing is stored until it is given. */
 	consent: consentSchema.optional(),
+	/** The one host origin and public context values allowed for this published definition. */
+	embed: embedSchema.optional(),
 	sections: z.array(sectionSchema).min(1),
 	end: endSchema.optional(),
 });

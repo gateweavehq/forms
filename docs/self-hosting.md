@@ -7,17 +7,18 @@ deployment stores, and what deleting does, is in [data.md](data.md).
 
 ## Settings
 
-| Name                   | What it does                                                                 |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET`   | Required secret. Signs the sessions of the people who run forms              |
-| `BETTER_AUTH_URL`      | Optional. The app's own URL, which requests that change something must match |
-| `SIGN_UP_ALLOW`        | Optional. Who may make an account: whole addresses, comma-separated          |
-| `FORMS_EXAMPLES`       | Never on a deployment. `"1"` serves the made-up forms in `examples/`         |
-| `FORMS_DEMO`           | Never for self-hosting. `"1"` is Gateweave's public demo switch              |
-| `FORMS_PRIVATE_ENTRY`  | Optional. `"1"` lets owners switch an open form to private entry             |
-| `TURNSTILE_SITE_KEY`   | Public key of the demo's Turnstile widget                                    |
-| `TURNSTILE_SECRET_KEY` | Secret key for the same Turnstile widget                                     |
-| `TURNSTILE_HOSTNAME`   | Hostname where the demo's Turnstile token must have been issued              |
+| Name                      | What it does                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`      | Required secret. Signs the sessions of the people who run forms                                                   |
+| `BETTER_AUTH_URL`         | Optional. The app's own URL, which requests that change something must match                                      |
+| `SIGN_UP_ALLOW`           | Optional. Who may make an account: whole addresses, comma-separated                                               |
+| `FORMS_EXAMPLES`          | Never on a deployment. `"1"` serves the made-up forms in `examples/`                                              |
+| `FORMS_DEMO`              | Never for self-hosting. `"1"` is Gateweave's public demo switch                                                   |
+| `FORMS_PRIVATE_ENTRY`     | Optional. `"1"` lets owners switch an open form to private entry                                                  |
+| `FORMS_RESPONDENT_ORIGIN` | Optional. A distinct Forms origin for registered product embeds. Requires `BETTER_AUTH_URL` for the owner origin. |
+| `TURNSTILE_SITE_KEY`      | Public key of the demo's Turnstile widget                                                                         |
+| `TURNSTILE_SECRET_KEY`    | Secret key for the same Turnstile widget                                                                          |
+| `TURNSTILE_HOSTNAME`      | Hostname where the demo's Turnstile token must have been issued                                                   |
 
 Set `BETTER_AUTH_URL` and `SIGN_UP_ALLOW` on anything that is reachable from outside. Without
 `SIGN_UP_ALLOW`, anyone who reaches the server can make an account and bring forms in. No email
@@ -120,6 +121,42 @@ on a running version to stop further conversions while preserving existing priva
 The Wrangler config disables [Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/).
 Check that any older Version URLs and aliases are unreachable before activation. They can serve an
 older Worker against its configured database even after your main address runs newer code.
+
+### Embedding a public form
+
+Route a second, distinct origin to the same Worker and set `FORMS_RESPONDENT_ORIGIN` to that
+origin and `BETTER_AUTH_URL` to the owner origin. Both values must be exact origins, with scheme,
+host and optional port. Use HTTPS, with HTTP allowed on loopback for local development. A Worker
+with an invalid configured origin pair refuses requests. A published definition opts in with
+`embed.origin`, the exact product host origin, and `embed.context`, lists of public values for `product`,
+`publicVersion`, `publicRoute` and `planCategory`. A form without both the respondent origin and
+this registration has no embed entry. A registration equal to the respondent origin is refused.
+To remove an origin split, detach the respondent hostname from the Worker before clearing
+`FORMS_RESPONDENT_ORIGIN`.
+
+The product serves `embed/loader.mjs` from its own build or a pinned self-hosted copy, after its
+initial content. It mounts a compact entry, a direct public link and an iframe at
+`<respondent-origin>/embed/<form-id>`. Pass `respondentOrigin` as `FORMS_RESPONDENT_ORIGIN` and
+`publicOrigin` as `BETTER_AUTH_URL` to `mountFormsFeedback`. A product may also create an iframe with
+`sandbox="allow-scripts allow-same-origin allow-forms"`. Forms enforces the same sandbox in its
+CSP. The product host must permit the respondent origin in its own `frame-src`. The Forms page
+names only the exact registered host in `frame-ancestors`; a foreign outer frame also blocks it.
+The owner origin retains auth, `/forms`, `/account`, `/api/owner` and `/_serverFn`; the respondent
+origin refuses those paths before routing and never sets an account cookie. API responses do not
+grant CORS to the product host. The fallback link opens the public `/f/<id>` entry on the owner
+origin with no fragment. Printable disclosures are available from that standalone form.
+
+The iframe and loader exchange only version 1 `ready`, `context`, `size` and `close` messages,
+checking both origin and source window. Forms accepts context only from values declared in the
+published definition, fixes the first accepted set when Start is pressed and stores it with the
+response. For hosts implementing the messages themselves, echo the ready message's `nonce` in
+the context reply and reuse the same public values when returning from a disclosure. The loader
+keeps those values at mount. The private return link is shown inside Forms and opens on the
+owner origin. Forms does not dispatch feedback to a product in this release.
+
+Before enabling embedding for a demo, register both hostnames on its Turnstile widget. Siteverify
+must return the respondent hostname for a Start on the respondent origin. An ordinary demo
+Start still expects `TURNSTILE_HOSTNAME`.
 
 ## Rate limits at Cloudflare's edge
 

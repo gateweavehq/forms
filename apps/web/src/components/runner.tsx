@@ -59,10 +59,12 @@ export function Runner({
 	definition,
 	formId,
 	responseId,
+	resumeOrigin,
 }: {
 	definition?: Definition;
 	formId: string;
 	responseId: string;
+	resumeOrigin?: string;
 }) {
 	const [opened, setOpened] = useState<Opened>({ state: "loading" });
 	const [attempt, setAttempt] = useState(0);
@@ -149,6 +151,7 @@ export function Runner({
 					// says today: its answers were given to those questions.
 					definition={(opened.response.definition ?? definition) as Definition}
 					responseId={responseId}
+					resumeOrigin={resumeOrigin}
 					secret={opened.secret}
 					initial={opened.response}
 				/>
@@ -159,11 +162,13 @@ export function Runner({
 function Answering({
 	definition,
 	responseId,
+	resumeOrigin,
 	secret,
 	initial,
 }: {
 	definition: Definition;
 	responseId: string;
+	resumeOrigin?: string;
 	secret: string;
 	initial: ResponseState;
 }) {
@@ -507,6 +512,7 @@ function Answering({
 						autoAdvance={hasRepeat ? { on: autoAdvance, set: chooseAutoAdvance } : undefined}
 						formId={definition.id}
 						responseId={responseId}
+						resumeOrigin={resumeOrigin}
 						secret={secret}
 						version={initial.version}
 						hasConsent={definition.consent !== undefined}

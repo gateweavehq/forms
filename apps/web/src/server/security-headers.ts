@@ -9,10 +9,10 @@ export function newNonce(): string {
  * wrote and collects what a respondent types, so a script from elsewhere could read answers as
  * they are given.
  *
- * Nothing may frame a page yet. Embedding a form in another site is planned, with a list of
- * allowed sites per form, and that list is what will go into `frame-ancestors` then.
+ * A registered respondent page can be framed by its one published host origin. The same
+ * sandbox is enforced here even when a host omits the iframe attribute.
  */
-export function contentSecurityPolicy(nonce: string, turnstile = false): string {
+export function contentSecurityPolicy(nonce: string, turnstile = false, host?: string): string {
 	const cloudflare = "https://challenges.cloudflare.com";
 	return [
 		"default-src 'none'",
@@ -22,7 +22,8 @@ export function contentSecurityPolicy(nonce: string, turnstile = false): string 
 		"font-src 'self'",
 		`connect-src 'self'${turnstile ? ` ${cloudflare}` : ""}`,
 		...(turnstile ? [`frame-src ${cloudflare}`] : []),
-		"frame-ancestors 'none'",
+		`frame-ancestors ${host ?? "'none'"}`,
+		...(host ? ["sandbox allow-scripts allow-same-origin allow-forms"] : []),
 		"base-uri 'none'",
 		"form-action 'self'",
 	].join("; ");
@@ -34,6 +35,7 @@ export function withSecurityHeaders(
 	response: Response,
 	nonce: string,
 	turnstile = false,
+	host?: string,
 ): Response {
 	const secured = new Response(response.body, response);
 	const { headers } = secured;
@@ -51,9 +53,9 @@ export function withSecurityHeaders(
 		headers.get("Content-Type")?.startsWith("text/html") &&
 		!headers.has("Content-Security-Policy")
 	) {
-		headers.set("Content-Security-Policy", contentSecurityPolicy(nonce, turnstile));
-		// For browsers that predate `frame-ancestors`.
-		headers.set("X-Frame-Options", "DENY");
+		headers.set("Content-Security-Policy", contentSecurityPolicy(nonce, turnstile, host));
+		if (host) headers.delete("X-Frame-Options");
+		else headers.set("X-Frame-Options", "DENY");
 		// The page carries this response's nonce.
 		headers.set("Cache-Control", "private, no-store");
 	}

@@ -1,4 +1,9 @@
-import { type Definition, withdrawalOf } from "@gateweave/forms-schema";
+import {
+	acceptedEmbedContext,
+	type Definition,
+	type EmbedContext,
+	withdrawalOf,
+} from "@gateweave/forms-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { RequestFailed, type ReviewedEntry, startResponse } from "#/lib/client";
@@ -27,6 +32,8 @@ export function StartPage({
 	closed = false,
 	turnstileSiteKey,
 	review,
+	embedVersion,
+	respondentOrigin,
 }: {
 	definition: Definition;
 	/** The form takes no new responses. One already begun on this device can still be finished. */
@@ -34,6 +41,8 @@ export function StartPage({
 	/** The demo's Turnstile key. Where it is set, Start waits for the token it makes. */
 	turnstileSiteKey?: string | null;
 	review?: ReviewedEntry;
+	embedVersion?: string;
+	respondentOrigin?: string;
 }) {
 	const navigate = useNavigate();
 	const { consent } = definition;
@@ -48,6 +57,46 @@ export function StartPage({
 	const [turnstileFailed, setTurnstileFailed] = useState(false);
 	const box = useRef<HTMLInputElement>(null);
 	const problemId = useId();
+	const [embedded, setEmbedded] = useState(false);
+	const [context, setContext] = useState<EmbedContext>();
+	const accepted = useRef<EmbedContext | undefined>(undefined);
+	const frozen = useRef(false);
+	const surface = useRef<HTMLElement>(null);
+
+	useEffect(() => {
+		if (
+			!definition.embed ||
+			window.location.origin !== respondentOrigin ||
+			window.parent === window
+		)
+			return;
+		setEmbedded(true);
+		const host = definition.embed.origin;
+		const parent = window.parent;
+		const nonce = crypto.randomUUID();
+		const receive = (event: MessageEvent) => {
+			if (event.source !== parent || event.origin !== host || frozen.current || accepted.current)
+				return;
+			if (event.data?.version !== 1 || event.data?.type !== "context" || event.data.nonce !== nonce)
+				return;
+			const value = acceptedEmbedContext(definition, event.data.context);
+			if (!value) return;
+			accepted.current = value;
+			setContext(value);
+		};
+		window.addEventListener("message", receive);
+		parent.postMessage({ version: 1, type: "ready", nonce }, host);
+		const observer = new ResizeObserver(() => {
+			const height = Math.ceil(surface.current?.scrollHeight ?? 0);
+			if (height > 0)
+				parent.postMessage({ version: 1, type: "size", height: Math.min(height, 2400) }, host);
+		});
+		if (surface.current) observer.observe(surface.current);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("message", receive);
+		};
+	}, [definition, respondentOrigin]);
 
 	// Read after the page has loaded: the server does not know what this browser remembers.
 	useEffect(() => {
@@ -55,12 +104,19 @@ export function StartPage({
 		setReady(true);
 	}, [definition.id]);
 
-	const open = (response: SavedResponse) =>
-		navigate({
+	const open = (response: SavedResponse) => {
+		if (window.location.origin === respondentOrigin) {
+			window.location.assign(
+				`/f/${encodeURIComponent(definition.id)}/r/${response.id}#${response.secret}`,
+			);
+			return;
+		}
+		return navigate({
 			to: "/f/$form/r/$response",
 			params: { form: definition.id, response: response.id },
 			hash: response.secret,
 		});
+	};
 
 	const start = async (event: FormEvent) => {
 		event.preventDefault();
@@ -78,6 +134,7 @@ export function StartPage({
 			return;
 		}
 		setStarting(true);
+		frozen.current = true;
 		setProblem(undefined);
 		try {
 			const started = await startResponse(
@@ -86,6 +143,9 @@ export function StartPage({
 				consent !== undefined,
 				turnstileToken,
 				review,
+				window.location.origin === respondentOrigin && embedVersion
+					? { version: embedVersion, context }
+					: undefined,
 			);
 			rememberResponse(definition.id, started);
 			await open(started);
@@ -114,13 +174,39 @@ export function StartPage({
 	// thumb is on a phone, whichever hand holds it, so its buttons take the bar's whole width.
 	return (
 		<div className="min-h-svh overflow-x-clip bg-page">
-			<main className="mx-auto flex min-h-svh w-full max-w-xl flex-col px-2 pt-2 sm:px-6 sm:py-10">
+			<main
+				ref={surface}
+				className="mx-auto flex min-h-svh w-full max-w-xl flex-col px-2 pt-2 sm:px-6 sm:py-10"
+			>
 				<form className="flex flex-1 flex-col" onSubmit={start} noValidate>
 					{/* A page with little on it stands in the middle of a phone, not in its top corner. */}
 					<div className="my-auto flex flex-col gap-5 rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:my-0 sm:gap-6 sm:p-8">
 						<h1 className="text-3xl font-semibold tracking-tight text-balance break-words">
 							{definition.title}
 						</h1>
+						{embedded && (
+							<section className="flex flex-col gap-2 rounded-lg bg-accent p-3 text-sm">
+								<p>{strings.embed.purpose}</p>
+								{context &&
+									Object.entries(context).map(([key, value]) => (
+										<p key={key} className="break-words">
+											{strings.embed.fields[key as keyof EmbedContext]}: {value}
+										</p>
+									))}
+								<button
+									type="button"
+									className="min-h-11 self-start underline"
+									onClick={() =>
+										window.parent.postMessage(
+											{ version: 1, type: "close" },
+											definition.embed?.origin ?? "",
+										)
+									}
+								>
+									{strings.embed.close}
+								</button>
+							</section>
+						)}
 						{saved && (
 							<section className="flex flex-col gap-1 rounded-lg bg-accent px-4 py-3">
 								<h2 className="font-semibold">{strings.start.resumeTitle}</h2>
@@ -150,7 +236,7 @@ export function StartPage({
 								<RichTextView text={consent.text} />
 								<a
 									href={consentAddress(definition.id)}
-									target="_blank"
+									target={embedded ? "_self" : "_blank"}
 									rel="noopener"
 									className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline underline-offset-4"
 								>
