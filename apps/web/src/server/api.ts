@@ -7,7 +7,8 @@ import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
 import { detachedCapability } from "./db/schema";
 import { demoMode, turnstileSiteKey } from "./demo";
-import { findForm, findPublicVersion } from "./forms";
+import { prepareFeedbackPreview } from "./feedback";
+import { findForm, findPublicVersion, hasFeedbackConnector } from "./forms";
 import {
 	completeResponse,
 	createResponse,
@@ -72,6 +73,12 @@ const DETACHED_SAVE_HEADER = "X-Detached-Save";
 
 const detachedBody = z.strictObject({ answers: z.record(z.string().max(64), z.unknown()) });
 
+const feedbackPreviewBody = z.strictObject({ includeNote: z.boolean() });
+const completeBody = z.strictObject({
+	/** A server-held preview id. Its absence is the explicit no-copy completion path. */
+	feedbackPreview: z.string().min(1).max(64).optional(),
+});
+
 function json(body: unknown, status = 200): Response {
 	// Answers are one person's, and a response's state changes with every tap.
 	return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -106,6 +113,24 @@ async function readBody<Shape>(request: Request, schema: z.ZodType<Shape>): Prom
 	const parsed = schema.safeParse(data);
 	if (!parsed.success) throw new Refusal(400, "This is not what this address takes.");
 	return parsed.data;
+}
+
+/** Completion takes no body for the explicit no-copy path, or strict JSON when a copy is chosen. */
+async function readCompleteBody(request: Request): Promise<z.infer<typeof completeBody>> {
+	if (request.headers.get("Content-Type")?.startsWith("application/json")) {
+		return readBody(request, completeBody);
+	}
+	let text: string;
+	try {
+		text = await readCapped(request, MAX_BODY);
+	} catch (error) {
+		if (error instanceof TooLarge) {
+			throw new Refusal(413, "This is more than a form's answer can be.");
+		}
+		throw error;
+	}
+	if (text.length === 0) return {};
+	throw new Refusal(415, "Send JSON.");
 }
 
 /** The secret a request presents. It travels in a header, never in the address, so no log has it. */
@@ -176,7 +201,7 @@ export function getEntry(request: Request, formId: string): Promise<Response> {
 	});
 }
 
-function disclosures(definition: Awaited<ReturnType<typeof findPublicVersion>>) {
+async function disclosures(definition: Awaited<ReturnType<typeof findPublicVersion>>) {
 	if (!definition || definition === "restricted") throw new Refusal(404, "There is no such form.");
 	return {
 		title: definition.title,
@@ -184,6 +209,7 @@ function disclosures(definition: Awaited<ReturnType<typeof findPublicVersion>>) 
 		controller: definition.controller ?? null,
 		withdrawal: withdrawalOf(definition),
 		keepsApart: detachedQuestions(definition).length > 0,
+		feedback: await hasFeedbackConnector(definition.id),
 		columns: storedColumns(),
 		historyDays: HISTORY_DAYS,
 	};
@@ -195,7 +221,7 @@ export function getEntryDisclosures(request: Request, formId: string): Promise<R
 		if (form.state === "draft" || !(await entryAllowed(form, request)))
 			throw new Refusal(404, "There is no such form.");
 		const v = new URL(request.url).searchParams.get("v");
-		return json(disclosures(await findPublicVersion(form, v)));
+		return json(await disclosures(await findPublicVersion(form, v)));
 	});
 }
 
@@ -203,7 +229,7 @@ export function getPrivateDisclosures(request: Request, id: string): Promise<Res
 	return answering(async () => {
 		const row = await responseOf(request, id);
 		return json({
-			...disclosures(await definitionOf(createDb(env.DB), row)),
+			...(await disclosures(await definitionOf(createDb(env.DB), row))),
 			form: row.formId,
 			version: row.definitionHash,
 		});
@@ -340,13 +366,26 @@ export function postProgress(request: Request, id: string): Promise<Response> {
 	});
 }
 
+/** `POST /api/responses/:id/feedback-preview`: prepares the exact optional copy to preview. */
+export function postFeedbackPreview(request: Request, id: string): Promise<Response> {
+	return answering(async () => {
+		const row = await responseOf(request, id);
+		const body = await readBody(request, feedbackPreviewBody);
+		const db = createDb(env.DB);
+		return json(
+			await prepareFeedbackPreview(db, await definitionOf(db, row), row, body.includeNote),
+		);
+	});
+}
+
 /** `POST /api/responses/:id/complete`: marks the response complete. */
 export function postComplete(request: Request, id: string): Promise<Response> {
 	return answering(async () => {
 		const row = await responseOf(request, id);
+		const body = await readCompleteBody(request);
 		const db = createDb(env.DB);
 		const definition = await definitionOf(db, row);
-		await completeResponse(db, definition, row);
+		await completeResponse(db, definition, row, body.feedbackPreview);
 		return json({
 			completed: true,
 			// For the page that follows, which offers to take the answers back when it may.

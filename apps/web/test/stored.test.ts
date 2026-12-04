@@ -13,6 +13,23 @@ let forms: Forms;
 
 beforeAll(async () => {
 	forms = await startForms();
+	const cookie = await signUp(forms);
+	const post = (path: string, body: unknown) =>
+		forms.fetch(`/api/owner/${path}`, as(cookie, { method: "POST", body: JSON.stringify(body) }));
+	expect((await post("forms", { definition: plantForm("stored-feedback-plants") })).status).toBe(
+		201,
+	);
+	expect((await post("forms/stored-feedback-plants/state", { state: "open" })).status).toBe(200);
+	await forms.db
+		.prepare(
+			`INSERT INTO feedback_connector
+			(id, form_id, destination, audience, generation, measure_question_id, measure_kind,
+			note_question_id, context_json, version, created_at, updated_at)
+			VALUES ('stored-connector', 'stored-feedback-plants', 'track.gateweave.com/gateweave', 'Support',
+			'0000000000000000000000000000000000000000000000000000000000000000',
+			'light', 'choice', 'note', '{"product":"Forms","route":"forms"}', 1, 1, 1)`,
+		)
+		.run();
 });
 afterAll(() => forms.dispose());
 
@@ -39,8 +56,9 @@ function described(html: string): string[] {
 
 describe("the page that says what is stored", () => {
 	it("has a line in words for every column a response and its answers are stored in", async () => {
-		// The baking form keeps an address apart, so all three tables are on its page.
-		const page = await forms.fetch("/f/home-baking/stored");
+		// This form keeps an address apart and has a reviewed feedback destination, so every
+		// respondent table is on its page.
+		const page = await forms.fetch("/f/stored-feedback-plants/stored");
 		expect(page.status).toBe(200);
 		const html = await page.text();
 		const inDatabase = [
@@ -48,6 +66,8 @@ describe("the page that says what is stored", () => {
 			...(await columnsOf("answer", "answer")),
 			...(await columnsOf("response_save", "responseSave")),
 			...(await columnsOf("detached_answer", "detachedAnswer")),
+			...(await columnsOf("feedback_preview", "feedbackPreview")),
+			...(await columnsOf("feedback_outbox", "feedbackOutbox")),
 		];
 		expect(described(html).sort()).toEqual(inDatabase.sort());
 		// Each in words: a column nobody has described is shown by its name, and marked.
@@ -76,13 +96,15 @@ describe("the page that says what is stored", () => {
 		}
 		for (const reason of Object.values(OTHER_TABLES)) expect(reason.length).toBeGreaterThan(20);
 		// And every table on the page is a section of it.
-		const html = await (await forms.fetch("/f/home-baking/stored")).text();
+		const html = await (await forms.fetch("/f/stored-feedback-plants/stored")).text();
 		for (const pageName of Object.values(onPage)) {
 			expect(html).toContain(`data-stored="${pageName}.`);
 		}
 		expect(Object.keys(onPage).sort()).toEqual([
 			"answer",
 			"detached_answer",
+			"feedback_outbox",
+			"feedback_preview",
 			"response",
 			"response_save",
 		]);

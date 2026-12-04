@@ -6,12 +6,10 @@ import {
 	definitionSchema,
 	detachedQuestions,
 	detachedQuestionsShown,
-	emptyAnswers,
 	isAnswered,
 	isChoices,
 	placesOf,
 	type Question,
-	type ResponseAnswers,
 	reachedAnswers,
 	referencedQuestions,
 	unansweredRequired,
@@ -20,15 +18,12 @@ import {
 } from "@gateweave/forms-schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { strings } from "../lib/strings";
+import { readAnswers } from "./answer-store";
 import { type Database, runBatch } from "./db";
-import {
-	answer,
-	definition as definitions,
-	detachedAnswer,
-	response,
-	responseSave,
-} from "./db/schema";
+import { definition as definitions, detachedAnswer, response, responseSave } from "./db/schema";
+import { completionCopy, feedbackPreviewCurrent, feedbackStale } from "./feedback";
 import type { Form } from "./forms";
+import { Refusal } from "./refusal";
 import { randomToken, sealSecret, secretMatches } from "./secret";
 import {
 	completeStatements,
@@ -45,16 +40,7 @@ export type Device = "phone" | "tablet" | "desk";
 
 export type ResponseRow = typeof response.$inferSelect;
 
-/** Why something a respondent sent was not stored. `status` is the HTTP status it answers with. */
-export class Refusal extends Error {
-	constructor(
-		readonly status: number,
-		message: string,
-		readonly details: Record<string, unknown> = {},
-	) {
-		super(message);
-	}
-}
+export { Refusal } from "./refusal";
 
 /** One answer as it arrives: the question, the item for a block's question, and what was given. */
 export interface IncomingAnswer {
@@ -159,19 +145,7 @@ export async function findResponse(
 	return (await secretMatches(id, secret, row.secretSeal)) ? row : undefined;
 }
 
-/** A response's answers in the shape the definition's package gives them. */
-export async function readAnswers(db: Database, responseId: string): Promise<ResponseAnswers> {
-	const rows = await db.select().from(answer).where(eq(answer.responseId, responseId)).all();
-	let answers = emptyAnswers();
-	for (const row of rows) {
-		answers = withAnswer(answers, row.questionId, row.itemId === "" ? undefined : row.itemId, {
-			value: row.value === null ? null : (JSON.parse(row.value) as AnswerValue),
-			activeMs: row.activeMs,
-			changes: row.changes,
-		});
-	}
-	return answers;
-}
+export { readAnswers } from "./answer-store";
 
 /** JSON with every object's keys in order, so that the same value is always the same text. */
 function stableJson(value: unknown): string {
@@ -454,6 +428,7 @@ export async function completeResponse(
 	db: Database,
 	definition: Definition,
 	row: ResponseRow,
+	feedbackPreview?: string,
 ): Promise<void> {
 	if (row.completedAt !== null) return;
 	let answerRevision = row.answerRevision;
@@ -462,13 +437,31 @@ export async function completeResponse(
 		// invalidates a decision made under the earlier revision.
 		const answers = await readAnswers(db, row.id);
 		const missing = unansweredRequired(definition, answers);
+		let copy: Awaited<ReturnType<typeof completionCopy>> | undefined;
 		if (missing.length === 0) {
-			const stale = reachedAnswers(definition, answers).unreached;
+			const now = Date.now();
+			if (feedbackPreview) {
+				try {
+					copy = await completionCopy(db, row, answerRevision, feedbackPreview, now);
+				} catch (cause) {
+					if (!(cause instanceof Refusal) || cause.details.feedback !== "stale") throw cause;
+					const current = await db
+						.select({ completedAt: response.completedAt })
+						.from(response)
+						.where(and(eq(response.id, row.id), eq(response.secretSeal, row.secretSeal)))
+						.get();
+					if (!current) throw new Refusal(404, strings.responseApi.notFound);
+					if (current.completedAt !== null) return;
+					throw cause;
+				}
+			}
+			const unreached = reachedAnswers(definition, answers).unreached;
 			const changed = await runBatch(
 				db,
-				completeStatements(row.id, answerRevision, stale, Date.now()),
+				completeStatements(row.id, answerRevision, unreached, now, copy),
 			);
-			if (changed.at(-1)) return;
+			// The last statement clears previews; the response update is the one before it.
+			if (changed.at(-2)) return;
 		}
 
 		const latest = await db
@@ -482,6 +475,14 @@ export async function completeResponse(
 			throw new Refusal(422, "Some questions that need an answer have none.", {
 				missing: missing.map((step) => step.key),
 			});
+		}
+		if (
+			feedbackPreview &&
+			copy &&
+			latest.answerRevision === answerRevision &&
+			!(await feedbackPreviewCurrent(db, row, answerRevision, copy))
+		) {
+			throw feedbackStale();
 		}
 		answerRevision = latest.answerRevision;
 	}
