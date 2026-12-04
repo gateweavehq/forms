@@ -437,6 +437,8 @@ export const strings = {
 			answer: "For each answer you give",
 			responseSave: "For each time an answer is saved",
 			detachedAnswer: "Kept apart from your answers",
+			feedbackPreview: "While an optional feedback copy is previewed",
+			feedbackOutbox: "If you choose the optional feedback copy",
 		},
 		detachedLead:
 			"This form asks for something at the end that it keeps apart, such as an address for the results. It is stored with nothing that names your response: not its code, and no time.",
@@ -493,16 +495,57 @@ export const strings = {
 				saveId:
 					"A random code your browser made for sending these answers, so that answers sent twice over a poor connection are kept once. It is never a code of your response's answers, and it is removed when the form closes or the row is deleted.",
 			},
+			feedbackPreview: {
+				id: "A random code for this preview.",
+				responseId: "Which response it was prepared from.",
+				connectorId: "Which reviewed feedback destination it was prepared for.",
+				connectorVersion: "Which version of that destination's settings it was prepared under.",
+				definitionHash: "Which wording of the form its answers belong to.",
+				answerRevision:
+					"The answer-save count it was prepared from, so a later change cannot be mistaken for it.",
+				includeNote: "Whether you chose to include the note in the copy.",
+				projectionJson:
+					"The exact answers and approved context the preview shows for the optional copy, and nothing else of the response.",
+				connectorGeneration:
+					"Which sending permission was current when you saw the preview, so a newer permission cannot use it.",
+				grantReference:
+					"The server's reference for the destination's permission to receive this copy, kept so a changed permission cannot use an old preview. It is not the credential.",
+				approvedOrigin:
+					"The approved HTTPS site for sending this copy, kept so a changed destination cannot use an old preview.",
+				createdAt: "When the preview was prepared.",
+			},
+			feedbackOutbox: {
+				id: "A random code for the optional copy.",
+				responseId:
+					"Which response it belongs to inside this server, so the copy can be removed if you take your answers back. This is not part of the copy sent to the destination.",
+				connectorId: "Which reviewed feedback destination it is for.",
+				deliveryId: "A random code that lets the destination recognize the same copy sent again.",
+				sentAt: "The sending time frozen when you finished, used if the copy has to be sent again.",
+				payloadJson:
+					"The exact feedback copy: only the fields shown in its preview and the destination's authority. It is cleared if sending ends without acceptance.",
+				createdAt: "When the copy was frozen.",
+				state: "Whether the copy is waiting, being sent, accepted or ended without acceptance.",
+				claimId: "A random code for the current sending attempt, if one is in progress.",
+				leaseUntil: "When the current sending attempt stops being able to change this row.",
+				attempts: "How many times this server has tried to send the copy.",
+				nextAttemptAt: "The earliest time this server may try again after a temporary failure.",
+				resultCode:
+					"A short code saying whether sending succeeded or why it stopped or will be tried again. It contains no answer or receipt.",
+				grantReference:
+					"The server's reference for the permission chosen when you finished, so later changes cannot send this copy elsewhere. It is not the credential.",
+				approvedOrigin:
+					"The exact approved HTTPS site chosen when you finished, so later changes cannot send this copy elsewhere.",
+			},
 		} as Record<string, Record<string, string>>,
 		withdrawTitle: "Taking your answers back",
 		withdrawDoes:
-			"Taking your answers back deletes your response, every answer in it and the times that go with them, in one step. It is done from the address of your answers, on any device that has it.",
+			"Taking your answers back deletes your response, every answer in it and the times that go with them, and any optional feedback copy held by this server, in one step. It stops later sends, but a copy already sent cannot be recalled. It is done from the address of your answers, on any device that has it.",
 		withdrawCount:
 			"Whoever runs the form sees that a response is gone from their list, and may have looked at its answers before. A count of how many responses were taken back is kept as well. It holds no name and no time; what it adds for them is that a response which is gone was taken back by the person who gave it.",
 		withdrawDetached:
 			"What this form keeps apart stays. Nothing connects it to your response, so it cannot be found from your address. To have it removed, ask whoever runs the form.",
 		withdrawCopies:
-			"Deleting reaches this server only. If whoever runs the form has already saved a copy of the answers, that copy is theirs to delete: ask them.",
+			"Deleting reaches this server only. If whoever runs the form has already saved a copy of the answers, or an optional feedback copy already reached its destination, ask them to delete that copy.",
 		historyTitle: "How long a deleted answer remains",
 		history: (days: number) =>
 			`Deleted means removed from the database as it is now. The database keeps its own history for up to ${days} days, from which whoever runs the server could bring back an earlier state. After that, what was deleted is gone from there too.`,
@@ -534,7 +577,7 @@ export const strings = {
 		close: "Close",
 		withdrawnTitle: "Your answers were deleted",
 		withdrawnBody:
-			"Your response, its answers and the times that go with them were deleted from this server. Its database can still be restored as it was for up to 30 days. If whoever runs this form saved a copy before now, that copy is theirs to delete.",
+			"Your response, its answers, the times that go with them and any optional feedback copy held here were deleted from this server. Its database can still be restored as it was for up to 30 days. If whoever runs this form saved a copy before now, or an optional feedback copy already reached its destination, ask them to delete that copy.",
 		/** Added for a form that keeps something apart, which withdrawing cannot reach. */
 		withdrawnDetached:
 			"Anything you entered to be kept apart, such as an address for the results, is still stored: nothing connects it to your answers, so it could not be found. To have it removed, ask whoever runs this form.",

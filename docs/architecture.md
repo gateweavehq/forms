@@ -257,7 +257,7 @@ read earlier goes there, with such a test.
 The first page shows, under the form's own words: who runs it and how to reach them, until
 when answers can be taken back, and a link to `/f/<form>/stored`. That page is made from the
 server's schema, not written beside it: `storedColumns` (`server/stored.ts`) lists the columns
-of `response`, `answer` and `detached_answer`, the page shows a line of plain words for each
+of the respondent tables, the page shows a line of plain words for each
 (`strings.stored.columns`), and a column without words is shown by its name.
 `test/stored.test.ts` compares the page with the tables as the migrations made them, and fails
 on a column that is missing or has no words. It also lists every table of the migrated
@@ -393,6 +393,28 @@ things stand in the way of a flood, and a third is planned:
 - `detached_answer`: a random key, the form id, the answers, and while the form is open the
   random mark of the send that stored the row (see below). The mark names no response and is
   dropped when the form closes or with the row.
+- `feedback_preview`: a preview of an optional feedback copy, tied to the response and held only
+  until completion or withdrawal. It freezes the connector id and version, definition hash,
+  answer revision, note choice, exact approved projection, connector generation, grant reference,
+  approved HTTPS origin and preparation time. The write and completion both require the same
+  sending authority. A preview created before the migration must be prepared again before sharing.
+- `feedback_outbox`: one immutable feedback copy committed with completion, tied inside Forms to
+  its response so withdrawal or deletion can remove it. It freezes a random delivery id, send
+  time, exact payload, grant reference and approved HTTPS origin from the versioned connector in
+  the same completion batch. A fixture-only dispatcher can claim it for a 30-second attempt. Each
+  claim is conditional on its state, lease, response, connector generation, grant reference,
+  approved origin and the frozen authority in that row. Every result write checks the claim
+  identity and live lease. At most ten rows are
+  considered in one run and a row has at most three attempts. A retry waits at least one second
+  (or a transient response's bounded `Retry-After`) and must begin strictly before the frozen send time
+  reaches seven days. A terminal refusal clears the stored copy. A withdrawal or owner deletion
+  removes even a claimed row, stopping future attempts; a send already in flight cannot be
+  recalled. Accepted rows stay marked and cannot be claimed again. There is no route, cron caller,
+  production transport or grant in this slice.
+- `feedback_connector`: a form's reviewed feedback destination, audience, measure and note
+  question ids, approved static context, version, grant reference and approved HTTPS origin. The
+  credential is never stored in D1. It is owner
+  configuration, not respondent data.
 - `form`: id, the owning account, title, state, the hash of the definition new responses start
   under, and when it was created and updated.
 - `retired_form_id`: the id of a deleted form and the account that had it. Nothing else.
@@ -400,8 +422,9 @@ things stand in the way of a flood, and a third is planned:
   forms. Deleting a `user` row in the database deletes their `form` rows and leaves the
   responses, which is why the app refuses to delete an account that still owns a form.
 
-**Deleting a form** removes, in one batch, its responses and their answers, what it kept
-apart, its row and every definition it has had (`deleteForm`, `server/owner.ts`). The batch
+**Deleting a form** removes, in one batch, its responses and their answers, saves, feedback
+previews and unsent copies, its feedback destination, what it kept apart, its row and every
+definition it has had (`deleteForm`, `server/owner.ts`). The batch
 also writes the one thing that is kept: the id and the account that had it, in
 `retired_form_id`. Links to a form outlive it, so its id can be used again only by that
 account; anyone else is told what they would be told about an id in use, and once the account

@@ -61,7 +61,7 @@ export const getConsent = createServerFn({ method: "GET" })
 export const getStored = createServerFn({ method: "GET" })
 	.validator(z.object({ form: z.string().min(1).max(64), v: z.string().max(64).optional() }))
 	.handler(async ({ data }) => {
-		const { findForm, findPublicVersion } = await import("#/server/forms");
+		const { findForm, findPublicVersion, hasFeedbackConnector } = await import("#/server/forms");
 		const { HISTORY_DAYS, storedColumns } = await import("#/server/stored");
 		const form = await findForm(data.form);
 		if (!form || form.state === "draft") return null;
@@ -75,6 +75,7 @@ export const getStored = createServerFn({ method: "GET" })
 			withdrawal: withdrawalOf(definition),
 			keepsApart: detachedQuestions(definition).length > 0,
 			embed: definition.embed ?? null,
+			feedback: await hasFeedbackConnector(definition.id),
 			columns: storedColumns(),
 			historyDays: HISTORY_DAYS,
 		};

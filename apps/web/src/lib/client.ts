@@ -50,11 +50,14 @@ const disclosureSchema = z.object({
 	withdrawal: z.enum(["until-closed", "until-complete"]),
 	keepsApart: z.boolean(),
 	embed: definitionSchema.shape.embed.nullable(),
+	feedback: z.boolean(),
 	columns: z.object({
 		response: z.array(z.string()),
 		answer: z.array(z.string()),
 		responseSave: z.array(z.string()),
 		detachedAnswer: z.array(z.string()),
+		feedbackPreview: z.array(z.string()),
+		feedbackOutbox: z.array(z.string()),
 	}),
 	historyDays: z.number(),
 });

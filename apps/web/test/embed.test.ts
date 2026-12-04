@@ -208,6 +208,75 @@ describe("respondent origin", () => {
 		}
 	});
 
+	it("keeps authenticated optional feedback available on the respondent origin", async () => {
+		const app = await startForms({
+			origin: owner,
+			settings: { FORMS_RESPONDENT_ORIGIN: respondent },
+		});
+		try {
+			await app.db
+				.prepare(
+					`INSERT INTO feedback_connector (
+						id, form_id, destination, audience, generation, measure_question_id,
+						measure_kind, context_json, version, created_at, updated_at
+					) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 1)`,
+				)
+				.bind(
+					"embed-fixture",
+					"home-baking",
+					"Made-up feedback inbox",
+					"the made-up team",
+					"fixture-generation",
+					"often",
+					"choice",
+					"{}",
+				)
+				.run();
+
+			const entry = await app.fetch(at("/api/forms/home-baking/entry"));
+			const { version } = (await entry.json()) as { version: string };
+			const disclosures = await app.fetch(at("/api/forms/home-baking/disclosures"));
+			expect(disclosures.status).toBe(200);
+			expect(await disclosures.json()).toMatchObject({ embed: { origin: owner }, feedback: true });
+
+			const headers = { "Content-Type": "application/json", Origin: respondent };
+			const start = await app.fetch(at("/api/forms/home-baking/responses"), {
+				method: "POST",
+				headers: { ...headers, "X-Embed-Version": version },
+				body: JSON.stringify({ device: "desk", consent: true }),
+			});
+			expect(start.status).toBe(201);
+			const { id, secret } = (await start.json()) as { id: string; secret: string };
+			const post = (action: string, body: unknown) =>
+				app.fetch(at(`/api/responses/${id}/${action}`), {
+					method: "POST",
+					headers: { ...headers, Authorization: `Bearer ${secret}` },
+					body: JSON.stringify(body),
+				});
+			expect(
+				(
+					await post("progress", {
+						answer: { question: "often", value: { option: "weekly" }, activeMs: 500 },
+					})
+				).status,
+			).toBe(200);
+
+			const preview = await post("feedback-preview", { includeNote: false });
+			expect(preview.status).toBe(200);
+			const prepared = (await preview.json()) as { preview: string; projection: unknown };
+			expect(prepared.projection).toEqual({ choice: "weekly" });
+			expect((await post("complete", { feedbackPreview: prepared.preview })).status).toBe(200);
+			expect(
+				await app.db
+					.prepare("SELECT COUNT(*) AS count FROM feedback_outbox WHERE response_id = ?")
+					.bind(id)
+					.first(),
+			).toEqual({ count: 1 });
+		} finally {
+			await app.dispose();
+		}
+	});
+
 	it("rejects a host registration on the respondent origin itself", async () => {
 		const app = await startForms({
 			settings: { FORMS_RESPONDENT_ORIGIN: "https://respondent.test" },

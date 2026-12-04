@@ -187,6 +187,93 @@ export const responseSave = sqliteTable(
 );
 
 /**
+ * A reviewed, server-held Track feedback destination for one form. The generation is authority
+ * for Track's intake and never leaves the server. Provisioning and rotation are outside this
+ * slice; tests seed rows directly.
+ */
+export const feedbackConnector = sqliteTable(
+	"feedback_connector",
+	{
+		id: text("id").primaryKey(),
+		formId: text("form_id").notNull(),
+		/** What the preview names as the destination and audience. */
+		destination: text("destination").notNull(),
+		audience: text("audience").notNull(),
+		/** Track's immutable feedback-grant generation. Server-only authority. */
+		generation: text("generation").notNull(),
+		/** Name of the server-held source grant; no credential is stored here. */
+		grantReference: text("grant_reference"),
+		/** Exact HTTPS origin approved with the server-held grant. */
+		approvedOrigin: text("approved_origin"),
+		measureQuestionId: text("measure_question_id").notNull(),
+		measureKind: text("measure_kind", { enum: ["choice", "rating"] }).notNull(),
+		noteQuestionId: text("note_question_id"),
+		/** Approved static context as JSON: product, version, route and plan only. */
+		contextJson: text("context_json").notNull(),
+		/** Compared again inside completion, so a changed connector cannot use an old preview. */
+		version: integer("version").notNull(),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(table) => [uniqueIndex("feedback_connector_form_idx").on(table.formId)],
+);
+
+/** The exact copy a respondent was shown before choosing to share it. */
+export const feedbackPreview = sqliteTable(
+	"feedback_preview",
+	{
+		id: text("id").primaryKey(),
+		responseId: text("response_id").notNull(),
+		connectorId: text("connector_id").notNull(),
+		connectorVersion: integer("connector_version").notNull(),
+		definitionHash: text("definition_hash").notNull(),
+		answerRevision: integer("answer_revision").notNull(),
+		includeNote: integer("include_note", { mode: "boolean" }).notNull(),
+		/** Canonical JSON of choice or rating, optional note and approved static context only. */
+		projectionJson: text("projection_json").notNull(),
+		/** Pin technical authority even if a fixture changes it without advancing version. */
+		connectorGeneration: text("connector_generation"),
+		grantReference: text("grant_reference"),
+		approvedOrigin: text("approved_origin"),
+		createdAt: integer("created_at").notNull(),
+	},
+	(table) => [index("feedback_preview_response_idx").on(table.responseId)],
+);
+
+/** One immutable feedback copy waiting for the sender slice to claim it. */
+export const feedbackOutbox = sqliteTable(
+	"feedback_outbox",
+	{
+		id: text("id").primaryKey(),
+		/** Internal only, so withdrawal before claim can remove the copy. Never in the payload. */
+		responseId: text("response_id").notNull(),
+		connectorId: text("connector_id").notNull(),
+		/** The stable delivery id Track uses to make retries idempotent. */
+		deliveryId: text("delivery_id").notNull(),
+		/** The frozen send time of the envelope, in milliseconds since the epoch. */
+		sentAt: integer("sent_at").notNull(),
+		/** Canonical JSON of the exact feedback event, including generation and delivery id. */
+		payloadJson: text("payload_json").notNull(),
+		createdAt: integer("created_at").notNull(),
+		state: text("state", { enum: ["pending", "claimed", "accepted", "ended"] })
+			.notNull()
+			.default("pending"),
+		claimId: text("claim_id"),
+		leaseUntil: integer("lease_until"),
+		attempts: integer("attempts").notNull().default(0),
+		nextAttemptAt: integer("next_attempt_at").notNull().default(0),
+		resultCode: text("result_code"),
+		/** Null on legacy copies: they have no send authority. */
+		grantReference: text("grant_reference"),
+		approvedOrigin: text("approved_origin"),
+	},
+	(table) => [
+		uniqueIndex("feedback_outbox_response_idx").on(table.responseId),
+		uniqueIndex("feedback_outbox_delivery_idx").on(table.deliveryId),
+	],
+);
+
+/**
  * The answers a form keeps apart, such as an email address for the results. A row has no
  * response id and no time, and its key is a random number, not the next one: SQLite numbers
  * rows in the order they arrive otherwise, and that order alone would pair each row with the

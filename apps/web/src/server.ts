@@ -53,7 +53,7 @@ export default {
 					url.pathname,
 				);
 			const responseApi =
-				/^\/api\/responses\/[A-Za-z0-9_-]{16}(?:\/(disclosures|progress|complete))?$/.exec(
+				/^\/api\/responses\/[A-Za-z0-9_-]{16}(?:\/(disclosures|progress|feedback-preview|complete))?$/.exec(
 					url.pathname,
 				);
 			const formAction = formApi?.[2];
@@ -64,7 +64,9 @@ export default {
 					(formAction === "entry" || formAction === "disclosures" ? "GET" : "POST");
 			const responseAllowed =
 				responseApi &&
-				(responseAction === "progress" || responseAction === "complete"
+				(responseAction === "progress" ||
+				responseAction === "feedback-preview" ||
+				responseAction === "complete"
 					? request.method === "POST"
 					: request.method === "GET" || (!responseAction && request.method === "DELETE"));
 			if (url.pathname.startsWith("/embed/")) {

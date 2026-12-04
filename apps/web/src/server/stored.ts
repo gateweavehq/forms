@@ -1,5 +1,12 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
-import { answer, detachedAnswer, response, responseSave } from "./db/schema";
+import {
+	answer,
+	detachedAnswer,
+	feedbackOutbox,
+	feedbackPreview,
+	response,
+	responseSave,
+} from "./db/schema";
 
 /**
  * How long D1 keeps its own history (Time Travel), in days: 30 on the Workers Paid plan, which
@@ -9,7 +16,14 @@ import { answer, detachedAnswer, response, responseSave } from "./db/schema";
 export const HISTORY_DAYS = 30;
 
 /** The tables that hold what a respondent gives, under the names the page knows them by. */
-const RESPONDENT_TABLES = { response, answer, responseSave, detachedAnswer };
+const RESPONDENT_TABLES = {
+	response,
+	answer,
+	responseSave,
+	detachedAnswer,
+	feedbackPreview,
+	feedbackOutbox,
+};
 
 /**
  * Every column of the tables that hold what a respondent gives, by the names the schema gives
@@ -23,6 +37,8 @@ export function storedColumns() {
 		answer: Object.keys(getTableColumns(answer)),
 		responseSave: Object.keys(getTableColumns(responseSave)),
 		detachedAnswer: Object.keys(getTableColumns(detachedAnswer)),
+		feedbackPreview: Object.keys(getTableColumns(feedbackPreview)),
+		feedbackOutbox: Object.keys(getTableColumns(feedbackOutbox)),
 	};
 }
 
@@ -48,6 +64,8 @@ export const OTHER_TABLES: Record<string, string> = {
 		"A form's wording, and how many responses to it were taken back. The count is a number per version, with no response, no time and no person; the page says in words that it is kept.",
 	detached_capability:
 		"A shared capability seal for optional answers kept apart, scoped to a form and definition version. It names no response or person.",
+	feedback_connector:
+		"A form's reviewed feedback destination and server-held sending authority. It is configuration and names no respondent.",
 	retired_form_id:
 		"The id of a deleted form and the account that had it. Nothing of a respondent's.",
 	user: "An account of someone who runs forms. Respondents have none.",

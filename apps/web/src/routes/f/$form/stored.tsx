@@ -75,7 +75,8 @@ function StoredContent({
 }: {
 	found: NonNullable<Awaited<ReturnType<typeof loadDisclosures>>>;
 }) {
-	const { title, controller, withdrawal, keepsApart, columns, historyDays, embed } = found;
+	const { title, controller, withdrawal, keepsApart, feedback, columns, historyDays, embed } =
+		found;
 	const hash = useLocation({ select: (location) => location.hash });
 	const [fragment, setFragment] = useState<string>();
 	useEffect(() => setFragment(hash), [hash]);
@@ -155,6 +156,20 @@ function StoredContent({
 					<Columns table="detachedAnswer" columns={columns.detachedAnswer} />
 					<p>{t.detachedLimit}</p>
 				</section>
+			)}
+
+			{feedback && (
+				<>
+					<section className="flex flex-col gap-2">
+						<h2 className={heading}>{t.tables.feedbackPreview}</h2>
+						<Columns table="feedbackPreview" columns={columns.feedbackPreview} />
+					</section>
+
+					<section className="flex flex-col gap-2">
+						<h2 className={heading}>{t.tables.feedbackOutbox}</h2>
+						<Columns table="feedbackOutbox" columns={columns.feedbackOutbox} />
+					</section>
+				</>
 			)}
 
 			<section className="flex flex-col gap-2">

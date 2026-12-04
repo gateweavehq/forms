@@ -7,7 +7,7 @@ import {
 } from "@gateweave/forms-schema";
 import { and, eq } from "drizzle-orm";
 import { createDb, type Database } from "./db";
-import { definition as definitions, form as forms } from "./db/schema";
+import { definition as definitions, feedbackConnector, form as forms } from "./db/schema";
 
 /** Whether a form takes responses: not yet, now, or no longer. */
 export type FormState = "draft" | "open" | "closed";
@@ -65,6 +65,20 @@ export async function hashOf(definition: Definition): Promise<string> {
 	const bytes = new TextEncoder().encode(JSON.stringify(definition));
 	const digest = await crypto.subtle.digest("SHA-256", bytes);
 	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Whether this form has a reviewed feedback destination configured. */
+export async function hasFeedbackConnector(
+	formId: string,
+	db: Database = createDb(env.DB),
+): Promise<boolean> {
+	return Boolean(
+		await db
+			.select({ id: feedbackConnector.id })
+			.from(feedbackConnector)
+			.where(eq(feedbackConnector.formId, formId))
+			.get(),
+	);
 }
 
 /** Definitions already read from the database, by hash. A hash names one content for good. */
