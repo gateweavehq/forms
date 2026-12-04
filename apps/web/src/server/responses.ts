@@ -440,9 +440,21 @@ export async function completeResponse(
 		let copy: Awaited<ReturnType<typeof completionCopy>> | undefined;
 		if (missing.length === 0) {
 			const now = Date.now();
-			copy = feedbackPreview
-				? await completionCopy(db, row, answerRevision, feedbackPreview, now)
-				: undefined;
+			if (feedbackPreview) {
+				try {
+					copy = await completionCopy(db, row, answerRevision, feedbackPreview, now);
+				} catch (cause) {
+					if (!(cause instanceof Refusal) || cause.details.feedback !== "stale") throw cause;
+					const current = await db
+						.select({ completedAt: response.completedAt })
+						.from(response)
+						.where(and(eq(response.id, row.id), eq(response.secretSeal, row.secretSeal)))
+						.get();
+					if (!current) throw new Refusal(404, strings.responseApi.notFound);
+					if (current.completedAt !== null) return;
+					throw cause;
+				}
+			}
 			const unreached = reachedAnswers(definition, answers).unreached;
 			const changed = await runBatch(
 				db,

@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { parseDefinition } from "@gateweave/forms-schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createDb, runBatch } from "../src/server/db";
 import { response } from "../src/server/db/schema";
 import { completionCopy } from "../src/server/feedback";
+import { completeResponse } from "../src/server/responses";
 import {
 	completeStatements,
 	feedbackPreviewStatement,
@@ -411,6 +414,40 @@ describe("a server-held feedback copy", () => {
 				.bind(started.id)
 				.first("completed_at"),
 		).toBeNull();
+	});
+
+	it("replays a stored completion when the same delayed request loses the preview cleanup", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		const db = createDb(forms.db);
+		const open = await db.select().from(response).where(eq(response.id, started.id)).get();
+		expect(open?.completedAt).toBeNull();
+		if (!open) throw new Error("missing fixture response");
+
+		const winner = await complete(started, { feedbackPreview: shown.preview });
+		expect(winner.status).toBe(200);
+		const before = await forms.db
+			.prepare("SELECT * FROM feedback_outbox WHERE response_id = ?")
+			.bind(started.id)
+			.first();
+		expect(before).toBeTruthy();
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+
+		const file = new URL("../../../examples/home-baking.json", import.meta.url);
+		const parsed = parseDefinition(JSON.parse(readFileSync(file, "utf8")));
+		if (!parsed.ok) throw new Error("The example is not a valid definition");
+		await expect(
+			completeResponse(db, parsed.definition, open, shown.preview),
+		).resolves.toBeUndefined();
+		const after = await forms.db
+			.prepare("SELECT * FROM feedback_outbox WHERE response_id = ?")
+			.bind(started.id)
+			.first();
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(1);
+		expect(after).toEqual(before);
 	});
 
 	it("lets concurrent completions finish once without duplicating the copy", async () => {
