@@ -199,6 +199,10 @@ export const feedbackConnector = sqliteTable(
 		audience: text("audience").notNull(),
 		/** Track's immutable feedback-grant generation. Server-only authority. */
 		generation: text("generation").notNull(),
+		/** Name of the server-held source grant; no credential is stored here. */
+		grantReference: text("grant_reference"),
+		/** Exact HTTPS origin approved with the server-held grant. */
+		approvedOrigin: text("approved_origin"),
 		measureQuestionId: text("measure_question_id").notNull(),
 		measureKind: text("measure_kind", { enum: ["choice", "rating"] }).notNull(),
 		noteQuestionId: text("note_question_id"),
@@ -225,6 +229,10 @@ export const feedbackPreview = sqliteTable(
 		includeNote: integer("include_note", { mode: "boolean" }).notNull(),
 		/** Canonical JSON of choice or rating, optional note and approved static context only. */
 		projectionJson: text("projection_json").notNull(),
+		/** Pin technical authority even if a fixture changes it without advancing version. */
+		connectorGeneration: text("connector_generation"),
+		grantReference: text("grant_reference"),
+		approvedOrigin: text("approved_origin"),
 		createdAt: integer("created_at").notNull(),
 	},
 	(table) => [index("feedback_preview_response_idx").on(table.responseId)],
@@ -245,6 +253,17 @@ export const feedbackOutbox = sqliteTable(
 		/** Canonical JSON of the exact feedback event, including generation and delivery id. */
 		payloadJson: text("payload_json").notNull(),
 		createdAt: integer("created_at").notNull(),
+		state: text("state", { enum: ["pending", "claimed", "accepted", "ended"] })
+			.notNull()
+			.default("pending"),
+		claimId: text("claim_id"),
+		leaseUntil: integer("lease_until"),
+		attempts: integer("attempts").notNull().default(0),
+		nextAttemptAt: integer("next_attempt_at").notNull().default(0),
+		resultCode: text("result_code"),
+		/** Null on legacy copies: they have no send authority. */
+		grantReference: text("grant_reference"),
+		approvedOrigin: text("approved_origin"),
 	},
 	(table) => [
 		uniqueIndex("feedback_outbox_response_idx").on(table.responseId),

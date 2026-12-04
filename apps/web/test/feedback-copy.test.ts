@@ -73,9 +73,10 @@ async function seedConnector(version = 1) {
 	await forms.db
 		.prepare(
 			`INSERT INTO feedback_connector
-			(id, form_id, destination, audience, generation, measure_question_id, measure_kind,
+			(id, form_id, destination, audience, generation, grant_reference, approved_origin,
+			measure_question_id, measure_kind,
 			note_question_id, context_json, version, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
 		)
 		.bind(
 			"fixture-connector",
@@ -83,6 +84,8 @@ async function seedConnector(version = 1) {
 			"Track / Made-up product feedback",
 			"the made-up product team",
 			"fixture-generation",
+			"fixture-grant-reference",
+			"https://track.example.test",
 			"often",
 			"choice",
 			"comments",
@@ -162,10 +165,20 @@ describe("a server-held feedback copy", () => {
 		expect(await count("feedback_outbox", "response_id", started.id)).toBe(1);
 		const row = await forms.db
 			.prepare(
-				"SELECT payload_json, sent_at, delivery_id FROM feedback_outbox WHERE response_id = ?",
+				"SELECT payload_json, sent_at, delivery_id, grant_reference, approved_origin FROM feedback_outbox WHERE response_id = ?",
 			)
 			.bind(started.id)
-			.first<{ payload_json: string; sent_at: number; delivery_id: string }>();
+			.first<{
+				payload_json: string;
+				sent_at: number;
+				delivery_id: string;
+				grant_reference: string;
+				approved_origin: string;
+			}>();
+		expect(row).toMatchObject({
+			grant_reference: "fixture-grant-reference",
+			approved_origin: "https://track.example.test",
+		});
 		const payload = JSON.parse(row?.payload_json ?? "{}") as Record<string, unknown>;
 		const { kind, generation, deliveryId, sentAt, ...projection } = payload;
 		expect(kind).toBe("feedback");
@@ -283,6 +296,9 @@ describe("a server-held feedback copy", () => {
 				formId: "home-baking",
 				connectorId: "fixture-connector",
 				connectorVersion: 1,
+				connectorGeneration: "fixture-generation",
+				grantReference: "fixture-grant-reference",
+				approvedOrigin: "https://track.example.test",
 				definitionHash: before?.definition_hash ?? "",
 				answerRevision: before?.answer_revision ?? -1,
 				includeNote: true,
@@ -292,6 +308,58 @@ describe("a server-held feedback copy", () => {
 		);
 		expect(written).toEqual([0, 0]);
 		expect(await count("feedback_preview", "response_id", started.id)).toBe(0);
+	});
+
+	it("does not write or replace a preview when authority changes before its transaction", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const first = (await (await preview(started)).json()) as { preview: string };
+		const before = await forms.db
+			.prepare("SELECT definition_hash, answer_revision FROM response WHERE id = ?")
+			.bind(started.id)
+			.first<{ definition_hash: string; answer_revision: number }>();
+		await forms.db
+			.prepare("UPDATE feedback_connector SET grant_reference = ?, approved_origin = ?")
+			.bind("replacement-reference", "https://replacement.example.test")
+			.run();
+
+		const written = await runBatch(
+			createDb(forms.db),
+			feedbackPreviewStatement({
+				id: "losing-preview",
+				responseId: started.id,
+				formId: "home-baking",
+				connectorId: "fixture-connector",
+				connectorVersion: 1,
+				connectorGeneration: "fixture-generation",
+				grantReference: "fixture-grant-reference",
+				approvedOrigin: "https://track.example.test",
+				definitionHash: before?.definition_hash ?? "",
+				answerRevision: before?.answer_revision ?? -1,
+				includeNote: true,
+				projection: "{}",
+				now: Date.now(),
+			}),
+		);
+		expect(written).toEqual([0, 0]);
+		expect(await count("feedback_preview", "response_id", started.id)).toBe(1);
+		expect(await count("feedback_preview", "id", first.preview)).toBe(1);
+		expect((await complete(started, { feedbackPreview: "losing-preview" })).status).toBe(409);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+
+		const fresh = await preview(started);
+		expect(fresh.status).toBe(200);
+		const shown = (await fresh.json()) as { preview: string };
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(200);
+		const authority = await forms.db
+			.prepare("SELECT grant_reference, approved_origin FROM feedback_outbox WHERE response_id = ?")
+			.bind(started.id)
+			.first();
+		expect(authority).toMatchObject({
+			grant_reference: "replacement-reference",
+			approved_origin: "https://replacement.example.test",
+		});
 	});
 
 	it("refuses a preview after an answer save changes the reached revision", async () => {
@@ -395,6 +463,54 @@ describe("a server-held feedback copy", () => {
 				.bind(started.id)
 				.first("completed_at"),
 		).toBeNull();
+	});
+
+	it.each([
+		["generation", "replacement-generation"],
+		["grant_reference", "replacement-reference"],
+		["approved_origin", "https://replacement.example.test"],
+	])("refuses a preview when %s changes without a version bump", async (column, value) => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		await forms.db.prepare(`UPDATE feedback_connector SET ${column} = ?`).bind(value).run();
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(409);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
+	});
+
+	it("ordinary completion freezes null authority for a legacy connector", async () => {
+		await seedConnector();
+		await forms.db
+			.prepare("UPDATE feedback_connector SET grant_reference = NULL, approved_origin = NULL")
+			.run();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(200);
+		const row = await forms.db
+			.prepare("SELECT grant_reference, approved_origin FROM feedback_outbox WHERE response_id = ?")
+			.bind(started.id)
+			.first();
+		expect(row).toMatchObject({ grant_reference: null, approved_origin: null });
+	});
+
+	it("asks to prepare an older preview again while allowing completion without the copy", async () => {
+		await seedConnector();
+		const started = await start();
+		await answerFeedback(started);
+		const prepared = await preview(started);
+		const shown = (await prepared.json()) as { preview: string };
+		await forms.db
+			.prepare("UPDATE feedback_preview SET connector_generation = NULL WHERE id = ?")
+			.bind(shown.preview)
+			.run();
+
+		expect((await complete(started, { feedbackPreview: shown.preview })).status).toBe(409);
+		expect((await complete(started)).status).toBe(200);
+		expect(await count("feedback_outbox", "response_id", started.id)).toBe(0);
 	});
 
 	it("does not freeze authority Track would refuse", async () => {
