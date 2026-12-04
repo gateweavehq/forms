@@ -373,13 +373,25 @@ things stand in the way of a flood, and a third is planned:
   dropped when the form closes or with the row.
 - `feedback_preview`: a preview of an optional feedback copy, tied to the response and held only
   until completion or withdrawal. It freezes the connector id and version, definition hash,
-  answer revision, note choice, exact approved projection and preparation time.
+  answer revision, note choice, exact approved projection, connector generation, grant reference,
+  approved HTTPS origin and preparation time. The write and completion both require the same
+  sending authority. A preview created before the migration must be prepared again before sharing.
 - `feedback_outbox`: one immutable feedback copy committed with completion, tied inside Forms to
-  its response only so withdrawal before any sender claim can remove it. It freezes a random
-  delivery id, send time and exact payload. No sender, network call or production grant exists in
-  this slice.
+  its response so withdrawal or deletion can remove it. It freezes a random delivery id, send
+  time, exact payload, grant reference and approved HTTPS origin from the versioned connector in
+  the same completion batch. A fixture-only dispatcher can claim it for a 30-second attempt. Each
+  claim is conditional on its state, lease, response, connector generation, grant reference,
+  approved origin and the frozen authority in that row. Every result write checks the claim
+  identity and live lease. At most ten rows are
+  considered in one run and a row has at most three attempts. A retry waits at least one second
+  (or a transient response's bounded `Retry-After`) and must begin strictly before the frozen send time
+  reaches seven days. A terminal refusal clears the stored copy. A withdrawal or owner deletion
+  removes even a claimed row, stopping future attempts; a send already in flight cannot be
+  recalled. Accepted rows stay marked and cannot be claimed again. There is no route, cron caller,
+  production transport or grant in this slice.
 - `feedback_connector`: a form's reviewed feedback destination, audience, measure and note
-  question ids, approved static context, version and server-held sending authority. It is owner
+  question ids, approved static context, version, grant reference and approved HTTPS origin. The
+  credential is never stored in D1. It is owner
   configuration, not respondent data.
 - `form`: id, the owning account, title, state, the hash of the definition new responses start
   under, and when it was created and updated.

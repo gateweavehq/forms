@@ -245,6 +245,9 @@ export async function prepareFeedbackPreview(
 			formId: row.formId,
 			connectorId: connector.id,
 			connectorVersion: connector.version,
+			connectorGeneration: connector.generation,
+			grantReference: connector.grantReference,
+			approvedOrigin: connector.approvedOrigin,
 			definitionHash: row.definitionHash,
 			answerRevision: after.answerRevision,
 			includeNote,
@@ -289,7 +292,10 @@ export async function completionCopy(
 		found.connector.formId !== row.formId ||
 		found.preview.definitionHash !== row.definitionHash ||
 		found.preview.answerRevision !== answerRevision ||
-		found.preview.connectorVersion !== found.connector.version
+		found.preview.connectorVersion !== found.connector.version ||
+		found.preview.connectorGeneration !== found.connector.generation ||
+		found.preview.grantReference !== found.connector.grantReference ||
+		found.preview.approvedOrigin !== found.connector.approvedOrigin
 	) {
 		throw stale();
 	}
@@ -337,6 +343,11 @@ export async function feedbackPreviewCurrent(
 			projection: feedbackPreview.projectionJson,
 			connectorId: feedbackPreview.connectorId,
 			generation: feedbackConnector.generation,
+			previewGeneration: feedbackPreview.connectorGeneration,
+			previewReference: feedbackPreview.grantReference,
+			previewOrigin: feedbackPreview.approvedOrigin,
+			connectorReference: feedbackConnector.grantReference,
+			connectorOrigin: feedbackConnector.approvedOrigin,
 		})
 		.from(feedbackPreview)
 		.innerJoin(feedbackConnector, eq(feedbackConnector.id, feedbackPreview.connectorId))
@@ -355,7 +366,10 @@ export async function feedbackPreviewCurrent(
 		found !== undefined &&
 		found.projection === copy.projection &&
 		found.connectorId === copy.connectorId &&
-		found.generation === copy.generation
+		found.generation === copy.generation &&
+		found.previewGeneration === copy.generation &&
+		found.previewReference === found.connectorReference &&
+		found.previewOrigin === found.connectorOrigin
 	);
 }
 
