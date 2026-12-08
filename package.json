@@ -15,12 +15,13 @@
 		"deploy": "pnpm --filter @gateweave/forms-web run deploy",
 		"wrangler": "pnpm --filter @gateweave/forms-web exec wrangler --cwd ../..",
 		"typecheck": "pnpm -r typecheck",
-		"test": "pnpm -r test",
+		"test": "pnpm -r test && node --test scripts/check-dependency-audit.test.mjs",
 		"test:e2e": "pnpm --filter @gateweave/forms-web test:e2e",
 		"import:tally": "pnpm --filter @gateweave/forms-tally-import run import",
 		"check": "biome check",
 		"format": "biome check --write",
-		"verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build"
+		"verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build",
+		"audit:dependencies": "node scripts/check-dependency-audit.mjs"
 	},
 	"cloudflare": {
 		"bindings": {
