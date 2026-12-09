@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, authPost, cookiesOf, newPerson, ORIGIN, signUp } from "./accounts";
-import { type Forms, startForms } from "./forms-worker";
+import { type Forms, startForms, waitForRateLimitWindow } from "./forms-worker";
 
 let forms: Forms;
 
@@ -105,6 +105,7 @@ describe("tries at an account", () => {
 			const person = newPerson();
 			const other = newPerson();
 			await signUp(limited, person);
+			await waitForRateLimitWindow();
 			const guess = (email: string) =>
 				authPost(limited, "/sign-in/email", { email, password: "a-wrong-guess" });
 			// The sign-up was the first try with this address on its own path; these are sign-ins.
@@ -146,6 +147,7 @@ describe("tries from one sender", () => {
 					from(sender, "/sign-in/email", { email: newPerson().email, password: "a-wrong-guess" }),
 				);
 			const statuses: number[] = [];
+			await waitForRateLimitWindow();
 			// A different address each time, so the limit per address never counts to two.
 			for (let tries = 0; tries < 5; tries++) statuses.push((await guess("203.0.113.9")).status);
 			expect(statuses).toEqual([401, 401, 401, 429, 429]);
@@ -182,6 +184,7 @@ describe("tries from one sender", () => {
 					),
 				);
 			const statuses: number[] = [];
+			await waitForRateLimitWindow();
 			// From a new sender each time: it is the account that is counted.
 			for (let tries = 0; tries < 5; tries++) {
 				statuses.push((await change(cookie, `203.0.113.${20 + tries}`)).status);

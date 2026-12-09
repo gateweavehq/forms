@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, authPost, newPerson, type Person, signUp } from "./accounts";
-import { type Forms, startForms } from "./forms-worker";
+import { type Forms, startForms, waitForRateLimitWindow } from "./forms-worker";
 import { plantForm } from "./made-up";
 
 /** Deleting a form with everything under it, and an account once it has no forms. */
@@ -328,6 +328,7 @@ describe("deleting an account", () => {
 		try {
 			const person = newPerson("guessed");
 			const cookie = await signUp(few, person);
+			await waitForRateLimitWindow();
 			// One try went to changing the password, which asks for the same thing.
 			const changed = await authPost(
 				few,
