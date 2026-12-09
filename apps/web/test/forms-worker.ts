@@ -29,6 +29,19 @@ function builtModules(): V4ModuleDefinition[] {
 }
 
 /**
+ * Rate-limit bindings count in fixed minute windows aligned to the wall clock. Exact sequence
+ * assertions therefore stay away from the boundary; the sequences they protect take seconds,
+ * not the ten seconds of margin here.
+ */
+export async function waitForRateLimitWindow() {
+	const marginMs = 10_000;
+	const remainingMs = 60_000 - (Date.now() % 60_000);
+	if (remainingMs < marginMs) {
+		await new Promise((resolve) => setTimeout(resolve, remainingMs + 100));
+	}
+}
+
+/**
  * The built Worker in workerd, as deployed, with its D1 database migrated and no network: every
  * outbound request fails, and Forms makes none. Requests go in through `fetch`.
  */

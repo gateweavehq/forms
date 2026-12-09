@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type Forms, startForms } from "./forms-worker";
+import { type Forms, startForms, waitForRateLimitWindow } from "./forms-worker";
 
 let forms: Forms;
 
 beforeAll(async () => {
 	forms = await startForms({ startsPerMinute: 3, detachedPerMinute: 2 });
+	await waitForRateLimitWindow();
 });
 afterAll(() => forms.dispose());
 
