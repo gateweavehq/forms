@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { as, signUp } from "./accounts";
+import { as, ORIGIN, signUp } from "./accounts";
 import { type Forms, startForms } from "./forms-worker";
 import { plantForm } from "./made-up";
 
@@ -341,6 +341,77 @@ describe("the owner origin pin", () => {
 		for (const host of ["https://forms-workers-dev.example.test", "https://evil.example"]) {
 			const foreign = await forms.fetch(`${host}${path}`, { headers });
 			expect(foreign.status).toBe(404);
+		}
+		// A legitimate token on a foreign host reads nothing, whatever spelling of the machine
+		// route the router happens to accept — the pin is inside the route, not on a raw prefix.
+		for (const spelling of [path, path.toUpperCase(), `/api/machine//forms/${FORM}/definition`]) {
+			const foreign = await forms.fetch(`https://evil.example${spelling}`, { headers });
+			expect(foreign.status, spelling).not.toBe(200);
+		}
+	});
+
+	it("serves nothing anywhere when no canonical owner origin is configured", async () => {
+		const unpinned = await startForms({ settings: { BETTER_AUTH_URL: "https://forms.test/" } });
+		try {
+			// exactOrigin refuses the trailing slash, so this deployment has no canonical owner
+			// origin at all. Even a correctly sealed key reads nothing — seed one directly,
+			// because the owner API itself cannot sign anyone in here.
+			const token = `gwf_${crypto.getRandomValues(new Uint8Array(32)).reduce((text, byte) => text + byte.toString(16).padStart(2, "0"), "")}`;
+			const keyId = "unpinnedkey00001";
+			const hmacKey = await crypto.subtle.importKey(
+				"raw",
+				new TextEncoder().encode(token),
+				{ name: "HMAC", hash: "SHA-256" },
+				false,
+				["sign"],
+			);
+			const signature = await crypto.subtle.sign(
+				"HMAC",
+				hmacKey,
+				new TextEncoder().encode(`gateweave-forms machine ${keyId}`),
+			);
+			const seal = btoa(String.fromCharCode(...new Uint8Array(signature)))
+				.replaceAll("+", "-")
+				.replaceAll("/", "_")
+				.replaceAll("=", "");
+			const digestBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+			const digest = Array.from(new Uint8Array(digestBytes), (byte) =>
+				byte.toString(16).padStart(2, "0"),
+			).join("");
+			const hash = "0".repeat(64);
+			await unpinned.db
+				.prepare(
+					"INSERT INTO user (id, name, email) VALUES ('unpinned-owner', 'Unpinned', 'u@example.test')",
+				)
+				.run();
+			await unpinned.db
+				.prepare("INSERT INTO definition (hash, form_id, json) VALUES (?, 'unpinned-form', '{}')")
+				.bind(hash)
+				.run();
+			await unpinned.db
+				.prepare(
+					"INSERT INTO form (id, owner_id, title, state, definition_hash, created_at, updated_at) VALUES ('unpinned-form', 'unpinned-owner', 'Unpinned', 'open', ?, 1, 1)",
+				)
+				.bind(hash)
+				.run();
+			await unpinned.db
+				.prepare(
+					"INSERT INTO machine_key (id, form_id, owner_id, digest, seal, prefix, created_at) VALUES (?, 'unpinned-form', 'unpinned-owner', ?, ?, ?, 1)",
+				)
+				.bind(keyId, digest, seal, token.slice(0, 12))
+				.run();
+			// The seed is a legitimate key: the same statements in a pinned deployment would read.
+			const inDatabase = await unpinned.db
+				.prepare("SELECT count(*) AS n FROM machine_key WHERE id = ?")
+				.bind(keyId)
+				.first<{ n: number }>();
+			expect(inDatabase?.n).toBe(1);
+			const headers = { Authorization: `Bearer ${token}` };
+			const path = "/api/machine/forms/unpinned-form/definition";
+			expect((await unpinned.fetch(`${ORIGIN}${path}`, { headers })).status).toBe(404);
+			expect((await unpinned.fetch(`https://evil.example${path}`, { headers })).status).toBe(404);
+		} finally {
+			unpinned.dispose();
 		}
 	});
 

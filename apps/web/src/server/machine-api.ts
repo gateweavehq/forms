@@ -3,6 +3,7 @@ import { responsesCsv } from "@gateweave/forms-results";
 import { eq } from "drizzle-orm";
 import { createDb, type Database } from "./db";
 import { form as forms } from "./db/schema";
+import { exactOrigin } from "./embed";
 import { machineKeyFor } from "./machine";
 import { NotFound } from "./owner";
 import { loadRecords, versionOf } from "./results";
@@ -71,6 +72,12 @@ function match(pattern: string, path: string): string[] | undefined {
  * so the token cannot mutate because there is no mutable thing it is ever presented to.
  */
 export async function handleMachine(request: Request, path: string): Promise<Response> {
+	// The owner origin exactly as BETTER_AUTH_URL configures it, enforced here — inside the
+	// reached route — because a raw prefix check upstream cannot know which spellings the
+	// router accepts. Without the setting there is no owner origin to pin, and the machine
+	// addresses serve nothing anywhere. This comes before any database or credential work.
+	const ownerOrigin = exactOrigin(env.BETTER_AUTH_URL);
+	if (!ownerOrigin || new URL(request.url).origin !== ownerOrigin) return notFound();
 	if (request.method !== "GET") return notFound();
 	try {
 		const db = createDb(env.DB);
