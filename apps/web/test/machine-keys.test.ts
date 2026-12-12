@@ -144,17 +144,78 @@ describe("reading with a machine key", () => {
 		expect(await machine.text()).toBe(await owned.text());
 	});
 
-	it("honours the export's version gate exactly as the owner's does", async () => {
-		const machine = await machineGet(
-			`/api/machine/forms/${FORM}/export/responses.csv?v=no-such-version`,
-			issued.token,
+	it("exports a real historical version byte-identically, and not the current one", async () => {
+		// A form with two real versions: the second rewords one question, so the standard CSV
+		// bytes differ. A gate that ignores the asked version fails this test, not passes it.
+		const HIST = "machine-history";
+		const first = plantForm(HIST);
+		const created = await forms.fetch(
+			"/api/owner/forms",
+			as(owner, { method: "POST", body: JSON.stringify({ definition: first }) }),
 		);
-		const owned = await forms.fetch(
-			`/api/owner/forms/${FORM}/export/responses.csv?v=no-such-version`,
-			as(owner),
+		expect(created.status).toBe(201);
+		await forms.fetch(
+			`/api/owner/forms/${HIST}/state`,
+			as(owner, { method: "POST", body: JSON.stringify({ state: "open" }) }),
 		);
-		expect(machine.status).toBe(owned.status);
-		expect(await machine.text()).toBe(await owned.text());
+		const started = await forms.fetch(`/api/forms/${HIST}/responses`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ device: "desk" }),
+		});
+		expect(started.status).toBe(201);
+		// The second version drops one room option, so its standard export has one column fewer:
+		// bytes that a gate reading the wrong version cannot reproduce.
+		const second = structuredClone(first) as ReturnType<typeof plantForm>;
+		const you = second.sections[0] as {
+			questions: Array<{ id: string; options?: Array<{ id: string }> }>;
+		};
+		const rooms = you.questions.find((q) => q.id === "rooms");
+		if (!rooms?.options) throw new Error("fixture drifted");
+		rooms.options = rooms.options.filter((option) => option.id !== "bath");
+		expect(
+			(
+				await forms.fetch(
+					`/api/owner/forms/${HIST}/definition`,
+					as(owner, { method: "POST", body: JSON.stringify({ definition: second }) }),
+				)
+			).status,
+		).toBe(200);
+		const versions = await forms.db
+			.prepare("SELECT hash FROM definition WHERE form_id = ? ORDER BY rowid")
+			.bind(HIST)
+			.all();
+		const hashes = versions.results.map((row) => (row as { hash: string }).hash);
+		expect(hashes.length).toBe(2);
+
+		const keyResponse = await forms.fetch(
+			`/api/owner/forms/${HIST}/machine-keys`,
+			as(owner, { method: "POST" }),
+		);
+		const key = (await keyResponse.json()) as Issued;
+		const exportAt = async (suffix: string) => {
+			const machine = await machineGet(
+				`/api/machine/forms/${HIST}/export/responses.csv${suffix}`,
+				key.token,
+			);
+			const owned = await forms.fetch(
+				`/api/owner/forms/${HIST}/export/responses.csv${suffix}`,
+				as(owner),
+			);
+			expect(machine.status).toBe(200);
+			const machineBytes = await machine.text();
+			expect(machineBytes).toBe(await owned.text());
+			return machineBytes;
+		};
+		const historical = await exportAt(`?v=${hashes[0]}`);
+		const current = await exportAt("");
+		// The two versions' standard bytes are distinguishable, and the gate picked correctly.
+		expect(historical).toContain("rooms.bath");
+		expect(current).not.toContain("rooms.bath");
+		expect(historical).not.toBe(current);
+		// An unknown version falls back to current, exactly as the owner's does.
+		const unknown = await exportAt(`?v=${"0".repeat(64)}`);
+		expect(unknown).toBe(current);
 	});
 
 	it("cannot read another form of the same owner", async () => {
@@ -266,5 +327,51 @@ describe("revoking a machine key", () => {
 		expect(attempt.status).toBe(404);
 		const still = await machineGet(`/api/machine/forms/${FORM}/definition`, issued.token);
 		expect(still.status).toBe(200);
+	});
+});
+
+describe("the owner origin pin", () => {
+	it("serves machine reads only on the owner origin in a single-origin deployment", async () => {
+		const response = await issue();
+		const issued = (await response.json()) as Issued;
+		const path = `/api/machine/forms/${FORM}/definition`;
+		const headers = { Authorization: `Bearer ${issued.token}` };
+		// The configured owner origin answers; anything else the Worker may be reached at does not.
+		expect((await machineGet(path, issued.token)).status).toBe(200);
+		for (const host of ["https://forms-workers-dev.example.test", "https://evil.example"]) {
+			const foreign = await forms.fetch(`${host}${path}`, { headers });
+			expect(foreign.status).toBe(404);
+		}
+	});
+
+	it("serves machine reads on neither the respondent origin nor a foreign one in a split deployment", async () => {
+		const split = await startForms({
+			settings: { FORMS_RESPONDENT_ORIGIN: "https://respond.test" },
+		});
+		try {
+			const cookie = await signUp(split);
+			const created = await split.fetch(
+				"/api/owner/forms",
+				as(cookie, {
+					method: "POST",
+					body: JSON.stringify({ definition: plantForm("split-plants") }),
+				}),
+			);
+			expect(created.status).toBe(201);
+			const keyResponse = await split.fetch(
+				"/api/owner/forms/split-plants/machine-keys",
+				as(cookie, { method: "POST" }),
+			);
+			expect(keyResponse.status).toBe(201);
+			const key = (await keyResponse.json()) as Issued;
+			const headers = { Authorization: `Bearer ${key.token}` };
+			const path = "/api/machine/forms/split-plants/definition";
+			// The owner origin answers, the respondent origin and any other do not.
+			expect((await split.fetch(`https://forms.test${path}`, { headers })).status).toBe(200);
+			expect((await split.fetch(`https://respond.test${path}`, { headers })).status).toBe(404);
+			expect((await split.fetch(`https://foreign.example${path}`, { headers })).status).toBe(404);
+		} finally {
+			split.dispose();
+		}
 	});
 });

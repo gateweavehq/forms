@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import handler from "@tanstack/react-start/server-entry";
 import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
-import { embedFormPath, embedOrigins, registeredHost } from "./server/embed";
+import { embedFormPath, embedOrigins, exactOrigin, registeredHost } from "./server/embed";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
 import { refuseProductionDemoTurnstileTestKeys } from "./server/turnstile";
 
@@ -33,6 +33,13 @@ export default {
 		refuseProductionDemoTurnstileTestKeys(env);
 		if (!env.DB || !env.BETTER_AUTH_SECRET) return notSetUp();
 		const url = new URL(request.url);
+		// The machine addresses answer only on the owner origin exactly as BETTER_AUTH_URL
+		// configures it — in a single-origin deployment as in a split one, where the respondent
+		// origin never serves them. Without the setting there is no owner origin to pin them to.
+		if (url.pathname.startsWith("/api/machine/")) {
+			const ownerOrigin = exactOrigin(env.BETTER_AUTH_URL);
+			if (!ownerOrigin || url.origin !== ownerOrigin) return denied();
+		}
 		const origins = embedOrigins();
 		if (env.FORMS_RESPONDENT_ORIGIN !== undefined && !origins) return denied();
 		const respondent = origins && url.origin === origins.respondent;

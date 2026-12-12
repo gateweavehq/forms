@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { CurrentUser } from "./auth";
 import type { Database } from "./db";
 import { machineKey } from "./db/schema";
@@ -58,7 +58,7 @@ export async function listMachineKeys(db: Database, row: FormRow) {
 		})
 		.from(machineKey)
 		.where(eq(machineKey.formId, row.id))
-		.orderBy(machineKey.createdAt, machineKey.id)
+		.orderBy(desc(machineKey.createdAt), desc(machineKey.id))
 		.all();
 }
 
