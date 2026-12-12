@@ -315,3 +315,36 @@ export const retiredFormId = sqliteTable("retired_form_id", {
 	formId: text("form_id").primaryKey(),
 	ownerId: text("owner_id").notNull(),
 });
+
+/**
+ * A read-only machine key for one form, issued by its owner and shown to them once. What is
+ * kept proves the token without being it, exactly as a response's secret does: the digest finds
+ * the row, the seal verifies the token against it (`server/secret.ts`). The key reads the one
+ * form it names — never another of the owner's, never anyone else's — and it cannot write:
+ * nothing that mutates asks for it. Revoking is a timestamp, and reads ask for rows without
+ * one, so a revoked key stops working with the statement that revokes it.
+ */
+export const machineKey = sqliteTable(
+	"machine_key",
+	{
+		/** Random, and what the owner revokes by. Not a secret. */
+		id: text("id").primaryKey(),
+		/** The one form this key reads. Machine access is per form, never per account. */
+		formId: text("form_id")
+			.notNull()
+			.references(() => form.id, { onDelete: "cascade" }),
+		/** Who issued it, so the key dies with the account and nothing outlives ownership. */
+		ownerId: text("owner_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** SHA-256 of the token, in hex: how a presented token finds its row. */
+		digest: text("digest").notNull(),
+		/** HMAC proof of the token against this row's id, as in `server/secret.ts`. */
+		seal: text("seal").notNull(),
+		/** The token's first few characters, so the owner can tell keys apart without one. */
+		prefix: text("prefix").notNull(),
+		createdAt: integer("created_at").notNull(),
+		revokedAt: integer("revoked_at"),
+	},
+	(table) => [uniqueIndex("machine_key_digest_idx").on(table.digest)],
+);

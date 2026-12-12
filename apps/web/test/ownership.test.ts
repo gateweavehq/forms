@@ -90,6 +90,9 @@ const addresses: Array<[method: string, path: string, body?: unknown]> = [
 	["GET", "forms/FORM/export/detached.csv"],
 	["DELETE", "forms/FORM/responses/RESPONSE"],
 	["DELETE", "forms/FORM/responses"],
+	["POST", "forms/FORM/machine-keys"],
+	["GET", "forms/FORM/machine-keys"],
+	["DELETE", "forms/FORM/machine-keys/some-key-id"],
 	["POST", "forms/FORM/controller", { name: "Someone else", contact: "else@example.test" }],
 	["DELETE", "forms/FORM", { confirm: FORM }],
 ];
@@ -150,6 +153,8 @@ describe("a change without the app's own Origin", () => {
 		["POST", "forms/FORM/definition", { definition: plantForm(FORM, "Taken over") }],
 		["DELETE", "forms/FORM/responses/RESPONSE", undefined],
 		["DELETE", "forms/FORM/responses", undefined],
+		["POST", "forms/FORM/machine-keys"],
+		["DELETE", "forms/FORM/machine-keys/some-key-id"],
 		["POST", "forms/FORM/controller", { name: "Someone else", contact: "else@example.test" }],
 		["DELETE", "forms/FORM", { confirm: FORM }],
 		["POST", "forms", { definition: plantForm("no-origin") }],
