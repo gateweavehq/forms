@@ -220,10 +220,10 @@ statement that revokes a key ends its reads.
 
 The machine addresses are under `/api/machine/forms/<form>/`:
 
-| Request                                             | Does                                                              |
-| --------------------------------------------------- | ----------------------------------------------------------------- |
-| `GET /api/machine/forms/<form>/definition`          | The form's exact definition, state and definition hash            |
-| `GET /api/machine/forms/<form>/export/responses.csv`| The same versioned responses export the owner gets                |
+| Request                                              | Does                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| `GET /api/machine/forms/<form>/definition`           | The form's exact definition, state and definition hash |
+| `GET /api/machine/forms/<form>/export/responses.csv` | The same versioned responses export the owner gets     |
 
 Each needs `Authorization: Bearer <token>`, answers only GET, and reads only the one form the
 key was issued for — never another of the owner's, never anyone else's. There is no detached
