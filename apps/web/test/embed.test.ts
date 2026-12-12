@@ -208,12 +208,14 @@ describe("respondent origin", () => {
 		}
 	});
 
-	it("keeps authenticated optional feedback available on the respondent origin", async () => {
+	it("keeps embedded context out of the optional feedback copy", async () => {
 		const app = await startForms({
 			origin: owner,
 			settings: { FORMS_RESPONDENT_ORIGIN: respondent },
 		});
 		try {
+			const embeddedContext = { product: "bread-lab", publicRoute: "/recipes" };
+			const connectorContext = { product: "reviewed-product", route: "/feedback" };
 			await app.db
 				.prepare(
 					`INSERT INTO feedback_connector (
@@ -229,7 +231,7 @@ describe("respondent origin", () => {
 					"fixture-generation",
 					"often",
 					"choice",
-					"{}",
+					JSON.stringify(connectorContext),
 				)
 				.run();
 
@@ -242,11 +244,20 @@ describe("respondent origin", () => {
 			const headers = { "Content-Type": "application/json", Origin: respondent };
 			const start = await app.fetch(at("/api/forms/home-baking/responses"), {
 				method: "POST",
-				headers: { ...headers, "X-Embed-Version": version },
+				headers: {
+					...headers,
+					"X-Embed-Version": version,
+					"X-Embed-Context": JSON.stringify(embeddedContext),
+				},
 				body: JSON.stringify({ device: "desk", consent: true }),
 			});
 			expect(start.status).toBe(201);
 			const { id, secret } = (await start.json()) as { id: string; secret: string };
+			const stored = await app.db
+				.prepare("SELECT embed_context FROM response WHERE id = ?")
+				.bind(id)
+				.first<{ embed_context: string }>();
+			expect(JSON.parse(stored?.embed_context ?? "null")).toEqual(embeddedContext);
 			const post = (action: string, body: unknown) =>
 				app.fetch(at(`/api/responses/${id}/${action}`), {
 					method: "POST",
@@ -264,14 +275,21 @@ describe("respondent origin", () => {
 			const preview = await post("feedback-preview", { includeNote: false });
 			expect(preview.status).toBe(200);
 			const prepared = (await preview.json()) as { preview: string; projection: unknown };
-			expect(prepared.projection).toEqual({ choice: "weekly" });
+			const approvedProjection = { choice: "weekly", ...connectorContext };
+			expect(prepared.projection).toEqual(approvedProjection);
 			expect((await post("complete", { feedbackPreview: prepared.preview })).status).toBe(200);
-			expect(
-				await app.db
-					.prepare("SELECT COUNT(*) AS count FROM feedback_outbox WHERE response_id = ?")
-					.bind(id)
-					.first(),
-			).toEqual({ count: 1 });
+			const outbox = await app.db
+				.prepare("SELECT payload_json FROM feedback_outbox WHERE response_id = ?")
+				.bind(id)
+				.all<{ payload_json: string }>();
+			expect(outbox.results).toHaveLength(1);
+			expect(JSON.parse(outbox.results[0]?.payload_json ?? "{}")).toEqual({
+				kind: "feedback",
+				generation: "fixture-generation",
+				deliveryId: expect.any(String),
+				sentAt: expect.any(String),
+				...approvedProjection,
+			});
 		} finally {
 			await app.dispose();
 		}
