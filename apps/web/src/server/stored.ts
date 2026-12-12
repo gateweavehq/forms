@@ -68,6 +68,8 @@ export const OTHER_TABLES: Record<string, string> = {
 		"A form's reviewed feedback destination and server-held sending authority. It is configuration and names no respondent.",
 	retired_form_id:
 		"The id of a deleted form and the account that had it. Nothing of a respondent's.",
+	machine_key:
+		"A read-only machine key for one form: its digest, seal and times, for the owner's code. It names no response and nothing of a respondent's.",
 	user: "An account of someone who runs forms. Respondents have none.",
 	session: "A signed-in session of someone who runs forms.",
 	account: "The password of someone who runs forms, hashed.",
