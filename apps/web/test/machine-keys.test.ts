@@ -96,7 +96,7 @@ describe("issuing a machine key", () => {
 		const after = await forms.db
 			.prepare("SELECT count(*) AS n FROM machine_key")
 			.first<{ n: number }>();
-		expect(after?.n).toBe(baseline, "no key was created by a stranger's or nobody's ask");
+		expect(after?.n).toBe(baseline);
 	});
 
 	it("is refused without the app's own origin, as every changing owner POST is", async () => {
@@ -185,7 +185,9 @@ describe("reading with a machine key", () => {
 			.prepare("SELECT hash FROM definition WHERE form_id = ? ORDER BY rowid")
 			.bind(HIST)
 			.all();
-		const hashes = versions.results.map((row) => (row as { hash: string }).hash);
+		const hashes = versions.results.map((row: Record<string, unknown>) =>
+			String((row as { hash: string }).hash),
+		);
 		expect(hashes.length).toBe(2);
 
 		const keyResponse = await forms.fetch(
@@ -314,7 +316,7 @@ describe("revoking a machine key", () => {
 			expect(await attempt.text()).toBe(expected);
 		}
 		const still = await machineGet(`/api/machine/forms/${FORM}/definition`, issued.token);
-		expect(still.status).toBe(200, "the key still reads: nobody but the owner revoked nothing");
+		expect(still.status).toBe(200);
 	});
 
 	it("cannot be guessed by id from another form of the same owner", async () => {
@@ -330,6 +332,70 @@ describe("revoking a machine key", () => {
 	});
 });
 
+/**
+ * A legitimately seeded form and machine key, straight into the database: a valid stored
+ * definition (the made-up plant form, hashed as the app hashes it), its owner and form rows,
+ * and a key whose seal and digest are exactly what issuance computes. Deterministic, so the
+ * same rows can seed two deployments for a control comparison.
+ */
+async function seedMachineKey(
+	db: Forms["db"],
+	formId: string,
+): Promise<{ token: string; keyId: string }> {
+	const token = "gwf_seededsynthetictoken0000000000000000000000".slice(0, 47);
+	const keyId = `seeded-key-${formId}`;
+	const hmacKey = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(token),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const signature = await crypto.subtle.sign(
+		"HMAC",
+		hmacKey,
+		new TextEncoder().encode(`gateweave-forms machine ${keyId}`),
+	);
+	const seal = btoa(String.fromCharCode(...new Uint8Array(signature)))
+		.replaceAll("+", "-")
+		.replaceAll("/", "_")
+		.replaceAll("=", "");
+	const hex = (bytes: ArrayBuffer) =>
+		Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	const digest = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+	const json = JSON.stringify(plantForm(formId));
+	const hash = hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json)));
+	await db
+		.prepare(
+			`INSERT INTO user (id, name, email) VALUES ('seeded-owner-${formId}', 'Seeded', 'seeded-${formId}@example.test')`,
+		)
+		.run();
+	await db
+		.prepare("INSERT INTO definition (hash, form_id, json) VALUES (?, ?, ?)")
+		.bind(hash, formId, json)
+		.run();
+	await db
+		.prepare(
+			`INSERT INTO form (id, owner_id, title, state, definition_hash, created_at, updated_at)
+			VALUES (?, 'seeded-owner-${formId}', 'Seeded', 'open', ?, 1, 1)`,
+		)
+		.bind(formId, hash)
+		.run();
+	await db
+		.prepare(
+			`INSERT INTO machine_key (id, form_id, owner_id, digest, seal, prefix, created_at)
+			VALUES (?, ?, 'seeded-owner-${formId}', ?, ?, ?, 1)`,
+		)
+		.bind(keyId, formId, digest, seal, token.slice(0, 12))
+		.run();
+	const inDatabase = await db
+		.prepare("SELECT count(*) AS n FROM machine_key WHERE id = ?")
+		.bind(keyId)
+		.first<{ n: number }>();
+	expect(inDatabase?.n).toBe(1);
+	return { token, keyId };
+}
+
 describe("the owner origin pin", () => {
 	it("serves machine reads only on the owner origin in a single-origin deployment", async () => {
 		const response = await issue();
@@ -342,76 +408,42 @@ describe("the owner origin pin", () => {
 			const foreign = await forms.fetch(`${host}${path}`, { headers });
 			expect(foreign.status).toBe(404);
 		}
-		// A legitimate token on a foreign host reads nothing, whatever spelling of the machine
-		// route the router happens to accept — the pin is inside the route, not on a raw prefix.
-		for (const spelling of [path, path.toUpperCase(), `/api/machine//forms/${FORM}/definition`]) {
+		// The router genuinely accepts a differently cased static prefix (the action and form
+		// suffix are untouched): on the owner origin the same key reads through it, which is
+		// exactly why the pin lives inside the route and not on a raw prefix.
+		const uppercased = `/API/MACHINE/forms/${FORM}/definition`;
+		const own = await forms.fetch(`${ORIGIN}${uppercased}`, { headers });
+		expect(own.status).toBe(200);
+		// A legitimate token on a foreign host reads nothing, whatever accepted spelling it uses.
+		for (const spelling of [path, uppercased]) {
 			const foreign = await forms.fetch(`https://evil.example${spelling}`, { headers });
-			expect(foreign.status, spelling).not.toBe(200);
+			expect(foreign.status).not.toBe(200);
 		}
 	});
 
 	it("serves nothing anywhere when no canonical owner origin is configured", async () => {
+		// exactOrigin refuses the trailing slash, so that deployment has no canonical owner
+		// origin at all. The seed is a legitimate one — valid stored definition, correct seal
+		// and digest — and the control instance proves the very same rows are readable when
+		// the canonical origin is configured.
 		const unpinned = await startForms({ settings: { BETTER_AUTH_URL: "https://forms.test/" } });
+		const pinned = await startForms();
 		try {
-			// exactOrigin refuses the trailing slash, so this deployment has no canonical owner
-			// origin at all. Even a correctly sealed key reads nothing — seed one directly,
-			// because the owner API itself cannot sign anyone in here.
-			const token = `gwf_${crypto.getRandomValues(new Uint8Array(32)).reduce((text, byte) => text + byte.toString(16).padStart(2, "0"), "")}`;
-			const keyId = "unpinnedkey00001";
-			const hmacKey = await crypto.subtle.importKey(
-				"raw",
-				new TextEncoder().encode(token),
-				{ name: "HMAC", hash: "SHA-256" },
-				false,
-				["sign"],
-			);
-			const signature = await crypto.subtle.sign(
-				"HMAC",
-				hmacKey,
-				new TextEncoder().encode(`gateweave-forms machine ${keyId}`),
-			);
-			const seal = btoa(String.fromCharCode(...new Uint8Array(signature)))
-				.replaceAll("+", "-")
-				.replaceAll("/", "_")
-				.replaceAll("=", "");
-			const digestBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-			const digest = Array.from(new Uint8Array(digestBytes), (byte) =>
-				byte.toString(16).padStart(2, "0"),
-			).join("");
-			const hash = "0".repeat(64);
-			await unpinned.db
-				.prepare(
-					"INSERT INTO user (id, name, email) VALUES ('unpinned-owner', 'Unpinned', 'u@example.test')",
-				)
-				.run();
-			await unpinned.db
-				.prepare("INSERT INTO definition (hash, form_id, json) VALUES (?, 'unpinned-form', '{}')")
-				.bind(hash)
-				.run();
-			await unpinned.db
-				.prepare(
-					"INSERT INTO form (id, owner_id, title, state, definition_hash, created_at, updated_at) VALUES ('unpinned-form', 'unpinned-owner', 'Unpinned', 'open', ?, 1, 1)",
-				)
-				.bind(hash)
-				.run();
-			await unpinned.db
-				.prepare(
-					"INSERT INTO machine_key (id, form_id, owner_id, digest, seal, prefix, created_at) VALUES (?, 'unpinned-form', 'unpinned-owner', ?, ?, ?, 1)",
-				)
-				.bind(keyId, digest, seal, token.slice(0, 12))
-				.run();
-			// The seed is a legitimate key: the same statements in a pinned deployment would read.
-			const inDatabase = await unpinned.db
-				.prepare("SELECT count(*) AS n FROM machine_key WHERE id = ?")
-				.bind(keyId)
-				.first<{ n: number }>();
-			expect(inDatabase?.n).toBe(1);
-			const headers = { Authorization: `Bearer ${token}` };
-			const path = "/api/machine/forms/unpinned-form/definition";
+			const seeded = await seedMachineKey(unpinned.db, "seeded-form");
+			const control = await seedMachineKey(pinned.db, "seeded-form");
+			expect(control.token).toBe(seeded.token);
+
+			const path = "/api/machine/forms/seeded-form/definition";
+			const headers = { Authorization: `Bearer ${control.token}` };
+			const readable = await pinned.fetch(`${ORIGIN}${path}`, { headers });
+			expect(readable.status).toBe(200);
+			expect(((await readable.json()) as { id: string }).id).toBe("seeded-form");
+
 			expect((await unpinned.fetch(`${ORIGIN}${path}`, { headers })).status).toBe(404);
 			expect((await unpinned.fetch(`https://evil.example${path}`, { headers })).status).toBe(404);
 		} finally {
 			unpinned.dispose();
+			pinned.dispose();
 		}
 	});
 
