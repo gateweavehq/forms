@@ -207,6 +207,33 @@ The owner's addresses are under `/api/owner`, and need a session:
 
 Bodies there may be up to 4 MB, because a Tally form's page data runs to a megabyte or two.
 
+### Machine keys
+
+A form's owner can issue a machine key for exactly that form (`POST` on
+`/api/owner/forms/<form>/machine-keys`, `GET` for the list, `DELETE` on
+`/api/owner/forms/<form>/machine-keys/<key>` to revoke one): read-only access for code that
+reads a form's results on a schedule, without handing the code a session. The token is shown
+once, in the answer to issuing it. The database keeps only its SHA-256 digest, a seal made as
+the respondent secrets' seals are (`server/secret.ts`), and its first few characters so the
+owner can tell keys apart; revoking is a timestamp, and reads ask for rows without one, so the
+statement that revokes a key ends its reads.
+
+The machine addresses are under `/api/machine/forms/<form>/`:
+
+| Request                                              | Does                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| `GET /api/machine/forms/<form>/definition`           | The form's exact definition, state and definition hash |
+| `GET /api/machine/forms/<form>/export/responses.csv` | The same versioned responses export the owner gets     |
+
+Each needs `Authorization: Bearer <token>`, answers only GET, and reads only the one form the
+key was issued for — never another of the owner's, never anyone else's. There is no detached
+part and no write: what is kept apart is the owner's alone, and a machine key changes nothing.
+A wrong token, a revoked one, another form and a missing form get the same 404, byte for byte,
+so an answer says nothing about what exists. The token travels in the header only, like the
+response secret: never in a path, a query or a log. The machine addresses answer only on the
+owner origin exactly as `BETTER_AUTH_URL` configures it, in a single-origin deployment as in a
+split one; a deployment without it serves none of them.
+
 Deleting a form takes what the person typed to confirm (`{ "confirm": … }`), the form's id:
 the page asks for it, and the server does not take the page's word that it did. Deleting an
 account takes the account's current password (`{ "password": … }`), checked by Better Auth's

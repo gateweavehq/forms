@@ -4,7 +4,7 @@ import { findForm } from "./forms";
 
 export type { EmbedContext };
 
-function exactOrigin(value?: string): string | undefined {
+export function exactOrigin(value?: string): string | undefined {
 	if (!value) return undefined;
 	try {
 		const parsed = new URL(value);

@@ -8,6 +8,7 @@ import { TOO_MANY_TRIES } from "./auth/config";
 import { readCapped, TooLarge } from "./body";
 import { runBatch } from "./db";
 import { canEnablePrivateEntry } from "./forms";
+import { issueMachineKey, listMachineKeys, revokeMachineKey } from "./machine";
 import {
 	addExamples,
 	createForm,
@@ -267,6 +268,34 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 				);
 			}
 			return csv(`${row.id}-kept-apart`, detachedCsv(detached.questions, detached.rows));
+		},
+	],
+	[
+		"POST",
+		"forms/:/machine-keys",
+		async (user, _request, [formId = ""]) => {
+			const row = await ownedForm(db, user, formId);
+			const issued = await issueMachineKey(db, user, row);
+			// The one time the token is ever shown. It is not in the database, the logs or any
+			// later answer: losing it means revoking and issuing another, which costs nothing.
+			return json({ ...issued, shown: "once" }, 201);
+		},
+	],
+	[
+		"GET",
+		"forms/:/machine-keys",
+		async (user, _request, [formId = ""]) => {
+			const row = await ownedForm(db, user, formId);
+			return json({ keys: await listMachineKeys(db, row) });
+		},
+	],
+	[
+		"DELETE",
+		"forms/:/machine-keys/:",
+		async (user, _request, [formId = "", keyId = ""]) => {
+			const row = await ownedForm(db, user, formId);
+			await revokeMachineKey(db, user, row, keyId);
+			return json({ revoked: true });
 		},
 	],
 	[

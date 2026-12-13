@@ -132,3 +132,25 @@ export async function detachedMatches(
 		detachedMessage(formId, hash, generation),
 	);
 }
+
+/** SHA-256 of a token, in hex: how a presented machine token finds its row without being stored. */
+export async function digestOf(token: string): Promise<string> {
+	const hashed = await crypto.subtle.digest("SHA-256", encoder.encode(token));
+	return Array.from(new Uint8Array(hashed), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** A machine key has its own purpose and is bound to the key's id, as every seal is bound. */
+function machineMessage(keyId: string): Uint8Array<ArrayBuffer> {
+	return encoder.encode(`gateweave-forms machine ${keyId}`);
+}
+
+export async function sealMachine(keyId: string, token: string): Promise<string> {
+	const signature = await crypto.subtle.sign("HMAC", await key(token), machineMessage(keyId));
+	return toBase64Url(new Uint8Array(signature));
+}
+
+export async function machineMatches(keyId: string, token: string, seal: string): Promise<boolean> {
+	const signature = fromBase64Url(seal);
+	if (!signature || token === "") return false;
+	return crypto.subtle.verify("HMAC", await key(token), signature, machineMessage(keyId));
+}

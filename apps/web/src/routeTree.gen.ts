@@ -17,6 +17,7 @@ import { Route as FormsIndexRouteImport } from './routes/forms/index'
 import { Route as FormsFormRouteImport } from './routes/forms/$form'
 import { Route as FormsNewRouteImport } from './routes/forms/new'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiMachineSplatRouteImport } from './routes/api/machine/$'
 import { Route as ApiOwnerSplatRouteImport } from './routes/api/owner/$'
 import { Route as ApiResponsesResponseRouteImport } from './routes/api/responses/$response'
 import { Route as FFormIndexRouteImport } from './routes/f/$form/index'
@@ -77,6 +78,11 @@ const FormsNewRoute = FormsNewRouteImport.update({
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMachineSplatRoute = ApiMachineSplatRouteImport.update({
+  id: '/api/machine/$',
+  path: '/api/machine/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOwnerSplatRoute = ApiOwnerSplatRouteImport.update({
@@ -199,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/forms/new': typeof FormsNewRoute
   '/forms/': typeof FormsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/machine/$': typeof ApiMachineSplatRoute
   '/api/owner/$': typeof ApiOwnerSplatRoute
   '/api/responses/$response': typeof ApiResponsesResponseRouteWithChildren
   '/f/$form/consent': typeof FFormConsentRoute
@@ -228,6 +235,7 @@ export interface FileRoutesByTo {
   '/forms/new': typeof FormsNewRoute
   '/forms': typeof FormsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/machine/$': typeof ApiMachineSplatRoute
   '/api/owner/$': typeof ApiOwnerSplatRoute
   '/api/responses/$response': typeof ApiResponsesResponseRouteWithChildren
   '/f/$form/consent': typeof FFormConsentRoute
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/forms/new': typeof FormsNewRoute
   '/forms/': typeof FormsIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/machine/$': typeof ApiMachineSplatRoute
   '/api/owner/$': typeof ApiOwnerSplatRoute
   '/api/responses/$response': typeof ApiResponsesResponseRouteWithChildren
   '/f/$form/consent': typeof FFormConsentRoute
@@ -293,6 +302,7 @@ export interface FileRouteTypes {
     | '/forms/new'
     | '/forms/'
     | '/api/auth/$'
+    | '/api/machine/$'
     | '/api/owner/$'
     | '/api/responses/$response'
     | '/f/$form/consent'
@@ -322,6 +332,7 @@ export interface FileRouteTypes {
     | '/forms/new'
     | '/forms'
     | '/api/auth/$'
+    | '/api/machine/$'
     | '/api/owner/$'
     | '/api/responses/$response'
     | '/f/$form/consent'
@@ -353,6 +364,7 @@ export interface FileRouteTypes {
     | '/forms/new'
     | '/forms/'
     | '/api/auth/$'
+    | '/api/machine/$'
     | '/api/owner/$'
     | '/api/responses/$response'
     | '/f/$form/consent'
@@ -385,6 +397,7 @@ export interface RootRouteChildren {
   FormsNewRoute: typeof FormsNewRoute
   FormsIndexRoute: typeof FormsIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiMachineSplatRoute: typeof ApiMachineSplatRoute
   ApiOwnerSplatRoute: typeof ApiOwnerSplatRoute
   ApiResponsesResponseRoute: typeof ApiResponsesResponseRouteWithChildren
   ApiFormsFormDetachedRoute: typeof ApiFormsFormDetachedRoute
@@ -449,6 +462,13 @@ declare module '@tanstack/react-router' {
       path: '/api/auth/$'
       fullPath: '/api/auth/$'
       preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/machine/$': {
+      id: '/api/machine/$'
+      path: '/api/machine/$'
+      fullPath: '/api/machine/$'
+      preLoaderRoute: typeof ApiMachineSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/owner/$': {
@@ -668,6 +688,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormsNewRoute: FormsNewRoute,
   FormsIndexRoute: FormsIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiMachineSplatRoute: ApiMachineSplatRoute,
   ApiOwnerSplatRoute: ApiOwnerSplatRoute,
   ApiResponsesResponseRoute: ApiResponsesResponseRouteWithChildren,
   ApiFormsFormDetachedRoute: ApiFormsFormDetachedRoute,

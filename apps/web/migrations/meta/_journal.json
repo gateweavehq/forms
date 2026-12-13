@@ -141,6 +141,13 @@
       "when": 1796350046168,
       "tag": "0019_embed-context",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797053798459,
+      "tag": "0020_chief_shooting_star",
+      "breakpoints": true
     }
   ]
 }
