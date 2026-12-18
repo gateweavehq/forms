@@ -34,7 +34,7 @@
 		}
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
+		"@biomejs/biome": "2.6.11",
 		"typescript": "catalog:"
 	}
 }
