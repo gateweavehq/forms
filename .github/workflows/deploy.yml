@@ -19,7 +19,7 @@ jobs:
       github.repository == 'gateweavehq/forms' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success'
-    runs-on: ${{ vars.CI_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.DEPLOY_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
     environment:
       name: staging
       url: https://forms-staging.gateweave.com
@@ -52,7 +52,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
       vars.FORMS_DEMO_ENABLED == '1'
-    runs-on: ${{ vars.CI_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.DEPLOY_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
     environment:
       name: demo
       url: https://forms-demo.gateweave.com
