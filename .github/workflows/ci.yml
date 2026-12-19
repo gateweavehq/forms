@@ -19,7 +19,7 @@ jobs:
   # is private, where a run is paid for in minutes, so a job that cannot fail is not started.
   # A push to main runs everything.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
     outputs:
       code: ${{ steps.diff.outputs.code }}
       app: ${{ steps.diff.outputs.app }}
@@ -59,7 +59,7 @@ jobs:
     # A required check that is skipped counts as passed, so `check` runs even when `changes`
     # fails, and then fails itself rather than letting a pull request merge unchecked.
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - name: Require the change detection
@@ -97,7 +97,7 @@ jobs:
   e2e:
     needs: changes
     if: needs.changes.outputs.app == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER == 'self' && fromJSON('["self-hosted","linux","x64","gw-ci"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
