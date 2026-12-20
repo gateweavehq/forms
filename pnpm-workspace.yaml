@@ -29,3 +29,5 @@ overrides:
   # These development tools pin ws versions affected by GHSA-37g9-w4hg-h9qr.
   "@cloudflare/vite-plugin>ws@>=8.0.0 <8.23.0": 8.23.1
   "miniflare>ws@>=8.0.0 <8.23.0": 8.23.1
+
+minimumReleaseAge: 20160
