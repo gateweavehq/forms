@@ -4,6 +4,16 @@ import { type Progress, RequestFailed, saveMark } from "./client";
 const RETRY_DELAYS = [1_000, 2_000, 5_000, 10_000, 30_000];
 
 /**
+ * Where the queue keeps what has not arrived yet, so that closing the tab does not lose it:
+ * `unsent` is what an earlier page left behind, sent first; `keep` hears the queue each time it
+ * changes. Without one the queue lives in memory only.
+ */
+export interface SaveStore {
+	readonly unsent: readonly Progress[];
+	keep(waiting: readonly Progress[]): void;
+}
+
+/**
  * Sends answers to the server one at a time and in order, and keeps the ones that did not
  * arrive until they do. The person goes on meanwhile: a slow connection on a phone must not
  * make the next card wait, and an answer must not be lost to it either.
@@ -13,6 +23,7 @@ export class SaveQueue {
 	readonly #onFailing: (failing: boolean) => void;
 	readonly #onRefused: (progress: Progress) => void;
 	readonly #waiting: Progress[] = [];
+	readonly #store: SaveStore | undefined;
 	#sending = false;
 	#failures = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -22,15 +33,23 @@ export class SaveQueue {
 	 * `onFailing` hears when sending starts and stops failing for lack of a connection.
 	 * `onRefused` hears of each thing the server would not take: it is not sent again, and the
 	 * person has to be told, since what they answered is not stored.
+	 * `store` keeps the queue past the page; what it left unsent goes first, with the marks it
+	 * had, so that an answer the server already stored is not counted twice.
 	 */
 	constructor(
 		send: (progress: Progress) => Promise<void>,
 		onFailing: (failing: boolean) => void,
 		onRefused: (progress: Progress) => void,
+		store?: SaveStore,
 	) {
 		this.#send = send;
 		this.#onFailing = onFailing;
 		this.#onRefused = onRefused;
+		this.#store = store;
+		if (store && store.unsent.length > 0) {
+			this.#waiting.push(...store.unsent);
+			void this.#drain();
+		}
 	}
 
 	/**
@@ -41,6 +60,7 @@ export class SaveQueue {
 	 */
 	push(progress: Progress): void {
 		this.#waiting.push(progress.answer ? { ...progress, save: saveMark() } : progress);
+		this.#store?.keep(this.#waiting);
 		void this.#drain();
 	}
 
@@ -86,6 +106,7 @@ export class SaveQueue {
 				this.#onRefused(next);
 			}
 			this.#waiting.shift();
+			this.#store?.keep(this.#waiting);
 			if (this.#failures > 0) {
 				this.#failures = 0;
 				this.#onFailing(false);

@@ -28,9 +28,12 @@ import { asks, deckOf, positionOf } from "#/lib/deck";
 import {
 	autoAdvancePreferred,
 	forgetResponse,
+	keepUnsent,
 	preferAutoAdvance,
 	rememberedResponse,
 	rememberResponse,
+	unsentProgress,
+	withUnsent,
 } from "#/lib/local";
 import { SaveQueue } from "#/lib/save-queue";
 import { strings } from "#/lib/strings";
@@ -173,7 +176,19 @@ function Answering({
 	initial: ResponseState;
 }) {
 	const places = useMemo(() => placesOf(definition), [definition]);
-	const [answers, setAnswers] = useState<ResponseAnswers>(initial.answers);
+	/**
+	 * What this browser had not sent when the page last went away. It goes first, and the cards
+	 * show it at once, so that the person does not find an answer they gave missing. A closed
+	 * response takes nothing more.
+	 */
+	const [unsent] = useState(() => {
+		if (!initial.completed) return unsentProgress(responseId);
+		keepUnsent(responseId, []);
+		return [];
+	});
+	const [answers, setAnswers] = useState<ResponseAnswers>(() =>
+		withUnsent(initial.answers, unsent),
+	);
 	const [position, setPosition] = useState<string | undefined>(initial.position ?? undefined);
 	const [completed, setCompleted] = useState(initial.completed);
 	/** Whether the server would take the answers back: its word, never worked out here. */
@@ -200,6 +215,7 @@ function Answering({
 			(progress) => {
 				if (progress.answer) setRefused(true);
 			},
+			{ unsent, keep: (waiting) => keepUnsent(responseId, waiting) },
 		);
 	}
 	const clock = useRef<ActiveClock | undefined>(undefined);
