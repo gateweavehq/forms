@@ -4,9 +4,44 @@ import type { DeviceClass } from "./device";
 
 /** A request the server refused or that never reached it. `status` is 0 when there was no answer. */
 export class RequestFailed extends Error {
-	constructor(readonly status: number) {
+	/** What the server said besides the status, from its JSON body: empty when it said nothing. */
+	constructor(
+		readonly status: number,
+		readonly details: Record<string, unknown> = {},
+	) {
 		super(`The request failed (${status || "no answer"})`);
 	}
+}
+
+/** Why a response could not be finished, as far as the page needs to know to say what to do. */
+export type FinishProblem =
+	/** Questions that need an answer have none: the keys of their steps, in the flow's order. */
+	| { kind: "missing"; steps: string[] }
+	/** The answers or the copy shown changed while finishing: the page must load them again. */
+	| { kind: "changed" }
+	/** No answer, or one that says to try again later: only this is about the connection. */
+	| { kind: "connection" }
+	/** Anything else the server would not do. Trying again will not help. */
+	| { kind: "refused" };
+
+/** Reads what `completeResponse` threw. */
+export function finishProblem(error: unknown): FinishProblem {
+	if (!(error instanceof RequestFailed)) return { kind: "connection" };
+	const { status, details } = error;
+	if (status === 0 || status === 408 || status === 429 || status >= 500) {
+		return { kind: "connection" };
+	}
+	if (status === 409) return { kind: "changed" };
+	const missing = details.missing;
+	if (
+		status === 422 &&
+		Array.isArray(missing) &&
+		missing.length > 0 &&
+		missing.every((step) => typeof step === "string")
+	) {
+		return { kind: "missing", steps: missing };
+	}
+	return { kind: "refused" };
 }
 
 const startedSchema = z.object({ id: z.string().min(1), secret: z.string().min(1) });
@@ -172,6 +207,18 @@ export function detachedSaveMark(): string {
 	return `x${saveMark()}`;
 }
 
+/** The fields of a refusal's JSON body, or none when it has no such body. */
+async function refusalDetails(response: Response): Promise<Record<string, unknown>> {
+	try {
+		const body: unknown = await response.json();
+		return typeof body === "object" && body !== null && !Array.isArray(body)
+			? (body as Record<string, unknown>)
+			: {};
+	} catch {
+		return {};
+	}
+}
+
 async function send(path: string, init: RequestInit): Promise<unknown> {
 	let response: Response;
 	try {
@@ -179,7 +226,7 @@ async function send(path: string, init: RequestInit): Promise<unknown> {
 	} catch {
 		throw new RequestFailed(0);
 	}
-	if (!response.ok) throw new RequestFailed(response.status);
+	if (!response.ok) throw new RequestFailed(response.status, await refusalDetails(response));
 	return response.json();
 }
 

@@ -19,12 +19,14 @@ import { ActiveClock } from "#/lib/active-clock";
 import { answerText } from "#/lib/answer-text";
 import {
 	completeResponse,
+	type FinishProblem,
+	finishProblem,
 	loadResponse,
 	type Progress,
 	type ResponseState,
 	sendProgress,
 } from "#/lib/client";
-import { asks, deckOf, positionOf } from "#/lib/deck";
+import { asks, deckOf, firstOf, positionOf } from "#/lib/deck";
 import {
 	autoAdvancePreferred,
 	forgetResponse,
@@ -179,7 +181,7 @@ function Answering({
 	/** Whether the server would take the answers back: its word, never worked out here. */
 	const [canWithdraw, setCanWithdraw] = useState(initial.canWithdraw);
 	const [withdrawn, setWithdrawn] = useState(false);
-	const [finishing, setFinishing] = useState<"no" | "sending" | "failed">("no");
+	const [finishing, setFinishing] = useState<"no" | "sending" | FinishProblem>("no");
 	const [failing, setFailing] = useState(false);
 	const [refused, setRefused] = useState(false);
 	/** What a screen reader is told, and how many times it has been told something. */
@@ -233,10 +235,26 @@ function Answering({
 			forgetResponse(definition.id);
 			setCanWithdraw(done.canWithdraw);
 			setCompleted(true);
-		} catch {
-			setFinishing("failed");
+		} catch (error) {
+			const problem = finishProblem(error);
+			setFinishing(problem);
+			if (problem.kind !== "missing") return;
+			// The server's word on what is missing: take the person to the first such card.
+			const target = firstOf(cards, problem.steps);
+			if (!target) return;
+			setEntering("back");
+			setReturnTo(undefined);
+			setPosition(target.key);
 		}
-	}, [definition.id, responseId, secret]);
+	}, [cards, definition.id, responseId, secret]);
+
+	/** The question the page names when finishing was refused for a missing answer. */
+	const missingLabel = (steps: readonly string[]) => {
+		const target = firstOf(cards, steps);
+		return target && asks(target)
+			? places.questions.get(target.questionId)?.question.label
+			: undefined;
+	};
 
 	const chooseAutoAdvance = (on: boolean) => {
 		setAutoAdvance(on);
@@ -280,6 +298,8 @@ function Answering({
 		/** The look back to come back to, when this move opens one of its lines. */
 		from?: string,
 	) => {
+		// The question named as missing is on screen until the person moves on from it.
+		if (typeof finishing === "object" && finishing.kind === "missing") setFinishing("no");
 		const progress: Progress = {};
 		let nextAnswers = answers;
 		if (asks(card) && value !== undefined) {
@@ -545,12 +565,27 @@ function Answering({
 						</Button>
 					</div>
 				)}
-				{finishing === "failed" && (
+				{typeof finishing === "object" && (
 					<div role="alert" className={alert}>
-						<span>{strings.end.finishFailed}</span>
-						<Button variant="outline" onClick={() => void finish()}>
-							{strings.error.retry}
-						</Button>
+						{finishing.kind === "missing" ? (
+							<span>{strings.end.finishMissing(missingLabel(finishing.steps))}</span>
+						) : finishing.kind === "changed" ? (
+							<>
+								<span>{strings.end.finishChanged}</span>
+								<Button variant="outline" onClick={() => window.location.reload()}>
+									{strings.end.reload}
+								</Button>
+							</>
+						) : finishing.kind === "connection" ? (
+							<>
+								<span>{strings.end.finishFailed}</span>
+								<Button variant="outline" onClick={() => void finish()}>
+									{strings.error.retry}
+								</Button>
+							</>
+						) : (
+							<span>{strings.end.finishRefused}</span>
+						)}
 					</div>
 				)}
 				{/*
