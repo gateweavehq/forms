@@ -20,8 +20,10 @@ The app runs at http://localhost:4770. `pnpm dev:setup` creates the local D1 dat
 ## Before a pull request
 
 Run `pnpm verify` and `pnpm test:e2e`. The first checks formatting, types, tests and the build;
-the second runs the browser tests. For a bug fix, add a test that fails without the fix. Fill in
-the pull request template with what changed, how you checked it and any deploy notes.
+the second runs the browser tests. Before the first `pnpm test:e2e`, install the browser once:
+`pnpm --filter @gateweave/forms-web exec playwright install chromium`. For a bug fix, add a test
+that fails without the fix. Fill in the pull request template with what changed, how you checked
+it and any deploy notes.
 
 Keep each pull request focused. A maintainer reviews the change and its checks before merging
 it. Address review comments and make sure the checks pass on the final version.

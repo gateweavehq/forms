@@ -18,6 +18,15 @@ allowBuilds:
   esbuild: true
   workerd: true
 
+# The TanStack packages offer agent skills, and pnpm asks at every install whether to approve them.
+# Install, dev, the tests and the build work without them, so the answer is no, written down here
+# so that nobody is asked.
+permissions:
+  "@tanstack/react-router":
+    skills: false
+  "@tanstack/react-start":
+    skills: false
+
 # undici below 7.30.1 has high advisories (GHSA-xjj6-f33q-929c, GHSA-4w7w-5xrc-9h26,
 # GHSA-2m5v-pch6-74hx and others). It only comes in through miniflare, for local dev and tests.
 overrides:
