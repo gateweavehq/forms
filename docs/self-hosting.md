@@ -35,8 +35,8 @@ example forms, and the migrations against a local D1 database, all in this repos
 Gateweave's own staging is deployed from this repository's staging scripts (the order below,
 written for an environment). **Not verified:** `pnpm run deploy` itself on a fresh account (the
 database's creation, the first secret, the migrations that follow), and the "Deploy to
-Cloudflare" button, which can only be tried once the repository is public. If a step fails for
-you, the commands under "By hand" are the same steps one at a time.
+Cloudflare" button: the repository is public, so it can be tried now. If a step fails for you,
+the commands under "By hand" are the same steps one at a time.
 
 ### First deploy, step by step
 
@@ -225,8 +225,9 @@ What your plan allows decides how close you can get to this:
   keeps reads under `/api/auth/` out of the count.
 
 These numbers are a starting point, not a measurement: watch the rule's events after a form
-has had real traffic, and adjust. Planned for the app itself is Turnstile on Start, so that a
-response is started by a browser a person is using.
+has had real traffic, and adjust. The app checks with Turnstile that a person starts a response
+only in the public demo (`FORMS_DEMO`, with the `TURNSTILE_*` settings); a self-hosted
+deployment relies on these rules alone.
 
 Whatever you set there, Cloudflare keeps its own events for the rule, with the network
 addresses it blocked. That is outside the app, and belongs in what you tell respondents if you

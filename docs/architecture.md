@@ -830,8 +830,12 @@ introduction, with nothing to press, stands in the middle of the space above the
 ### Security
 
 Every page answers with a content security policy that allows its own files only, with a nonce
-for the scripts the server renders, and no inline styles. Nothing may frame a page. A form's
-text is rendered from data, and its links may only be `http`, `https` or `mailto`.
+for the scripts the server renders, and no inline styles. No page may be framed
+(`frame-ancestors 'none'`), except a form's pages on the respondent origin, which allow the one
+host its published definition registers ("Embedded respondent origin" above). In the public
+demo, where Start checks for a person with Cloudflare Turnstile, the policy also allows
+Cloudflare's challenge address. A form's text is rendered from data, and its links may only be
+`http`, `https` or `mailto`.
 
 Server code is imported inside handlers (`await import("#/server/…")`), so none of it reaches
 the browser's bundle. A test reads the built bundle to hold that.
@@ -839,8 +843,8 @@ the browser's bundle. A test reads the built bundle to hold that.
 ## Not built yet
 
 These are seams, not features: the builder, teams and sharing a form's results, signing in
-through Gateweave ID, email (and with it password reset), embedding, the public API and
-webhooks, and a second layout for comparison.
+through Gateweave ID, email (and with it password reset), an API that writes (machine keys only
+read one form), webhooks, and a second layout for comparison.
 
 A response that can no longer be taken back by the person who gave it (its form is closed, or
 the form's rule is `"until-complete"`) is deleted by the form's owner, who cannot tell which
