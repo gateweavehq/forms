@@ -93,6 +93,21 @@ base R use `read.csv("responses.csv", fileEncoding = "UTF-8-BOM")`. In Python,
 `-` or `@` has an apostrophe put before it, so that a spreadsheet does not run an answer as a
 formula: strip a leading `'` from text columns if your analysis needs the text as typed.
 
+Besides its public link, a form can be reached in three more ways, each one off until you
+turn it on:
+
+- **A private link.** With `FORMS_PRIVATE_ENTRY` set to `"1"`, an owner can switch an open form
+  to private entry: a response starts only from a link that carries its code. A code lasts seven
+  days, and the owner can issue a new one or revoke it. [docs/self-hosting.md](docs/self-hosting.md)
+  says how to turn the setting on and how to roll back safely.
+- **An embed in another product.** With a second origin in `FORMS_RESPONDENT_ORIGIN`, a published
+  form that names its host (`embed.origin`) can be shown inside that product through
+  `embed/loader.mjs`. Only that host may frame it, and the second origin serves no account pages.
+  The steps are in [docs/self-hosting.md](docs/self-hosting.md).
+- **A read-only machine key.** An owner can issue a key for one form, for code that reads its
+  definition and its responses export on a schedule. It writes nothing, reads no other form, and
+  can be revoked at once. [docs/architecture.md](docs/architecture.md) lists its addresses.
+
 Only the account that brought a form in can see its results. To everyone else, signed in or not,
 its pages answer "not found", exactly as a form that does not exist.
 
@@ -153,13 +168,20 @@ Guidance for contributors and coding agents is in [AGENTS.md](AGENTS.md). See al
 
 ## Settings
 
-| Name                 | What it does                                                                 |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `BETTER_AUTH_SECRET` | Required secret. Signs the sessions of the people who run forms              |
-| `BETTER_AUTH_URL`    | Optional. The app's own URL, which requests that change something must match |
-| `SIGN_UP_ALLOW`      | Optional. Who may make an account: whole addresses, comma-separated          |
-| `FORMS_EXAMPLES`     | `"1"` serves the forms in `examples/`. For development and tests only        |
-| `FORMS_DEMO`         | `"1"` is the public demo's switch. Not for a self-hosted deployment          |
+| Name                      | What it does                                                                  |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET`      | Required secret. Signs the sessions of the people who run forms               |
+| `BETTER_AUTH_URL`         | Optional. The app's own URL, which requests that change something must match  |
+| `SIGN_UP_ALLOW`           | Optional. Who may make an account: whole addresses, comma-separated           |
+| `FORMS_PRIVATE_ENTRY`     | Optional. `"1"` lets owners switch an open form to private entry              |
+| `FORMS_RESPONDENT_ORIGIN` | Optional. A second origin that serves embedded forms. Needs `BETTER_AUTH_URL` |
+| `FORMS_EXAMPLES`          | `"1"` serves the forms in `examples/`. For development and tests only         |
+| `FORMS_DEMO`              | `"1"` is the public demo's switch. Not for a self-hosted deployment           |
+| `TURNSTILE_SITE_KEY`      | The public demo's Turnstile widget. Not used by a self-hosted deployment      |
+| `TURNSTILE_SECRET_KEY`    | Secret key for the same widget                                                |
+| `TURNSTILE_HOSTNAME`      | Hostname where the demo's Turnstile token must have been issued               |
+
+[docs/self-hosting.md](docs/self-hosting.md) has the same list with each setting's conditions.
 
 `pnpm dev:setup` writes a `.dev.vars` with a random secret. On a deployment, set
 `BETTER_AUTH_URL` and `SIGN_UP_ALLOW`: without the second, anyone who reaches the server can make
