@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Progress, RequestFailed } from "./client";
-import { SaveQueue } from "./save-queue";
+import { SaveQueue, type SaveStore } from "./save-queue";
 
 /** A server the test controls: it records what arrives, and can be told to fail. */
 function server() {
@@ -170,5 +170,78 @@ describe("the save queue", () => {
 			() => {},
 		);
 		await expect(queue.settled()).resolves.toBeUndefined();
+	});
+
+	describe("with a store, as when the tab is closed", () => {
+		/** Browser storage as the queue sees it: what a page left, and every change since. */
+		function storage(left: Progress[] = []) {
+			let kept: readonly Progress[] = left;
+			return {
+				get kept() {
+					return kept;
+				},
+				store(): SaveStore {
+					return { unsent: kept, keep: (waiting) => (kept = [...waiting]) };
+				},
+			};
+		}
+
+		it("keeps what has not arrived, and forgets each thing once it has", async () => {
+			const { send, fail } = server();
+			const saved = storage();
+			const queue = new SaveQueue(
+				send,
+				() => {},
+				() => {},
+				saved.store(),
+			);
+			fail(new RequestFailed(0));
+			queue.push({ answer: { question: "q", value: "yes", activeMs: 5 } });
+			queue.push({ position: "q:two" });
+			await vi.advanceTimersByTimeAsync(0);
+			expect(saved.kept).toHaveLength(2);
+			expect(saved.kept[0]?.save).toEqual(expect.any(String));
+
+			fail(undefined);
+			await vi.advanceTimersByTimeAsync(1_000);
+			await queue.settled();
+			expect(saved.kept).toEqual([]);
+		});
+
+		it("sends what a closed page left behind first, with the marks it had", async () => {
+			const marks: Array<string | undefined> = [];
+			const arrived: string[] = [];
+			const send = async (progress: Progress) => {
+				await Promise.resolve();
+				arrived.push(progress.answer?.question ?? progress.position ?? "");
+				marks.push(progress.save);
+			};
+			const { send: down, fail } = server();
+			const saved = storage();
+			fail(new RequestFailed(0));
+			const closing = new SaveQueue(
+				down,
+				() => {},
+				() => {},
+				saved.store(),
+			);
+			closing.push({ answer: { question: "first", value: "a", activeMs: 1 } });
+			closing.push({ answer: { question: "second", value: "b", activeMs: 1 } });
+			await vi.advanceTimersByTimeAsync(0);
+			closing.stop();
+			const left = saved.kept.map((progress) => progress.save);
+
+			const reopened = new SaveQueue(
+				send,
+				() => {},
+				() => {},
+				saved.store(),
+			);
+			reopened.push({ position: "q:third" });
+			await reopened.settled();
+			expect(arrived).toEqual(["first", "second", "q:third"]);
+			expect(marks.slice(0, 2)).toEqual(left);
+			expect(saved.kept).toEqual([]);
+		});
 	});
 });
