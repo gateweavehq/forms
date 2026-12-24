@@ -1,7 +1,7 @@
 // Imports a Tally form from the command line:
 //
-//   pnpm import:tally <page-data.json | saved-page.html> [--out definition.json] [--id my-form]
-//                     [--no-fold] [--accept-differences] [--detach-email]
+//   bun run import:tally <page-data.json | saved-page.html> [--out definition.json] [--id my-form]
+//                          [--no-fold] [--accept-differences] [--detach-email]
 //
 // Prints what the form became and writes the definition when --out is given. The input is the
 // JSON of the form page's __NEXT_DATA__ script, or the saved page itself.
@@ -21,7 +21,7 @@ const { values, positionals } = parseArgs({
 	},
 });
 
-// pnpm runs a package's script from the package, so a relative path is taken from where the
+// Bun runs a package's script from the package, so a relative path is taken from where the
 // command was typed.
 const from = process.env.INIT_CWD ?? process.cwd();
 const [input] = positionals;
