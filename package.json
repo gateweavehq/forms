@@ -15,7 +15,7 @@
 		"deploy": "pnpm --filter @gateweave/forms-web run deploy",
 		"wrangler": "pnpm --filter @gateweave/forms-web exec wrangler --cwd ../..",
 		"typecheck": "pnpm -r typecheck",
-		"test": "pnpm -r test && node --test scripts/check-dependency-audit.test.mjs",
+		"test": "pnpm -r test && node --test scripts/check-dependency-audit.test.mjs scripts/dependabot-policy.test.mjs",
 		"test:e2e": "pnpm --filter @gateweave/forms-web test:e2e",
 		"import:tally": "pnpm --filter @gateweave/forms-tally-import run import",
 		"check": "biome check",
