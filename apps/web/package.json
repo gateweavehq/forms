@@ -12,12 +12,13 @@
 		"typegen": "wrangler types && tsr generate",
 		"typecheck": "wrangler types && tsr generate && tsc && tsc -p scripts && tsc -p test && tsc -p e2e",
 		"test": "vitest run && node --test scripts/turnstile-smoke.test.mjs",
+		"test:bun": "bun ./node_modules/vitest/vitest.mjs run --project unit && bun test ./scripts/turnstile-smoke.test.mjs",
 		"test:e2e": "node e2e/build.mjs && playwright test",
 		"deploy": "node scripts/deploy.mjs",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to .wrangler/state",
 		"db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging --cwd ../..",
-		"auth:schema": "pnpm dlx auth@1.7.16 generate --config src/server/auth/cli.ts --output src/server/db/auth-schema.ts --yes",
+		"auth:schema": "bunx auth@1.7.16 generate --config src/server/auth/cli.ts --output src/server/db/auth-schema.ts --yes",
 		"deploy:staging": "vite build --mode staging && node scripts/check-deploy.mjs && wrangler deploy --cwd ../.."
 	},
 	"dependencies": {

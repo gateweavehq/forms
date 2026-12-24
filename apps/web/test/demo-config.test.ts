@@ -43,10 +43,10 @@ describe("the demo deployment's configuration", () => {
 		expect(config("demo").secrets?.required).toEqual(["BETTER_AUTH_SECRET"]);
 	});
 
-	it("uses pnpm's run command for the demo deploy, not its built-in deploy target", () => {
+	it("runs the web package's deploy script for the demo deploy, not a bare wrangler deploy", () => {
 		const workflow = readFileSync(join(root, ".github/workflows/deploy.yml"), "utf8");
-		expect(workflow).toContain("run: pnpm --filter @gateweave/forms-web run deploy");
-		expect(workflow).not.toContain("run: pnpm --filter @gateweave/forms-web deploy\n");
+		expect(workflow).toContain("run: bun run --cwd apps/web deploy\n");
+		expect(workflow).not.toMatch(/run: (pnpm|npx|bunx) .*wrangler deploy/);
 	});
 	it("wires the demo deploy preflight to process and Wrangler vars separately", () => {
 		const deploy = readFileSync(join(root, "apps/web/scripts/deploy.mjs"), "utf8");

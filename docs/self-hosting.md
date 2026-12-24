@@ -33,19 +33,19 @@ Nothing here has been run against a real Cloudflare account by the people who wr
 self-hosted deployment. What has been run: the build, the check that refuses a build serving the
 example forms, and the migrations against a local D1 database, all in this repository's checks.
 Gateweave's own staging is deployed from this repository's staging scripts (the order below,
-written for an environment). **Not verified:** `pnpm run deploy` itself on a fresh account (the
+written for an environment). **Not verified:** `bun run deploy` itself on a fresh account (the
 database's creation, the first secret, the migrations that follow), and the "Deploy to
 Cloudflare" button: the repository is public, so it can be tried now. If a step fails for you,
 the commands under "By hand" are the same steps one at a time.
 
 ### First deploy, step by step
 
-You need a Cloudflare account, Node.js 24 and pnpm 12.
+You need a Cloudflare account, Node.js 24 and Bun 1.5.
 
-1. **Get the code and install**: clone the repository, then `pnpm install`.
-2. **Sign in to Cloudflare**: `pnpm wrangler login`. In a script, set `CLOUDFLARE_API_TOKEN` and
+1. **Get the code and install**: clone the repository, then `bun install`.
+2. **Sign in to Cloudflare**: `bun run wrangler login`. In a script, set `CLOUDFLARE_API_TOKEN` and
    `CLOUDFLARE_ACCOUNT_ID` instead; the token needs permission to edit Workers and D1.
-3. **Deploy**: `pnpm run deploy` (`run` is needed: `pnpm deploy` is a built-in command). It
+3. **Deploy**: `bun run deploy`. It
    builds, refuses a build that serves the example forms, applies the migrations and deploys.
    The first time, there is no database yet, so Wrangler creates `gateweave-forms` while it
    deploys and the migrations follow straight after; a Worker that does not exist yet also gets
@@ -61,14 +61,14 @@ The top level of `wrangler.jsonc` is what this deploys. To deploy an environment
 
 ### By hand
 
-1. **Build**: `pnpm build`.
+1. **Build**: `bun run build`.
 2. **Check the build**: `node apps/web/scripts/check-deploy.mjs apps/web/dist/server/wrangler.json`.
-3. **Migrate the database**: `pnpm wrangler d1 migrations apply DB --remote`. Before the
+3. **Migrate the database**: `bun run wrangler d1 migrations apply DB --remote`. Before the
    deploy, so that the new code never runs against a database that lacks a column it reads.
    On the very first deploy the database does not exist yet: deploy first, then migrate.
-4. **Deploy**: `pnpm wrangler deploy`.
+4. **Deploy**: `bun run wrangler deploy`.
 
-`pnpm wrangler` runs the pinned Wrangler from the repository root, where `wrangler.jsonc` is.
+`bun run wrangler` runs the pinned Wrangler from the repository root, where `wrangler.jsonc` is.
 
 ### Gateweave's own environments
 

@@ -18,7 +18,7 @@ export default defineConfig(({ command }) => ({
 			// At the repository root, where the siblings keep theirs (see wrangler.jsonc).
 			configPath: "../../wrangler.jsonc",
 			viteEnvironment: { name: "ssr" },
-			// The browser tests keep their data apart from `pnpm dev` (see e2e/server.mjs).
+			// The browser tests keep their data apart from `bun run dev` (see e2e/server.mjs).
 			persistState: process.env.FORMS_STATE_DIR ? { path: process.env.FORMS_STATE_DIR } : true,
 			config: (config) => {
 				// The example forms are served from their files in local development and in the
