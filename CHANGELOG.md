@@ -3,6 +3,63 @@
 Notable changes to Gateweave Forms, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-24
+
+### Upgrading from 0.1.0
+
+- **Thirteen D1 migrations**, `0008` to `0020`. `pnpm run deploy` applies them before the new
+  Worker goes live, as before. They add tables, columns, indexes and triggers, and `0009` fills in
+  the save marks of responses that are still open; nothing is dropped or renamed.
+- **Version URLs are off** (`preview_urls: false`, in every environment), so an older version
+  cannot answer against the same database. A deployment that relied on them loses them.
+- **Do not roll back past 0.2.0 once a form uses private entry.** A rollback leaves D1 in place,
+  and 0.1.0 knows nothing of private links: it would open such a form to anyone. docs/self-hosting.md
+  says how to turn private entry on and which versions are safe to roll back to.
+- **pnpm 12.28.0**, from 12.4.2.
+- **Three new optional settings, all off by default**: `FORMS_PRIVATE_ENTRY`,
+  `FORMS_RESPONDENT_ORIGIN` (which needs `BETTER_AUTH_URL`), and `GATEWEAVE_ENVIRONMENT`, set only
+  by Gateweave's demo. Nothing changes until one is set.
+
+### Added
+
+- **Private links.** With `FORMS_PRIVATE_ENTRY` set to `"1"`, an owner can switch an open form to
+  private entry: a response starts only from a link that carries its code. A code lasts seven days,
+  and the owner can issue a new one or revoke it (#27).
+- **Embeds in another product.** With a second origin in `FORMS_RESPONDENT_ORIGIN`, a published form
+  that names its host (`embed.origin`) can be shown inside that product through `embed/loader.mjs`.
+  Only that host may frame it, and the second origin serves no account pages (#28).
+- **Read-only machine keys.** An owner can issue a key for one form, for code that reads its
+  definition, its state and the responses CSV. It writes nothing, reads no other form and can be
+  revoked at once (#49).
+- **A frozen feedback copy, groundwork only.** A form with a reviewed feedback destination can offer
+  the respondent a preview of an optional copy, which is frozen when they finish and removed if they
+  withdraw first. Nothing sends it yet. docs/data.md lists the three new tables.
+
+### Changed
+
+- **The responses list is paged**: fifty at a time, newest first, with counts and medians worked out
+  in D1. A widely shared form no longer runs the owner's results page out of memory.
+- **Unsent answers survive a closed tab.** The page keeps answers the server has not confirmed in
+  the browser's storage for that response and sends them on the next visit (#59).
+- **A refusal to finish says why**, such as a required question left unanswered, instead of
+  "Check your connection and try again" for every refusal (#60).
+- Build assets with a fingerprint in their name are cached for a year; HTML and other files keep the
+  short default.
+
+### Fixed
+
+- A save resent from another device, or after the page reloaded, is recognised and counted once,
+  and an old save no longer overwrites a newer answer. The same holds for kept-apart answers.
+- Finishing while a save is still arriving keeps the answers it reached and writes the timing once.
+- Response timings agree however a response was completed, and skipped answers stay out of paged
+  results.
+- The `ws` advisory chain in the development tools is patched (#36).
+
+### Gateweave's public demo
+
+- The demo refuses Cloudflare's published Turnstile test keys, and a half-configured Turnstile
+  setting is refused rather than ignored. An unset deployment mode counts as production (#25).
+
 ## [0.1.0] - 2026-11-29
 
 The first public release.
