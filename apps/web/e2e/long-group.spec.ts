@@ -39,9 +39,11 @@ function marksOf(page: Page) {
 			hidden: marks.getAttribute("aria-hidden"),
 			// Anything a pointer, the Tab key or a script could take for a control.
 			pressable: marks.querySelectorAll("button, a, input, [tabindex], [role], [onclick]").length,
+			// innerWidth widens when the page overflows sideways (the visual viewport zooms
+			// out), so a mark at 520 pixels would pass on a 390-pixel phone. clientWidth stays.
 			inside: dots.every((dot) => {
 				const box = dot.getBoundingClientRect();
-				return box.left >= 0 && box.right <= window.innerWidth;
+				return box.left >= 0 && box.right <= document.documentElement.clientWidth;
 			}),
 		};
 	});
