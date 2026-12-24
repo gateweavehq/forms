@@ -40,6 +40,8 @@ The reasons, with their sources, are in [docs/architecture.md](docs/architecture
 Requirements: Node.js 24 (see `.node-version`) and pnpm 12.
 
 ```sh
+git clone https://github.com/gateweavehq/forms.git
+cd forms
 pnpm install
 pnpm dev:setup   # once: creates the local database
 pnpm dev         # http://localhost:4770
