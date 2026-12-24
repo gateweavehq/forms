@@ -8,7 +8,7 @@ import {
 	withAnswer,
 } from "@gateweave/forms-schema";
 import { describe, expect, it } from "vitest";
-import { asks, deckOf, positionOf } from "./deck";
+import { asks, deckOf, firstOf, positionOf } from "./deck";
 
 function example(): Definition {
 	const file = new URL("../../../../examples/home-baking.json", import.meta.url);
@@ -69,5 +69,15 @@ describe("the cards of a form", () => {
 		);
 		expect(added).toHaveLength(5);
 		expect(added.some(asks)).toBe(false);
+	});
+
+	it("finds the first of the steps a refusal named, in the person's order", () => {
+		const cards = deckOf(flow(definition, stopped(emptyAnswers(), "rye-bread")));
+		const keys = cards.map((card) => card.key);
+		const early = keys.indexOf("i:brioche:made");
+		const later = keys.indexOf("f:loaves");
+		expect(early).toBeGreaterThanOrEqual(0);
+		expect(firstOf(cards, ["f:loaves", "i:brioche:made"])?.key).toBe(keys[Math.min(early, later)]);
+		expect(firstOf(cards, ["no-such-step"])).toBeUndefined();
 	});
 });

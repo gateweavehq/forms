@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { type Progress, sendDetached, sendProgress, startResponse } from "./client";
+import {
+	completeResponse,
+	finishProblem,
+	type Progress,
+	RequestFailed,
+	sendDetached,
+	sendProgress,
+	startResponse,
+} from "./client";
 import { SaveQueue } from "./save-queue";
 
 // A page and the Worker that answers it are not always of one version: while a deployment
@@ -142,5 +150,63 @@ describe("a save as the page sends it", () => {
 		expect(sent[1]?.body).toEqual(sent[0]?.body);
 		expect(sent[1]?.headers.get("X-Save")).toBe(sent[0]?.headers.get("X-Save"));
 		expect(progressBodyBeforeMarks.safeParse(sent[1]?.body).success).toBe(true);
+	});
+});
+
+describe("a refused finish", () => {
+	/** A server that answers finishing with this status and body. */
+	function refusing(status: number, body: string) {
+		vi.stubGlobal(
+			"fetch",
+			async () => new Response(body, { status, headers: { "Content-Type": "application/json" } }),
+		);
+	}
+	const thrown = async () => {
+		try {
+			await completeResponse("r1", "secret");
+		} catch (error) {
+			return error;
+		}
+		throw new Error("finishing was not refused");
+	};
+
+	it("names the missing steps from a 422", async () => {
+		refusing(
+			422,
+			JSON.stringify({
+				error: "Some questions that need an answer have none.",
+				missing: ["q:a", "q:b"],
+			}),
+		);
+		const error = await thrown();
+		expect(error).toBeInstanceOf(RequestFailed);
+		expect(finishProblem(error)).toEqual({ kind: "missing", steps: ["q:a", "q:b"] });
+	});
+
+	it("says the answers changed on a 409, whichever refusal it is", async () => {
+		refusing(409, JSON.stringify({ error: "The answers changed while finishing. Try again." }));
+		expect(finishProblem(await thrown())).toEqual({ kind: "changed" });
+		refusing(409, JSON.stringify({ error: "stale", feedback: "stale" }));
+		expect(finishProblem(await thrown())).toEqual({ kind: "changed" });
+	});
+
+	it("keeps the connection message for no answer and for try-again-later answers only", async () => {
+		vi.stubGlobal("fetch", async () => {
+			throw new TypeError("Failed to fetch");
+		});
+		expect(finishProblem(await thrown())).toEqual({ kind: "connection" });
+		for (const status of [408, 429, 500, 503]) {
+			refusing(status, "not json");
+			expect(finishProblem(await thrown())).toEqual({ kind: "connection" });
+		}
+	});
+
+	it("is a plain refusal for anything else, or a 422 without steps", async () => {
+		refusing(404, JSON.stringify({ error: "There is no such response." }));
+		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });
+		refusing(422, JSON.stringify({ error: "x", missing: [] }));
+		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });
+		refusing(422, "[1, 2]");
+		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });
 	});
 });

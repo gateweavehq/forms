@@ -724,6 +724,15 @@ export const strings = {
 		title: "Thank you",
 		body: "Your answers are saved. You can close this page.",
 		finishFailed: "The form could not be finished. Check your connection and try again.",
+		/** Finishing was refused for a question with no answer: the page shows its card. */
+		finishMissing: (question: string | undefined) =>
+			question === undefined
+				? "A question that needs an answer has none yet. Answer it, then finish again."
+				: `"${question}" needs an answer before the form can be finished.`,
+		finishChanged:
+			"Your answers changed while the form was being finished, perhaps on another device. Load them again, then finish.",
+		reload: "Load again",
+		finishRefused: "The form could not be finished. Your answers are kept.",
 		detachedTitle: "One more thing, if you like",
 		detachedBody:
 			"What you enter here is stored apart from your answers, without anything that names your response.",

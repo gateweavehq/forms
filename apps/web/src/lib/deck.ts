@@ -81,3 +81,13 @@ export function asks(card: Card): card is AskingStep {
 export function positionOf(card: Card): string {
 	return "anchor" in card ? card.anchor : card.key;
 }
+
+/**
+ * The first card, in the order the person goes through them, among the steps the server named:
+ * where to take someone whose finishing was refused for those steps. None when the deck has none
+ * of them, as when the form was edited since.
+ */
+export function firstOf(cards: readonly Card[], steps: readonly string[]): Card | undefined {
+	const named = new Set(steps);
+	return cards.find((card) => named.has(card.key));
+}
