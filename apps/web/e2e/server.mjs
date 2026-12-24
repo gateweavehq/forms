@@ -10,7 +10,7 @@ const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
 const port = Number(process.env.FORMS_E2E_PORT) || 4771;
 
-// Kept apart from `pnpm dev` data, and wiped on every start so each run begins empty. One folder
+// Kept apart from `bun run dev` data, and wiped on every start so each run begins empty. One folder
 // per port, so two checkouts' runs do not wipe each other's.
 const state = resolve(root, ".wrangler", `e2e-state-${port}`);
 rmSync(state, { recursive: true, force: true });

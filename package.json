@@ -3,24 +3,29 @@
 	"private": true,
 	"license": "AGPL-3.0-only",
 	"type": "module",
-	"packageManager": "pnpm@12.28.0",
+	"packageManager": "bun@1.5.0",
 	"engines": {
 		"node": ">=22"
 	},
+	"trustedDependencies": [
+		"esbuild",
+		"workerd"
+	],
 	"scripts": {
 		"prepare": "node scripts/secret-scan/install-hook.mjs",
-		"dev": "pnpm --filter @gateweave/forms-web dev",
-		"dev:setup": "pnpm --filter @gateweave/forms-web dev:setup",
-		"build": "pnpm -r build",
-		"deploy": "pnpm --filter @gateweave/forms-web run deploy",
-		"wrangler": "pnpm --filter @gateweave/forms-web exec wrangler --cwd ../..",
-		"typecheck": "pnpm -r typecheck",
-		"test": "pnpm -r test && node --test scripts/check-dependency-audit.test.mjs scripts/dependabot-policy.test.mjs",
-		"test:e2e": "pnpm --filter @gateweave/forms-web test:e2e",
-		"import:tally": "pnpm --filter @gateweave/forms-tally-import run import",
+		"dev": "bun run --cwd apps/web dev",
+		"dev:setup": "bun run --cwd apps/web dev:setup",
+		"build": "bun run --filter '@gateweave/*' build",
+		"deploy": "bun run --cwd apps/web deploy",
+		"wrangler": "bun run --cwd apps/web wrangler --cwd ../..",
+		"typecheck": "bun run --filter '@gateweave/*' typecheck",
+		"test": "bun run --filter '@gateweave/*' test && node scripts/run-standalone.mjs node",
+		"test:bun": "bun run --filter '@gateweave/*' test:bun && node scripts/run-standalone.mjs bun",
+		"test:e2e": "bun run --cwd apps/web test:e2e",
+		"import:tally": "INIT_CWD=$PWD bun run --cwd packages/tally-import import",
 		"check": "biome check",
 		"format": "biome check --write",
-		"verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build",
+		"verify": "bun run check && bun run typecheck && bun run test && bun run test:bun && bun run build",
 		"audit:dependencies": "node scripts/check-dependency-audit.mjs"
 	},
 	"cloudflare": {
@@ -36,5 +41,34 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
 		"typescript": "catalog:"
+	},
+	"workspaces": {
+		"packages": [
+			"apps/*",
+			"packages/*"
+		],
+		"catalog": {
+			"@types/node": "26.6.11",
+			"drizzle-kit": "0.31.11",
+			"drizzle-orm": "0.45.4",
+			"tsx": "4.23.15",
+			"typescript": "7.0.2",
+			"vite": "8.4.2",
+			"vitest": "5.1.2",
+			"wrangler": "4.172.1",
+			"zod": "4.6.7"
+		}
+	},
+	"overrides": {
+		"undici@>=7.0.0 <7.30.1": "7.30.1",
+		"esbuild@<0.25.0": "0.25.12",
+		"@cloudflare/vite-plugin": {
+			"ws@>=8.0.0 <8.23.0": "8.23.1"
+		},
+		"miniflare": {
+			"ws@>=8.0.0 <8.23.0": "8.23.1"
+		},
+		"@cloudflare/vite-plugin>ws@>=8.0.0 <8.23.0": "8.23.1",
+		"miniflare>ws@>=8.0.0 <8.23.0": "8.23.1"
 	}
 }

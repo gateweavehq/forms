@@ -37,14 +37,15 @@ The reasons, with their sources, are in [docs/architecture.md](docs/architecture
 
 ## Try it
 
-Requirements: Node.js 24 (see `.node-version`) and pnpm 12.
+Requirements: Node.js 24 (see `.node-version`) and Bun 1.5. Bun installs the packages and runs
+the scripts; Node stays on PATH, because Wrangler, Vite and the Worker tests run on it.
 
 ```sh
 git clone https://github.com/gateweavehq/forms.git
 cd forms
-pnpm install
-pnpm dev:setup   # once: creates the local database
-pnpm dev         # http://localhost:4770
+bun install
+bun run dev:setup   # once: creates the local database
+bun run dev         # http://localhost:4770
 ```
 
 In development the first page lists the made-up forms in [`examples/`](examples): a survey
@@ -133,7 +134,7 @@ In the app, choose "A Tally form's page" at `/forms/new`. From the command line,
 inside the `__NEXT_DATA__` script of a Tally form's page (or the page itself), then:
 
 ```sh
-pnpm import:tally path/to/page-data.json --out examples/my-form.json
+bun run import:tally path/to/page-data.json --out examples/my-form.json
 ```
 
 The importer keeps the wording, the options and the rules, and prints what it changed on the way.
@@ -144,14 +145,14 @@ as stored apart. Only import forms you have the right to use.
 
 ## Commands
 
-| Command             | Purpose                                                          |
-| ------------------- | ---------------------------------------------------------------- |
-| `pnpm dev`          | Run the app on http://localhost:4770 (Worker and D1 run locally) |
-| `pnpm dev:setup`    | Create or migrate the local D1 database                          |
-| `pnpm verify`       | Everything a change has to pass: check, typecheck, test, build   |
-| `pnpm test:e2e`     | Build, then run the browser tests (Playwright) on port 4771      |
-| `pnpm import:tally` | Turn a Tally form's page data into a definition                  |
-| `pnpm format`       | Fix formatting and lint findings (Biome)                         |
+| Command                | Purpose                                                          |
+| ---------------------- | ---------------------------------------------------------------- |
+| `bun run dev`          | Run the app on http://localhost:4770 (Worker and D1 run locally) |
+| `bun run dev:setup`    | Create or migrate the local D1 database                          |
+| `bun run verify`       | Everything a change has to pass: check, typecheck, test, build   |
+| `bun run test:e2e`     | Build, then run the browser tests (Playwright) on port 4771      |
+| `bun run import:tally` | Turn a Tally form's page data into a definition                  |
+| `bun run format`       | Fix formatting and lint findings (Biome)                         |
 
 ## Repository
 
@@ -185,7 +186,7 @@ Guidance for contributors and coding agents is in [AGENTS.md](AGENTS.md). See al
 
 [docs/self-hosting.md](docs/self-hosting.md) has the same list with each setting's conditions.
 
-`pnpm dev:setup` writes a `.dev.vars` with a random secret. On a deployment, set
+`bun run dev:setup` writes a `.dev.vars` with a random secret. On a deployment, set
 `BETTER_AUTH_URL` and `SIGN_UP_ALLOW`: without the second, anyone who reaches the server can make
 an account and bring forms in.
 
@@ -196,7 +197,7 @@ No email is sent yet, so no address can be verified. That shapes the list:
 - A listed address belongs to whoever signs up with it first. **Sign up straight after listing
   your address.**
 
-Deploy with `pnpm run deploy`, not with `wrangler deploy` on a build of your own: the script
+Deploy with `bun run deploy`, not with `wrangler deploy` on a build of your own: the script
 checks that the build does not serve the example forms, which a build made for the browser tests
 does, and applies the migrations first.
 

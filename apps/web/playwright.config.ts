@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Port 4771 keeps clear of `pnpm dev` (4770). The tests run against the production build, which
+// Port 4771 keeps clear of `bun run dev` (4770). The tests run against the production build, which
 // is what answers with the page's security policy. FORMS_E2E_PORT moves them (4772 to 4779), so
 // two checkouts can run them at once.
 const PORT = Number(process.env.FORMS_E2E_PORT) || 4771;

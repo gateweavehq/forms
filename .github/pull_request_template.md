@@ -6,8 +6,8 @@
 
 <!-- Commands you ran and what you checked by hand. Screenshots help for UI changes. -->
 
-- [ ] `pnpm verify` passes
-- [ ] `pnpm test:e2e` passes
+- [ ] `bun run verify` passes
+- [ ] `bun run test:e2e` passes
 - [ ] Tests cover the change (every bug fix has a test that fails without it)
 
 ## Deploy notes

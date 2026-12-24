@@ -23,29 +23,31 @@ storage or anything a respondent sees.
 | `apps/web`              | The Worker: TanStack Start pages, Better Auth, the APIs, D1 through Drizzle |
 | `examples/`             | Made-up forms, served at `/f/<id>` only where `FORMS_EXAMPLES` is `"1"`     |
 | `docs/`                 | Architecture, self-hosting, and what a deployment stores (`data.md`)        |
-| `.github/workflows/`    | CI: `check` (`pnpm verify`), `e2e`; the CLA check; staging Deploy           |
+| `.github/workflows/`    | CI: `check` (`bun run verify`), `e2e`; the CLA check; staging Deploy        |
 | `wrangler.jsonc`        | The Worker's config, at the root as in the sibling repositories             |
 
 ## Commands
 
-Requirements: Node.js 24 (see `.node-version`) and pnpm 12. Run from the repository root.
+Requirements: Node.js 24 (see `.node-version`) and Bun 1.5. Bun installs the packages and runs
+the scripts; Node stays on PATH, because Wrangler, Vite and the Worker tests run on it. Run from
+the repository root.
 
-| Command             | Purpose                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------- |
-| `pnpm install`      | Install dependencies                                                                |
-| `pnpm dev:setup`    | Create or migrate the local D1 database                                             |
-| `pnpm dev`          | Run the app on http://localhost:4770 (Worker and D1 local)                          |
-| `pnpm check`        | Biome lint and format (`pnpm format` fixes most)                                    |
-| `pnpm typecheck`    | Type-check every package (regenerates Wrangler and route types first)               |
-| `pnpm test`         | Run every unit and Worker test                                                      |
-| `pnpm test:e2e`     | Build, then run the browser tests (Playwright, Chromium) on port 4771               |
-| `pnpm build`        | Production build                                                                    |
-| `pnpm verify`       | check, typecheck, test, build                                                       |
-| `pnpm run deploy`   | Build, check the build, migrate D1 and deploy (`docs/self-hosting.md`)              |
-| `pnpm import:tally` | Import a Tally form's page data (`--out`, `--accept-differences`, `--detach-email`) |
+| Command                | Purpose                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `bun install`          | Install dependencies                                                                |
+| `bun run dev:setup`    | Create or migrate the local D1 database                                             |
+| `bun run dev`          | Run the app on http://localhost:4770 (Worker and D1 local)                          |
+| `bun run check`        | Biome lint and format (`bun run format` fixes most)                                 |
+| `bun run typecheck`    | Type-check every package (regenerates Wrangler and route types first)               |
+| `bun run test`         | Run every unit and Worker test                                                      |
+| `bun run test:e2e`     | Build, then run the browser tests (Playwright, Chromium) on port 4771               |
+| `bun run build`        | Production build                                                                    |
+| `bun run verify`       | check, typecheck, test, build                                                       |
+| `bun run deploy`       | Build, check the build, migrate D1 and deploy (`docs/self-hosting.md`)              |
+| `bun run import:tally` | Import a Tally form's page data (`--out`, `--accept-differences`, `--detach-email`) |
 
-Scope a command to one package with `pnpm --filter <name> <script>`, for example
-`pnpm --filter @gateweave/forms-schema test`. Run `pnpm verify` and `pnpm test:e2e` before you
+Scope a command to one package with `bun run --cwd <folder> <script>`, for example
+`bun run --cwd packages/schema test`. Run `bun run verify` and `bun run test:e2e` before you
 consider a change done. Ports 4770 to 4779 are this product's; 4700 to 4769 belong to its siblings.
 
 ## Invariants
@@ -98,7 +100,7 @@ silently.
    server modules dynamically inside the handler, as `apps/web/src/lib/forms.ts` does.
 9. **Other people's forms stay out of the repository.** A real questionnaire belongs to its
    authors. Tests, fixtures, examples and docs use forms made up for the purpose.
-10. **Migrations are append-only.** Generate them with `pnpm --filter @gateweave/forms-web
+10. **Migrations are append-only.** Generate them with `bun run --cwd apps/web
     db:generate` and commit them. Never edit one that has been merged.
 11. **Every string the app shows is in `apps/web/src/lib/strings.ts`.** A form's own wording
     comes from its definition. One exception: what the owner's API refuses with (a definition's
@@ -179,7 +181,7 @@ silently.
 ## Code style
 
 - TypeScript is strict, with `noUncheckedIndexedAccess`. Avoid `any` and non-null assertions.
-- Biome formats: tabs, 100 columns, double quotes. Don't hand-format; run `pnpm format`.
+- Biome formats: tabs, 100 columns, double quotes. Don't hand-format; run `bun run format`.
 - Validate untrusted input at the boundary with zod. Inside, trust the types.
 - Prefer `#private` fields, named exports and small modules. Default exports only where a
   framework requires them.
@@ -187,11 +189,22 @@ silently.
 - Generated files are not edited by hand: `routeTree.gen.ts`, `worker-configuration.d.ts` and
   everything under `apps/web/migrations/`, except a migration whose generated statements cannot
   run (`0001_definitions.sql` says why at its top). Keep the snapshot Drizzle Kit wrote.
-- Dependencies are pinned to exact versions. Shared ones go in the `catalog:` of
-  `pnpm-workspace.yaml`. `drizzle-orm` stays on 0.45, as in the sibling repositories, while 1.0
-  is a release candidate. Moving later is its own change: Wrangler reads 1.0's folder per
-  migration through `migrations_pattern`, but the names each D1 has recorded and the tests'
-  migration loader would have to follow.
+- Dependencies are pinned to exact versions. Shared ones go in the `catalog:` under
+  `workspaces` in the root `package.json`. `drizzle-orm` stays on 0.45, as in the sibling
+  repositories, while 1.0 is a release candidate. Moving later is its own change: Wrangler reads
+  1.0's folder per migration through `migrations_pattern`, but the names each D1 has recorded and
+  the tests' migration loader would have to follow.
+- `bunfig.toml` refuses a version younger than 14 days when Bun resolves a new one; a frozen
+  install reuses what `bun.lock` holds, so review newly locked versions in the pull request.
+  Only `trustedDependencies` (esbuild, workerd) may run install scripts. `overrides` keep
+  transitive dependencies on patched versions: undici 7.30.1 (GHSA-xjj6-f33q-929c and others;
+  it only comes in through miniflare), esbuild 0.25.12 for the 0.18 that drizzle-kit brings
+  through `@esbuild-kit/core-utils` (GHSA-67mh-4wv8-2f99; that path only calls `transform`), and
+  ws 8.23.1 under `@cloudflare/vite-plugin` and miniflare (GHSA-37g9-w4hg-h9qr).
+- `bun run test` runs every suite with Vitest on Node, which the Worker tests need: miniflare's
+  `dispatchFetch` uses an undici dispatcher that Bun's `fetch` ignores. `bun run test:bun` runs
+  the pure suites (the three packages and the app's `unit` project) and the root's
+  `scripts/*.test.mjs` under Bun as well.
 - UI code copied into the repository must come from an MIT or Apache-2.0 source, with the source
   and its copyright notice in a comment at the top of the file. Nothing is copied in so far.
 
@@ -212,10 +225,10 @@ silently.
 - `apps/web/e2e` has the browser tests: Playwright drives Chromium against the production build
   (`vite preview`, port 4771, its own empty local database), once at 390 by 844 with touch and
   once in a desk window. The first time, run
-  `pnpm --filter @gateweave/forms-web exec playwright install chromium`. They are not part of
-  `pnpm verify`. Every test starts its own response. To run them in two checkouts at once, give
+  `bun run --cwd apps/web playwright install chromium`. They are not part of
+  `bun run verify`. Every test starts its own response. To run them in two checkouts at once, give
   each its own port with `FORMS_E2E_PORT` (4772 to 4779).
-- CI (`.github/workflows/ci.yml`) runs `pnpm verify` as the `check` job and the browser tests as
+- CI (`.github/workflows/ci.yml`) runs `bun run verify` as the `check` job and the browser tests as
   the `e2e` job, on pull requests and on pushes to `main`. A change to docs alone runs only the
   lint.
 - On Windows, keep the checkout in a short path. The local D1 database is a file deep under
