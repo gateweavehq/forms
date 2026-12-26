@@ -12,10 +12,7 @@ const select = "min-h-11 w-full rounded-md border border-input bg-background px-
 
 /** The results pages that count responses, by their routes' paths. */
 export type ResultsPage =
-	| "/forms/$form/"
-	| "/forms/$form/questions"
-	| "/forms/$form/items"
-	| "/forms/$form/responses/";
+	"/forms/$form/" | "/forms/$form/questions" | "/forms/$form/items" | "/forms/$form/responses/";
 
 /**
  * A bar as long as a share. It is drawn as an SVG with the length in an attribute, because the

@@ -13,13 +13,7 @@ import { array, number, record, strictObject, string, union } from "./shape";
  * - `fields`: `{ fields }`, the text of each filled field.
  */
 export type AnswerValue =
-	| string
-	| number
-	| ChoiceValue
-	| ChoicesValue
-	| RankingValue
-	| GridValue
-	| FieldsValue;
+	string | number | ChoiceValue | ChoicesValue | RankingValue | GridValue | FieldsValue;
 
 export interface ChoiceValue {
 	option: string;
