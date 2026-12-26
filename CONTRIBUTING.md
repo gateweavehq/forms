@@ -5,7 +5,7 @@ Thanks for helping out. Everyone taking part is expected to follow our
 
 ## Setup
 
-Use Node.js 24 and Bun 1.5. Node stays on PATH: Wrangler, Vite and the Worker tests run on it.
+Use Node.js 26 and Bun 1.5. Node stays on PATH: Wrangler, Vite and the Worker tests run on it.
 From the repository root:
 
 ```sh

@@ -28,7 +28,7 @@ storage or anything a respondent sees.
 
 ## Commands
 
-Requirements: Node.js 24 (see `.node-version`) and Bun 1.5. Bun installs the packages and runs
+Requirements: Node.js 26 (see `.node-version`) and Bun 1.5. Bun installs the packages and runs
 the scripts; Node stays on PATH, because Wrangler, Vite and the Worker tests run on it. Run from
 the repository root.
 
