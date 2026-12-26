@@ -7,12 +7,12 @@ import * as v from "valibot";
  * nobody signed in comes back as `null`, which the pages show as "not found".
  */
 
-const formId = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+const formId = v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64));
 
 /** A part of the address that is dropped, not refused, when it is not what it should be. */
 export const optionalOrDropped = <T extends v.GenericSchema>(schema: T) =>
 	v.fallback(v.optional(schema), undefined);
-const upTo = (n: number) => optionalOrDropped(v.pipe(v.string(), v.maxLength(n)));
+const upTo = (n: number) => optionalOrDropped(v.pipe(v.string(), v.maxCodePoints(n)));
 
 /** Which results: a version of the form, and the responses to count. As the address carries them. */
 const searchEntries = {

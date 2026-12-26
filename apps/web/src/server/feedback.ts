@@ -15,7 +15,7 @@ import type { ResponseRow } from "./responses";
 import { randomToken } from "./secret";
 import { type CompletionCopy, feedbackPreviewStatement } from "./statements";
 
-const boundedContext = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80));
+const boundedContext = v.pipe(v.string(), v.trim(), v.minCodePoints(1), v.maxCodePoints(80));
 const contextSchema = v.strictObject({
 	product: v.optional(boundedContext),
 	version: v.optional(boundedContext),
@@ -23,8 +23,8 @@ const contextSchema = v.strictObject({
 		v.pipe(
 			v.string(),
 			v.trim(),
-			v.minLength(1),
-			v.maxLength(80),
+			v.minCodePoints(1),
+			v.maxCodePoints(80),
 			v.regex(/^(?:[A-Za-z0-9._-]+|\/[A-Za-z0-9/_~.-]*)$/),
 		),
 	),

@@ -29,7 +29,7 @@ const receipt = v.strictObject({
 	filed: v.literal(true),
 	issue: v.nullable(
 		v.strictObject({
-			key: v.pipe(v.string(), v.minLength(1)),
+			key: v.pipe(v.string(), v.minCodePoints(1)),
 			url: v.pipe(v.string(), v.check(parsesAsUrl)),
 		}),
 	),

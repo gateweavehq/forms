@@ -39,7 +39,7 @@ const previewBody = v.strictObject({
 	text: v.string(),
 	acceptDifferences: v.optional(v.boolean()),
 	detachEmail: v.optional(v.boolean()),
-	id: v.optional(v.pipe(v.string(), v.maxLength(64))),
+	id: v.optional(v.pipe(v.string(), v.maxCodePoints(64))),
 });
 const definitionBody = v.strictObject({ definition: v.unknown() });
 // Not "draft": a form that was opened has been seen by people, and may have their answers.
@@ -47,9 +47,9 @@ const definitionBody = v.strictObject({ definition: v.unknown() });
 const stateBody = v.strictObject({ state: v.picklist(["open", "closed"]) });
 const entryBody = v.strictObject({ action: v.picklist(["open", "issue", "revoke"]) });
 /** What the person typed to say that they mean it: the form's id. */
-const confirmBody = v.strictObject({ confirm: v.pipe(v.string(), v.maxLength(320)) });
+const confirmBody = v.strictObject({ confirm: v.pipe(v.string(), v.maxCodePoints(320)) });
 const passwordBody = v.strictObject({
-	password: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+	password: v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(1024)),
 });
 
 /** Whether this is the signed-in account's password, by Better Auth's own check of it. */

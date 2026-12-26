@@ -26,7 +26,7 @@ export const getMyForms = createServerFn({ method: "GET" }).handler(async () => 
 
 /** One of the signed-in person's forms, with its versions and what it holds. */
 export const getOwnedForm = createServerFn({ method: "GET" })
-	.validator(v.pipe(v.string(), v.minLength(1), v.maxLength(64)))
+	.validator(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)))
 	.handler(async ({ data: id }) => {
 		const { currentUser, db } = await import("#/server/auth");
 		const { canEnablePrivateEntry } = await import("#/server/forms");

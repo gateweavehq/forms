@@ -44,7 +44,7 @@ export function finishProblem(error: unknown): FinishProblem {
 	return { kind: "refused" };
 }
 
-const filled = v.pipe(v.string(), v.minLength(1));
+const filled = v.pipe(v.string(), v.minCodePoints(1));
 const startedSchema = v.object({ id: filled, secret: filled });
 const SHARE_FRAGMENT = /^([A-Za-z0-9_-]{43})\.([a-f0-9]{64})\.(\d{1,10})\.([A-Za-z0-9_-]{43})$/;
 const shares = new Map<string, string>();

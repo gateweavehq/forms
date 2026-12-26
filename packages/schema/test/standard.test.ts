@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { array, maxLength, pipe, strictObject, string } from "../src/shape";
+import { array, maxLength, minLength, pipe, strictObject, string } from "../src/shape";
+import lengthRecord from "./text-length.cases.json" with { type: "json" };
 
 /** The messages a schema gives, read through Standard Schema rather than by a direct parse. */
 async function standardMessages(schema: v.GenericSchema, input: unknown) {
@@ -35,4 +36,38 @@ describe("a strict object", () => {
 			'Unrecognized keys: "toString", "constructor"',
 		]);
 	});
+});
+
+type LengthCase = { check: string; n: number; text: string; zod: string };
+
+/** zod 4.6.7's answer for each check on each text, recorded before the move. */
+const lengthCases = lengthRecord as LengthCase[];
+const lengthSchemas: Record<string, (n: number) => v.GenericSchema> = {
+	min: (n) => pipe(string(), minLength("string", n)),
+	max: (n) => pipe(string(), maxLength("string", n)),
+	trimmed: (n) => pipe(string(), v.trim(), minLength("string", n), maxLength("string", n)),
+	codePoints: (n) => v.pipe(v.string(), v.minCodePoints(n), v.maxCodePoints(n)),
+	list: (n) => pipe(array(string()), minLength("array", n), maxLength("array", n)),
+};
+const answer = (schema: v.GenericSchema, input: unknown) => {
+	const result = v.safeParse(schema, input);
+	return result.success ? "ok" : result.issues.map((issue) => issue.message).join(" / ");
+};
+
+describe("a text's length is counted in code points, as zod counted it", () => {
+	it("covers each check", () => {
+		expect(new Set(lengthCases.map((c) => c.check))).toEqual(new Set(Object.keys(lengthSchemas)));
+	});
+
+	it.each(lengthCases.map((c, index) => [index, c.check, c.n, c] as const))(
+		"case %i: %s(%i)",
+		(_index, check, n, { text, zod }) => {
+			const schema = lengthSchemas[check]?.(n);
+			if (!schema) throw new Error(`No check named ${check}`);
+			// A list case stores its items joined by "|", and codePoints records only pass or fail.
+			const input = check === "list" ? text.split("|").filter(Boolean) : text;
+			const ours = answer(schema, input);
+			expect(check === "codePoints" ? (ours === "ok" ? "ok" : "refused") : ours).toBe(zod);
+		},
+	);
 });

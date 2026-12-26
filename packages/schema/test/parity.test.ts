@@ -85,6 +85,17 @@ const REPLACEMENTS: readonly unknown[] = Object.freeze([
 	"a".repeat(65),
 	"a".repeat(201),
 	"a".repeat(301),
+	// zod counted text in code points: an emoji is one character, though it is two UTF-16 units.
+	...[64, 200, 254, 255, 300, 500].flatMap((limit) => [
+		"\u{1F600}".repeat(limit),
+		"\u{1F600}".repeat(limit + 1),
+		`a${"\u{1F600}".repeat(limit - 1)}`,
+	]),
+	"\u{1F600}".repeat(10_000),
+	"\u{1F600}".repeat(10_001),
+	"\u{1F600}",
+	"\uD83D",
+	"\uDE00\uD83D".repeat(40),
 	"UPPER",
 	"bad id",
 	"-lead",

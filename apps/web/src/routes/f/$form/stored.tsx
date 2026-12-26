@@ -18,7 +18,7 @@ const t = strings.stored;
  * the wording a response began under, when the form has changed since.
  */
 export const Route = createFileRoute("/f/$form/stored")({
-	validateSearch: v.object({ v: optionalOrDropped(v.pipe(v.string(), v.maxLength(64))) }),
+	validateSearch: v.object({ v: optionalOrDropped(v.pipe(v.string(), v.maxCodePoints(64))) }),
 	loaderDeps: ({ search }) => search,
 	loader: async ({ params, deps }) => {
 		const found = await getStored({ data: { form: params.form, ...deps } });

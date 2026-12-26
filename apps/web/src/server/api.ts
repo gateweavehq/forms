@@ -46,11 +46,11 @@ const createBody = v.strictObject(createEntries);
 const demoCreateBody = v.strictObject({
 	...createEntries,
 	/** The demo's proof that a browser a person is using started the response. */
-	turnstile: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(4096))),
+	turnstile: v.optional(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(4096))),
 });
 
 /** A string of 1 to `n` characters. */
-const text = (n: number) => v.pipe(v.string(), v.minLength(1), v.maxLength(n));
+const text = (n: number) => v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(n));
 
 const progressBody = v.strictObject({
 	answer: v.optional(
@@ -82,7 +82,7 @@ const detachedBody = v.strictObject({
 	answers: v.pipe(
 		v.unknown(),
 		v.check((value) => !Array.isArray(value)),
-		v.record(v.pipe(v.string(), v.maxLength(64)), v.unknown()),
+		v.record(v.pipe(v.string(), v.maxCodePoints(64)), v.unknown()),
 	),
 });
 

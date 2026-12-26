@@ -40,14 +40,45 @@ export const integer = () =>
 /** zod named the kind of value whose length it measured, whatever the schema expected. */
 const lengthOf = (input: unknown) => (typeof input === "string" ? "string" : "array");
 
-export const minLength = <T extends string | unknown[]>(_origin: "string" | "array", n: number) =>
-	v.minLength<T, number, (issue: v.BaseIssue<unknown>) => string>(n, (issue) =>
-		atLeast(lengthOf(issue.input), n)(),
+type Lengthable = string | unknown[];
+type Words = (issue: v.BaseIssue<unknown>) => string;
+type LengthDataset<T> = v.OutputDataset<T, v.BaseIssue<unknown>>;
+
+/**
+ * zod counted a text's length in code points, so an emoji is one character, and a list's in items;
+ * Valibot's `minLength` and `maxLength` count UTF-16 units, so one emoji is two. The action keeps
+ * Valibot's `type`, which `pipe` looks for, and measures text with `minCodePoints` or
+ * `maxCodePoints`, which count as zod did: a valid surrogate pair is one, a lone surrogate one.
+ */
+function measured<T extends Lengthable, A extends { "~run": (...args: never[]) => unknown }>(
+	items: A,
+	text: v.GenericValidation<string>,
+): A {
+	return {
+		...items,
+		"~run"(dataset: LengthDataset<T>, config: v.Config<v.BaseIssue<unknown>>) {
+			if (typeof dataset.value === "string") {
+				return text["~run"](dataset as unknown as LengthDataset<string>, config);
+			}
+			return (items as unknown as v.GenericValidation<T>)["~run"](dataset, config);
+		},
+	};
+}
+
+export const minLength = <T extends Lengthable>(_origin: "string" | "array", n: number) => {
+	const words: Words = (issue) => atLeast(lengthOf(issue.input), n)();
+	return measured<T, v.MinLengthAction<T, number, Words>>(
+		v.minLength<T, number, Words>(n, words),
+		v.minCodePoints<string, number, Words>(n, words),
 	);
-export const maxLength = <T extends string | unknown[]>(_origin: "string" | "array", n: number) =>
-	v.maxLength<T, number, (issue: v.BaseIssue<unknown>) => string>(n, (issue) =>
-		atMost(lengthOf(issue.input), n)(),
+};
+export const maxLength = <T extends Lengthable>(_origin: "string" | "array", n: number) => {
+	const words: Words = (issue) => atMost(lengthOf(issue.input), n)();
+	return measured<T, v.MaxLengthAction<T, number, Words>>(
+		v.maxLength<T, number, Words>(n, words),
+		v.maxCodePoints<string, number, Words>(n, words),
 	);
+};
 export const minValue = (n: number) =>
 	v.minValue<number, number, () => string>(n, atLeast("number", n));
 export const maxValue = (n: number) =>

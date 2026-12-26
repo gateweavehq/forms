@@ -8,12 +8,12 @@ import * as v from "valibot";
  * yet, so none comes back. No session is read here: this is the respondent's side.
  */
 const formAndVersion = v.object({
-	form: v.pipe(v.string(), v.minLength(1), v.maxLength(64)),
-	v: v.optional(v.pipe(v.string(), v.maxLength(64))),
+	form: v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)),
+	v: v.optional(v.pipe(v.string(), v.maxCodePoints(64))),
 });
 
 export const getForm = createServerFn({ method: "GET" })
-	.validator(v.pipe(v.string(), v.minLength(1), v.maxLength(64)))
+	.validator(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)))
 	.handler(async ({ data: id }) => {
 		const { findForm } = await import("#/server/forms");
 		const { turnstileSiteKey } = await import("#/server/demo");

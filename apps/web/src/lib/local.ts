@@ -13,7 +13,7 @@ import type { Progress } from "./client";
  * cleared, so nothing here may fail loudly.
  */
 
-const filled = v.pipe(v.string(), v.minLength(1));
+const filled = v.pipe(v.string(), v.minCodePoints(1));
 const savedSchema = v.object({ id: filled, secret: filled });
 
 export type SavedResponse = v.InferOutput<typeof savedSchema>;
