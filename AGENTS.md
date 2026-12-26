@@ -194,8 +194,10 @@ silently.
   repositories, while 1.0 is a release candidate. Moving later is its own change: Wrangler reads
   1.0's folder per migration through `migrations_pattern`, but the names each D1 has recorded and
   the tests' migration loader would have to follow.
-- `bunfig.toml` refuses a version younger than 14 days when Bun resolves a new one; a frozen
+- `bunfig.toml` refuses a version younger than 3 days when Bun resolves a new one; a frozen
   install reuses what `bun.lock` holds, so review newly locked versions in the pull request.
+  A fix for a known security hole does not wait: its package goes into
+  `minimumReleaseAgeExcludes` with the GHSA or CVE id in a comment, until that version is 3 days old.
   Only `trustedDependencies` (esbuild, workerd) may run install scripts. `overrides` keep
   transitive dependencies on patched versions: undici 7.30.1 (GHSA-xjj6-f33q-929c and others;
   it only comes in through miniflare), esbuild 0.25.12 for the 0.18 that drizzle-kit brings
