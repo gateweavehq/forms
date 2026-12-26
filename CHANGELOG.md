@@ -3,6 +3,24 @@
 Notable changes to Gateweave Forms, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.1] - 2026-12-26
+
+A form opens with less JavaScript, and Forms is installed with Bun.
+
+### Upgrading from 0.2.0
+
+- **Bun 1.5.0 replaces pnpm.** Install Bun, then use `bun install` and `bun run deploy` where you
+  used `pnpm install` and `pnpm run deploy`. docs/self-hosting.md has every command. (#66)
+- There is no migration, and no new variable, secret or binding. Going back to 0.2.0 loses nothing;
+  that version installs with pnpm. The warning about going back past 0.2.0 still stands.
+- Forms is built and tested with Node.js 26. (#73)
+- `bun install` refuses a package version younger than 3 days. (#75)
+
+### Changed
+
+- **A form's first page loads 23 kB less JavaScript**, compressed: 128.5 kB instead of 151.4 kB.
+  Input is checked with Valibot instead of zod, with the same rules and the same words. (#72)
+
 ## [0.2.0] - 2026-12-24
 
 ### Upgrading from 0.1.0
