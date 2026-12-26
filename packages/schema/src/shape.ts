@@ -28,11 +28,17 @@ export const number = () =>
 		expected("number"),
 	);
 
-/** zod's `.int()`: a whole number within the safe range, which zod named "int". */
+/**
+ * zod's `.int()`: a whole number within the safe range, which zod named "int". zod stops at a number
+ * that is not whole, so 101.5 under `max(100)` is "expected int" alone. Valibot's pipe goes on after a
+ * failed check but stops before a transformation, so a transformation that changes nothing comes
+ * straight after the whole-number check. The range checks after it go on, as zod's did.
+ */
 export const integer = () =>
 	v.pipe(
 		number(),
 		v.integer(expected("int")),
+		v.transform((whole: number) => whole),
 		v.minValue(Number.MIN_SAFE_INTEGER, atLeast("int", Number.MIN_SAFE_INTEGER)),
 		v.maxValue(Number.MAX_SAFE_INTEGER, atMost("int", Number.MAX_SAFE_INTEGER)),
 	);
