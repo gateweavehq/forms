@@ -54,6 +54,26 @@ export const maxValue = (n: number) =>
 	v.maxValue<number, number, () => string>(n, atMost("number", n));
 
 /**
+ * A copy of `base` that runs `run` instead. Valibot 1.6.0 builds `~standard` once per schema, with a
+ * closure over that schema's own `~run`, so a copy must get its own: callers that go through
+ * Standard Schema (better-call, TanStack Start's validator) would otherwise reach the original.
+ */
+type Run = (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => unknown;
+
+function withRun<T extends v.GenericSchema>(base: T, run: Run): T {
+	const copy = Object.create(base) as T;
+	Object.defineProperty(copy, "~run", { value: run });
+	Object.defineProperty(copy, "~standard", {
+		value: {
+			version: 1,
+			vendor: "valibot",
+			validate: (value: unknown) => run({ value }, v.getGlobalConfig()),
+		},
+	});
+	return copy;
+}
+
+/**
  * `v.pipe`, with one thing zod did that Valibot does not: zod measured a length even when the value
  * was of the wrong type, as long as it had one, and reported both ("expected array, received
  * string" and "Too small: expected string to have >=1 characters").
@@ -70,9 +90,9 @@ export const pipe = ((
 	if (lengths.length === 0) return piped;
 	const ceilings = lengths.filter((item) => item.type === "max_length");
 	const list = items[0].type === "array";
-	const schema = Object.create(piped) as v.GenericSchema;
-	Object.defineProperty(schema, "~run", {
-		value: (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => {
+	const schema = withRun(
+		piped as v.GenericSchema,
+		(dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => {
 			const input = dataset.value as { length?: unknown } | null | undefined;
 			// zod measured a list against its maximum before it read the items: a list that is too
 			// long gets that one problem, and nothing about its items or the checks after it.
@@ -94,7 +114,7 @@ export const pipe = ((
 			}
 			return out;
 		},
-	});
+	);
 	return schema;
 }) as unknown as typeof v.pipe;
 
@@ -120,13 +140,13 @@ export const UNRECOGNIZED = "Unrecognized key";
  */
 function noArray<T extends v.GenericSchema>(schema: T, type = "object"): T {
 	const refuse = v.custom(() => false, expected(type));
-	const guarded = Object.create(schema) as T;
-	Object.defineProperty(guarded, "~run", {
-		value: (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) =>
+	const guarded = withRun(
+		schema as T,
+		(dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) =>
 			Array.isArray(dataset.value)
 				? refuse["~run"](dataset, config)
 				: schema["~run"](dataset, config),
-	});
+	);
 	return guarded;
 }
 
@@ -141,7 +161,9 @@ export const strictObject = <T extends v.ObjectEntries>(entries: T) => {
 	const message = (issue: v.BaseIssue<unknown>): string => {
 		const place = issue.path?.at(-1);
 		if (!place) return expected("object")(issue);
-		const entry = entries[String(place.key)];
+		const entry = Object.hasOwn(entries, String(place.key))
+			? entries[String(place.key)]
+			: undefined;
 		const missing = entry ? v.safeParse(entry, undefined) : undefined;
 		return missing && !missing.success
 			? (missing.issues[0]?.message ?? INVALID_INPUT)
@@ -149,9 +171,9 @@ export const strictObject = <T extends v.ObjectEntries>(entries: T) => {
 	};
 	const strict = v.strictObject(entries, message);
 	const loose = v.looseObject(entries, message);
-	const schema = Object.create(strict) as typeof strict;
-	Object.defineProperty(schema, "~run", {
-		value: (dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => {
+	const schema = withRun(
+		strict as typeof strict,
+		(dataset: v.UnknownDataset, config: v.Config<v.BaseIssue<unknown>>) => {
 			const input = dataset.value;
 			const out = loose["~run"](dataset, config) as v.OutputDataset<unknown, v.BaseIssue<unknown>>;
 			if (!input || typeof input !== "object") return out;
@@ -160,7 +182,11 @@ export const strictObject = <T extends v.ObjectEntries>(entries: T) => {
 			if (out.issues) {
 				(out as { issues?: v.BaseIssue<unknown>[] }).issues = out.issues.flatMap((issue) => {
 					const place = issue.path?.length === 1 ? issue.path[0] : undefined;
-					const entry = place ? entries[String(place.key)] : undefined;
+					const entry = place
+						? Object.hasOwn(entries, String(place.key))
+							? entries[String(place.key)]
+							: undefined
+						: undefined;
 					const absent =
 						place && (input as Record<string, unknown>)[String(place.key)] === undefined;
 					if (!(place && entry && absent && issue.type === "loose_object")) return [issue];
@@ -170,7 +196,7 @@ export const strictObject = <T extends v.ObjectEntries>(entries: T) => {
 						: missing.issues.map((found) => ({ ...found, path: [place, ...(found.path ?? [])] }));
 				}) as [v.BaseIssue<unknown>, ...v.BaseIssue<unknown>[]];
 			}
-			const keys = Object.keys(input).filter((key) => !(key in entries));
+			const keys = Object.keys(input).filter((key) => !Object.hasOwn(entries, key));
 			if (keys.length === 0) return out;
 			const issue: v.BaseIssue<unknown> = {
 				kind: "schema",
@@ -189,7 +215,7 @@ export const strictObject = <T extends v.ObjectEntries>(entries: T) => {
 			(out as { issues?: v.BaseIssue<unknown>[] }).issues = [...(out.issues ?? []), issue];
 			return out;
 		},
-	});
+	);
 	return noArray(schema);
 };
 
