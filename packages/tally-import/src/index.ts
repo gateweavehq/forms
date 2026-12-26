@@ -80,8 +80,7 @@ export interface ImportReport {
 }
 
 export type ImportResult =
-	| { ok: true; definition: Definition; report: ImportReport }
-	| { ok: false; problems: string[] };
+	{ ok: true; definition: Definition; report: ImportReport } | { ok: false; problems: string[] };
 
 /** The first page as a consent: text, then one required tick, and nothing else. */
 function readConsent(page: RawPage): DefinitionInput["consent"] | undefined {
