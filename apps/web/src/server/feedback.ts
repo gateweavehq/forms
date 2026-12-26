@@ -6,7 +6,7 @@ import {
 	reachedAnswers,
 } from "@gateweave/forms-schema";
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 import { readAnswers } from "./answer-store";
 import { type Database, runBatch } from "./db";
 import { feedbackConnector, feedbackPreview, response } from "./db/schema";
@@ -15,18 +15,20 @@ import type { ResponseRow } from "./responses";
 import { randomToken } from "./secret";
 import { type CompletionCopy, feedbackPreviewStatement } from "./statements";
 
-const boundedContext = z.string().trim().min(1).max(80);
-const contextSchema = z.strictObject({
-	product: boundedContext.optional(),
-	version: boundedContext.optional(),
-	route: z
-		.string()
-		.trim()
-		.min(1)
-		.max(80)
-		.regex(/^(?:[A-Za-z0-9._-]+|\/[A-Za-z0-9/_~.-]*)$/)
-		.optional(),
-	plan: boundedContext.optional(),
+const boundedContext = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(80));
+const contextSchema = v.strictObject({
+	product: v.optional(boundedContext),
+	version: v.optional(boundedContext),
+	route: v.optional(
+		v.pipe(
+			v.string(),
+			v.trim(),
+			v.minLength(1),
+			v.maxLength(80),
+			v.regex(/^(?:[A-Za-z0-9._-]+|\/[A-Za-z0-9/_~.-]*)$/),
+		),
+	),
+	plan: v.optional(boundedContext),
 });
 
 export interface FeedbackProjection {
@@ -57,11 +59,11 @@ function approvedContext(row: ConnectorRow): FeedbackProjection {
 	} catch {
 		throw unavailable();
 	}
-	const parsed = contextSchema.safeParse(raw);
+	const parsed = v.safeParse(contextSchema, raw);
 	if (!parsed.success) throw unavailable();
 	const context: FeedbackProjection = {};
 	for (const key of ["product", "version", "route", "plan"] as const) {
-		const value = parsed.data[key];
+		const value = parsed.output[key];
 		if (value !== undefined && !wellFormed(value)) throw unavailable();
 		if (value !== undefined) context[key] = value;
 	}

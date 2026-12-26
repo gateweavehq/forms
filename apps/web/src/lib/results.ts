@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import * as v from "valibot";
 
 /**
  * What the results pages load. Each asks the server whether the form belongs to whoever is
@@ -7,22 +7,29 @@ import { z } from "zod";
  * nobody signed in comes back as `null`, which the pages show as "not found".
  */
 
-const formId = z.string().min(1).max(64);
+const formId = v.pipe(v.string(), v.minLength(1), v.maxLength(64));
+
+/** A part of the address that is dropped, not refused, when it is not what it should be. */
+export const optionalOrDropped = <T extends v.GenericSchema>(schema: T) =>
+	v.fallback(v.optional(schema), undefined);
+const upTo = (n: number) => optionalOrDropped(v.pipe(v.string(), v.maxLength(n)));
 
 /** Which results: a version of the form, and the responses to count. As the address carries them. */
-export const resultsSearch = z.object({
-	v: z.string().max(64).optional().catch(undefined),
-	device: z.enum(["phone", "tablet", "desk"]).optional().catch(undefined),
-	q: z.string().max(64).optional().catch(undefined),
-	o: z.string().max(64).optional().catch(undefined),
-	cursor: z.string().max(128).optional().catch(undefined),
-});
+const searchEntries = {
+	v: upTo(64),
+	device: optionalOrDropped(v.picklist(["phone", "tablet", "desk"])),
+	q: upTo(64),
+	o: upTo(64),
+	cursor: upTo(128),
+};
+export const resultsSearch = v.object(searchEntries);
 
-export type ResultsSearch = z.infer<typeof resultsSearch>;
+export type ResultsSearch = v.InferOutput<typeof resultsSearch>;
 
-const resultsQuery = resultsSearch.extend({
+const resultsQuery = v.object({
+	...searchEntries,
 	form: formId,
-	view: z.enum(["overview", "questions", "items", "responses"]),
+	view: v.picklist(["overview", "questions", "items", "responses"]),
 });
 
 export const getResults = createServerFn({ method: "GET" })
@@ -134,7 +141,7 @@ export type ResultsOf<View extends Results["view"]> = Extract<Results, { view: V
 
 /** One response of one of the signed-in person's forms, question by question. */
 export const getResponse = createServerFn({ method: "GET" })
-	.validator(z.object({ form: formId, response: z.string().min(1).max(64) }))
+	.validator(v.object({ form: formId, response: formId }))
 	.handler(async ({ data }) => {
 		const { currentUser, db } = await import("#/server/auth");
 		const { NotFound, ownedForm } = await import("#/server/owner");

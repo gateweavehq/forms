@@ -1,12 +1,13 @@
 import { createFileRoute, Link, notFound, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 import { AboutForm } from "#/components/about-form";
 import { DisclosurePrint } from "#/components/disclosure-print";
 import { Notice } from "#/components/notice";
 import { RichTextView } from "#/components/rich-text";
 import { loadDisclosures } from "#/lib/client";
 import { getConsent } from "#/lib/forms";
+import { optionalOrDropped } from "#/lib/results";
 import { strings } from "#/lib/strings";
 
 const t = strings.consentCopy;
@@ -16,7 +17,7 @@ const t = strings.consentCopy;
  * theirs to keep. `v` names the wording a response began under, when the form has changed since.
  */
 export const Route = createFileRoute("/f/$form/consent")({
-	validateSearch: z.object({ v: z.string().max(64).optional().catch(undefined) }),
+	validateSearch: v.object({ v: optionalOrDropped(v.pipe(v.string(), v.maxLength(64))) }),
 	loaderDeps: ({ search }) => search,
 	loader: async ({ params, deps }) => {
 		const found = await getConsent({ data: { form: params.form, ...deps } });

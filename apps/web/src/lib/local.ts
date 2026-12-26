@@ -4,7 +4,7 @@ import {
 	type ResponseAnswers,
 	withAnswer,
 } from "@gateweave/forms-schema";
-import { z } from "zod";
+import * as v from "valibot";
 import type { Progress } from "./client";
 
 /**
@@ -13,9 +13,10 @@ import type { Progress } from "./client";
  * cleared, so nothing here may fail loudly.
  */
 
-const savedSchema = z.object({ id: z.string().min(1), secret: z.string().min(1) });
+const filled = v.pipe(v.string(), v.minLength(1));
+const savedSchema = v.object({ id: filled, secret: filled });
 
-export type SavedResponse = z.infer<typeof savedSchema>;
+export type SavedResponse = v.InferOutput<typeof savedSchema>;
 
 function read(key: string): string | undefined {
 	try {
@@ -41,8 +42,8 @@ export function rememberedResponse(formId: string): SavedResponse | undefined {
 	const text = read(responseKey(formId));
 	if (!text) return undefined;
 	try {
-		const parsed = savedSchema.safeParse(JSON.parse(text));
-		return parsed.success ? parsed.data : undefined;
+		const parsed = v.safeParse(savedSchema, JSON.parse(text));
+		return parsed.success ? parsed.output : undefined;
 	} catch {
 		return undefined;
 	}
@@ -58,18 +59,18 @@ export function forgetResponse(formId: string): void {
 
 const unsentKey = (responseId: string) => `forms:unsent:${responseId}`;
 
-const unsentSchema = z.array(
-	z.object({
-		answer: z
-			.object({
-				question: z.string().min(1),
-				item: z.string().min(1).optional(),
-				value: anyAnswerValueSchema.nullable(),
-				activeMs: z.number().int().nonnegative(),
-			})
-			.optional(),
-		position: z.string().min(1).optional(),
-		save: z.string().min(1).optional(),
+const unsentSchema = v.array(
+	v.object({
+		answer: v.optional(
+			v.object({
+				question: filled,
+				item: v.optional(filled),
+				value: v.nullable(anyAnswerValueSchema),
+				activeMs: v.pipe(v.number(), v.safeInteger(), v.minValue(0)),
+			}),
+		),
+		position: v.optional(filled),
+		save: v.optional(filled),
 	}),
 );
 
@@ -81,8 +82,8 @@ export function unsentProgress(responseId: string): Progress[] {
 	const text = read(unsentKey(responseId));
 	if (!text) return [];
 	try {
-		const parsed = unsentSchema.safeParse(JSON.parse(text));
-		return parsed.success ? parsed.data : [];
+		const parsed = v.safeParse(unsentSchema, JSON.parse(text));
+		return parsed.success ? parsed.output : [];
 	} catch {
 		return [];
 	}

@@ -1,5 +1,5 @@
 import { type AnswerValue, definitionSchema, responseAnswersSchema } from "@gateweave/forms-schema";
-import { z } from "zod";
+import * as v from "valibot";
 import type { DeviceClass } from "./device";
 
 /** A request the server refused or that never reached it. `status` is 0 when there was no answer. */
@@ -44,7 +44,8 @@ export function finishProblem(error: unknown): FinishProblem {
 	return { kind: "refused" };
 }
 
-const startedSchema = z.object({ id: z.string().min(1), secret: z.string().min(1) });
+const filled = v.pipe(v.string(), v.minLength(1));
+const startedSchema = v.object({ id: filled, secret: filled });
 const SHARE_FRAGMENT = /^([A-Za-z0-9_-]{43})\.([a-f0-9]{64})\.(\d{1,10})\.([A-Za-z0-9_-]{43})$/;
 const shares = new Map<string, string>();
 
@@ -76,25 +77,26 @@ export interface ReviewedEntry {
 	fragment: string;
 }
 
-const disclosureSchema = z.object({
-	title: z.string(),
-	form: z.string().optional(),
-	version: z.string().optional(),
-	consent: definitionSchema.shape.consent.nullable(),
-	controller: z.object({ name: z.string(), contact: z.string() }).nullable(),
-	withdrawal: z.enum(["until-closed", "until-complete"]),
-	keepsApart: z.boolean(),
-	embed: definitionSchema.shape.embed.nullable(),
-	feedback: z.boolean(),
-	columns: z.object({
-		response: z.array(z.string()),
-		answer: z.array(z.string()),
-		responseSave: z.array(z.string()),
-		detachedAnswer: z.array(z.string()),
-		feedbackPreview: z.array(z.string()),
-		feedbackOutbox: z.array(z.string()),
+const strings = v.array(v.string());
+const disclosureSchema = v.object({
+	title: v.string(),
+	form: v.optional(v.string()),
+	version: v.optional(v.string()),
+	consent: v.nullish(definitionSchema.entries.consent.wrapped),
+	controller: v.nullable(v.object({ name: v.string(), contact: v.string() })),
+	withdrawal: v.picklist(["until-closed", "until-complete"]),
+	keepsApart: v.boolean(),
+	embed: v.nullish(definitionSchema.entries.embed.wrapped),
+	feedback: v.boolean(),
+	columns: v.object({
+		response: strings,
+		answer: strings,
+		responseSave: strings,
+		detachedAnswer: strings,
+		feedbackPreview: strings,
+		feedbackOutbox: strings,
 	}),
-	historyDays: z.number(),
+	historyDays: v.number(),
 });
 
 export async function loadDisclosures(formId: string, version?: string) {
@@ -103,7 +105,8 @@ export async function loadDisclosures(formId: string, version?: string) {
 	);
 	if (version && privateFragment) {
 		try {
-			const privateData = disclosureSchema.parse(
+			const privateData = v.parse(
+				disclosureSchema,
 				await send(`/api/responses/${encodeURIComponent(privateFragment[1] ?? "")}/disclosures`, {
 					headers: { Authorization: `Bearer ${privateFragment[2] ?? ""}` },
 				}),
@@ -116,7 +119,8 @@ export async function loadDisclosures(formId: string, version?: string) {
 	try {
 		const path = `/api/forms/${encodeURIComponent(formId)}/disclosures${version ? `?v=${encodeURIComponent(version)}` : ""}`;
 		const token = SHARE_FRAGMENT.exec(entryFragment(formId))?.[1];
-		return disclosureSchema.parse(
+		return v.parse(
+			disclosureSchema,
 			await send(path, {
 				headers: token ? { Authorization: `Bearer ${token}` } : {},
 			}),
@@ -135,14 +139,15 @@ export async function loadEntry(formId: string) {
 		const data = await send(`/api/forms/${encodeURIComponent(formId)}/entry`, {
 			headers: { Authorization: `Bearer ${token}` },
 		});
-		const entry = z
-			.object({
-				state: z.enum(["open", "closed"]),
+		const entry = v.parse(
+			v.object({
+				state: v.picklist(["open", "closed"]),
 				definition: definitionSchema,
-				version: z.string(),
-				turnstileSiteKey: z.string().nullable(),
-			})
-			.parse(data);
+				version: v.string(),
+				turnstileSiteKey: v.nullable(v.string()),
+			}),
+			data,
+		);
 		return {
 			...entry,
 			review: { version: entry.version, token, fragment } satisfies ReviewedEntry,
@@ -153,22 +158,22 @@ export async function loadEntry(formId: string) {
 	}
 }
 
-const responseSchema = z.object({
-	form: z.string(),
+const responseSchema = v.object({
+	form: v.string(),
 	answers: responseAnswersSchema,
-	position: z.string().nullable(),
-	completed: z.boolean(),
+	position: v.nullable(v.string()),
+	completed: v.boolean(),
 	/** Whether the server would take the answers back if asked now. It decides again when asked. */
-	canWithdraw: z.boolean(),
+	canWithdraw: v.boolean(),
 	/** Names the wording the response began under. */
-	version: z.string(),
-	formChanged: z.boolean(),
+	version: v.string(),
+	formChanged: v.boolean(),
 	/** The definition the response started under, when the form has changed since. */
-	definition: definitionSchema.nullable(),
+	definition: v.nullable(definitionSchema),
 });
 
-export type Started = z.infer<typeof startedSchema>;
-export type ResponseState = z.infer<typeof responseSchema>;
+export type Started = v.InferOutput<typeof startedSchema>;
+export type ResponseState = v.InferOutput<typeof responseSchema>;
 
 /** What is sent as the person moves: an answer as it is given, and where they are now. */
 export interface Progress {
@@ -261,7 +266,8 @@ export async function startResponse(
 	embed?: { version: string; context?: Record<string, string> },
 ): Promise<Started> {
 	const path = `/api/forms/${encodeURIComponent(formId)}/responses`;
-	return startedSchema.parse(
+	return v.parse(
+		startedSchema,
 		await post(
 			path,
 			{
@@ -285,7 +291,7 @@ export async function loadResponse(id: string, secret: string): Promise<Response
 		const data = await send(`/api/responses/${encodeURIComponent(id)}`, {
 			headers: { Authorization: `Bearer ${secret}`, "X-Definition": "1" },
 		});
-		return responseSchema.parse(data);
+		return v.parse(responseSchema, data);
 	} catch (error) {
 		if (error instanceof RequestFailed && error.status === 404) return undefined;
 		throw error;
@@ -309,14 +315,15 @@ export async function sendProgress(id: string, secret: string, progress: Progres
 	);
 }
 
-const completedSchema = z.object({ canWithdraw: z.boolean() });
+const completedSchema = v.object({ canWithdraw: v.boolean() });
 
 /** Closes the response. Says whether the answers can still be taken back from then on. */
 export async function completeResponse(
 	id: string,
 	secret: string,
 ): Promise<{ canWithdraw: boolean }> {
-	return completedSchema.parse(
+	return v.parse(
+		completedSchema,
 		await post(`/api/responses/${encodeURIComponent(id)}/complete`, {}, secret),
 	);
 }

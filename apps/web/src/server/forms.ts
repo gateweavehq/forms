@@ -6,6 +6,7 @@ import {
 	parseDefinition,
 } from "@gateweave/forms-schema";
 import { and, eq } from "drizzle-orm";
+import * as v from "valibot";
 import { createDb, type Database } from "./db";
 import { definition as definitions, feedbackConnector, form as forms } from "./db/schema";
 
@@ -88,7 +89,7 @@ const read = new Map<string, Definition>();
 export function readStored(hash: string, json: string): Definition {
 	const known = read.get(hash);
 	if (known) return known;
-	const parsed = definitionSchema.parse(JSON.parse(json));
+	const parsed = v.parse(definitionSchema, JSON.parse(json));
 	read.set(hash, parsed);
 	return parsed;
 }

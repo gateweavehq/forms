@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { codebookCsv, detachedCsv, responsesCsv } from "@gateweave/forms-results";
 import { controllerSchema } from "@gateweave/forms-schema";
 import { APIError } from "better-auth/api";
-import { z } from "zod";
+import * as v from "valibot";
 import { type CurrentUser, currentUser, db, getAuth } from "./auth";
 import { TOO_MANY_TRIES } from "./auth/config";
 import { readCapped, TooLarge } from "./body";
@@ -34,21 +34,23 @@ import { entryStatements } from "./statements";
  */
 const MAX_BODY = 4_000_000;
 
-const previewBody = z.strictObject({
-	kind: z.enum(["definition", "tally"]),
-	text: z.string(),
-	acceptDifferences: z.boolean().optional(),
-	detachEmail: z.boolean().optional(),
-	id: z.string().max(64).optional(),
+const previewBody = v.strictObject({
+	kind: v.picklist(["definition", "tally"]),
+	text: v.string(),
+	acceptDifferences: v.optional(v.boolean()),
+	detachEmail: v.optional(v.boolean()),
+	id: v.optional(v.pipe(v.string(), v.maxLength(64))),
 });
-const definitionBody = z.strictObject({ definition: z.unknown() });
+const definitionBody = v.strictObject({ definition: v.unknown() });
 // Not "draft": a form that was opened has been seen by people, and may have their answers.
 // Going back to a draft would make its link say it is not open yet, which would not be true.
-const stateBody = z.strictObject({ state: z.enum(["open", "closed"]) });
-const entryBody = z.strictObject({ action: z.enum(["open", "issue", "revoke"]) });
+const stateBody = v.strictObject({ state: v.picklist(["open", "closed"]) });
+const entryBody = v.strictObject({ action: v.picklist(["open", "issue", "revoke"]) });
 /** What the person typed to say that they mean it: the form's id. */
-const confirmBody = z.strictObject({ confirm: z.string().max(320) });
-const passwordBody = z.strictObject({ password: z.string().min(1).max(1024) });
+const confirmBody = v.strictObject({ confirm: v.pipe(v.string(), v.maxLength(320)) });
+const passwordBody = v.strictObject({
+	password: v.pipe(v.string(), v.minLength(1), v.maxLength(1024)),
+});
 
 /** Whether this is the signed-in account's password, by Better Auth's own check of it. */
 async function passwordIsRight(request: Request, password: string): Promise<boolean> {
@@ -124,7 +126,10 @@ function fromOwnPage(request: Request): boolean {
 	return request.headers.get("Origin") === own;
 }
 
-async function read<Shape>(request: Request, schema: z.ZodType<Shape>): Promise<Shape> {
+async function read<Shape>(
+	request: Request,
+	schema: v.GenericSchema<unknown, Shape>,
+): Promise<Shape> {
 	if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
 		throw new Refused(415, "Send JSON.");
 	}
@@ -141,9 +146,9 @@ async function read<Shape>(request: Request, schema: z.ZodType<Shape>): Promise<
 	} catch {
 		throw new Refused(400, "This is not JSON.");
 	}
-	const parsed = schema.safeParse(data);
+	const parsed = v.safeParse(schema, data);
 	if (!parsed.success) throw new Refused(400, "This is not what this address takes.");
-	return parsed.data;
+	return parsed.output;
 }
 
 /** What a route gets: who is asking, the request, and the parts of the path it matched. */

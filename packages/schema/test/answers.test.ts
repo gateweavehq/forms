@@ -1,3 +1,4 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import {
 	answerValueSchema,
@@ -17,7 +18,7 @@ const definition = valid(teaForm());
 const places = placesOf(definition);
 
 function accepts(question: Question, value: unknown): boolean {
-	return answerValueSchema(question).safeParse(value).success;
+	return v.safeParse(answerValueSchema(question), value).success;
 }
 
 function question(id: string): Question {
@@ -132,21 +133,21 @@ describe("a response's answers", () => {
 				sencha: { tried: { value: null, activeMs: 300, changes: 0 } },
 			},
 		});
-		expect(responseAnswersSchema.safeParse(answers).success).toBe(true);
+		expect(v.safeParse(responseAnswersSchema, answers).success).toBe(true);
 		expect(getAnswer(answers, "tried", "assam")?.changes).toBe(1);
 		expect(getAnswer(answers, "tried")).toBeUndefined();
 	});
 
 	it("refuse another version, and timings that cannot be", () => {
-		expect(responseAnswersSchema.safeParse({ version: 2, questions: {}, items: {} }).success).toBe(
-			false,
-		);
+		expect(
+			v.safeParse(responseAnswersSchema, { version: 2, questions: {}, items: {} }).success,
+		).toBe(false);
 		const negative = {
 			version: 1,
 			questions: { q: { value: 1, activeMs: -5, changes: 0 } },
 			items: {},
 		};
-		expect(responseAnswersSchema.safeParse(negative).success).toBe(false);
+		expect(v.safeParse(responseAnswersSchema, negative).success).toBe(false);
 	});
 });
 

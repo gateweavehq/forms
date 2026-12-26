@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 import { storedAddress } from "#/components/about-form";
 import { LiveButton } from "#/components/live-button";
 import { BringIn, refusalText } from "#/components/owner/bring-in";
@@ -118,9 +118,10 @@ function SettingsPage() {
 		setEntryFailure(undefined);
 		setIssuedLink(undefined);
 		try {
-			const result = z
-				.object({ link: z.string().optional() })
-				.parse(await owner("POST", `forms/${encodeURIComponent(id)}/entry`, { action }));
+			const result = v.parse(
+				v.object({ link: v.optional(v.string()) }),
+				await owner("POST", `forms/${encodeURIComponent(id)}/entry`, { action }),
+			);
 			setIssuedLink(result.link);
 			await router.invalidate();
 		} catch (error) {
