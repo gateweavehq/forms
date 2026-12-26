@@ -11,6 +11,7 @@ import {
 	missingFrom,
 	type Question,
 } from "@gateweave/forms-schema";
+import * as v from "valibot";
 import { strings } from "./strings";
 
 /**
@@ -107,7 +108,7 @@ function read(question: Question, draft: Draft): Checked {
 			const text = draft.text.trim();
 			if (text === "") return answer(null);
 			// The server's own check, so that what passes here is not refused there.
-			return emailSchema.safeParse(text).success ? answer(text) : problem(strings.problem.email);
+			return v.safeParse(emailSchema, text).success ? answer(text) : problem(strings.problem.email);
 		}
 		case "number": {
 			if (draft.text.trim() === "") return answer(null);

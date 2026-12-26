@@ -1,4 +1,5 @@
-import { z } from "zod";
+import * as v from "valibot";
+import { array, number, record, strictObject, string, union } from "./shape";
 
 /**
  * What an answer holds, by the type of its question:
@@ -43,17 +44,17 @@ export interface FieldsValue {
  * was checked against its question when it was saved (`answerValueSchema`); this only keeps a
  * stored or received response from being something else entirely.
  */
-export const anyAnswerValueSchema: z.ZodType<AnswerValue, AnswerValue> = z.union([
-	z.string(),
-	z.number(),
-	z.strictObject({ option: z.string(), text: z.string().optional() }),
-	z.strictObject({
-		options: z.array(z.string()),
-		texts: z.record(z.string(), z.string()).optional(),
+export const anyAnswerValueSchema: v.GenericSchema<AnswerValue> = union([
+	string(),
+	number(),
+	strictObject({ option: string(), text: v.optional(string()) }),
+	strictObject({
+		options: array(string()),
+		texts: v.optional(record(string())),
 	}),
-	z.strictObject({ order: z.array(z.string()) }),
-	z.strictObject({ rows: z.record(z.string(), z.string()) }),
-	z.strictObject({ fields: z.record(z.string(), z.string()) }),
+	strictObject({ order: array(string()) }),
+	strictObject({ rows: record(string()) }),
+	strictObject({ fields: record(string()) }),
 ]);
 
 export function isChoice(value: AnswerValue): value is ChoiceValue {

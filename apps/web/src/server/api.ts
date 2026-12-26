@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { detachedQuestions, withdrawalOf } from "@gateweave/forms-schema";
 import { and, eq } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 import { strings } from "../lib/strings";
 import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
@@ -36,29 +36,34 @@ const MAX_BODY = 64_000;
 /** The longest a single visit to a question is believed to have lasted: a day. */
 const MAX_ACTIVE_MS = 86_400_000;
 
-const createBody = z.strictObject({
-	device: z.enum(["phone", "tablet", "desk"]),
+const createEntries = {
+	device: v.picklist(["phone", "tablet", "desk"]),
 	/** Has to be `true` for a form with a consent step: nothing is stored before it is given. */
-	consent: z.boolean().optional(),
-});
+	consent: v.optional(v.boolean()),
+};
+const createBody = v.strictObject(createEntries);
 
-const demoCreateBody = createBody.extend({
+const demoCreateBody = v.strictObject({
+	...createEntries,
 	/** The demo's proof that a browser a person is using started the response. */
-	turnstile: z.string().min(1).max(4096).optional(),
+	turnstile: v.optional(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(4096))),
 });
 
-const progressBody = z.strictObject({
-	answer: z
-		.strictObject({
-			question: z.string().min(1).max(64),
-			item: z.string().min(1).max(64).optional(),
-			value: z.unknown(),
+/** A string of 1 to `n` characters. */
+const text = (n: number) => v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(n));
+
+const progressBody = v.strictObject({
+	answer: v.optional(
+		v.strictObject({
+			question: text(64),
+			item: v.optional(text(64)),
+			value: v.unknown(),
 			// Any number: a time that cannot be is brought into range, not refused. Refusing would
 			// throw the answer away with it, over a clock that ran in a tab left open for days.
-			activeMs: z.number(),
-		})
-		.optional(),
-	position: z.string().min(1).max(160).optional(),
+			activeMs: v.number(),
+		}),
+	),
+	position: v.optional(text(160)),
 });
 
 /**
@@ -72,12 +77,19 @@ const SAVE_HEADER = "X-Save";
 /** The separate mark of one send of answers kept apart. It never shares a response save's mark. */
 const DETACHED_SAVE_HEADER = "X-Detached-Save";
 
-const detachedBody = z.strictObject({ answers: z.record(z.string().max(64), z.unknown()) });
+// zod's record refused an array; Valibot's would read one as a record of its indexes.
+const detachedBody = v.strictObject({
+	answers: v.pipe(
+		v.unknown(),
+		v.check((value) => !Array.isArray(value)),
+		v.record(v.pipe(v.string(), v.maxCodePoints(64)), v.unknown()),
+	),
+});
 
-const feedbackPreviewBody = z.strictObject({ includeNote: z.boolean() });
-const completeBody = z.strictObject({
+const feedbackPreviewBody = v.strictObject({ includeNote: v.boolean() });
+const completeBody = v.strictObject({
 	/** A server-held preview id. Its absence is the explicit no-copy completion path. */
-	feedbackPreview: z.string().min(1).max(64).optional(),
+	feedbackPreview: v.optional(text(64)),
 });
 
 function json(body: unknown, status = 200): Response {
@@ -90,7 +102,10 @@ function refuse(status: number, error: string, details: Record<string, unknown> 
 }
 
 /** Reads a JSON body of the given shape, or says why it could not. */
-async function readBody<Shape>(request: Request, schema: z.ZodType<Shape>): Promise<Shape> {
+async function readBody<Shape>(
+	request: Request,
+	schema: v.GenericSchema<unknown, Shape>,
+): Promise<Shape> {
 	// Only a page of this origin can send JSON without the browser asking first, so this also
 	// keeps another site's form from posting here.
 	if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
@@ -111,13 +126,13 @@ async function readBody<Shape>(request: Request, schema: z.ZodType<Shape>): Prom
 	} catch {
 		throw new Refusal(400, "This is not JSON.");
 	}
-	const parsed = schema.safeParse(data);
+	const parsed = v.safeParse(schema, data);
 	if (!parsed.success) throw new Refusal(400, "This is not what this address takes.");
-	return parsed.data;
+	return parsed.output;
 }
 
 /** Completion takes no body for the explicit no-copy path, or strict JSON when a copy is chosen. */
-async function readCompleteBody(request: Request): Promise<z.infer<typeof completeBody>> {
+async function readCompleteBody(request: Request): Promise<v.InferOutput<typeof completeBody>> {
 	if (request.headers.get("Content-Type")?.startsWith("application/json")) {
 		return readBody(request, completeBody);
 	}

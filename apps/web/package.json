@@ -32,7 +32,7 @@
 		"drizzle-orm": "catalog:",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
-		"zod": "catalog:"
+		"valibot": "catalog:"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
@@ -50,6 +50,7 @@
 		"typescript": "catalog:",
 		"vite": "catalog:",
 		"vitest": "catalog:",
-		"wrangler": "catalog:"
+		"wrangler": "catalog:",
+		"zod": "catalog:"
 	}
 }

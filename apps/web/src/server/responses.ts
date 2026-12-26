@@ -18,6 +18,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { and, eq, isNull } from "drizzle-orm";
+import * as v from "valibot";
 import { strings } from "../lib/strings";
 import { readAnswers } from "./answer-store";
 import { type Database, runBatch } from "./db";
@@ -131,7 +132,7 @@ export async function definitionOf(db: Database, row: ResponseRow): Promise<Defi
 		.where(eq(definitions.hash, row.definitionHash))
 		.get();
 	if (!found) throw new Error("A response's definition is missing");
-	const read = definitionSchema.parse(JSON.parse(found.json));
+	const read = v.parse(definitionSchema, JSON.parse(found.json));
 	stored.set(row.definitionHash, read);
 	return read;
 }
@@ -207,9 +208,9 @@ function checkAnswer(
 	}
 	const itemId = incoming.item ?? "";
 	if (incoming.value === null) return { questionId: question.id, itemId, value: null };
-	const parsed = answerValueSchema(question).safeParse(incoming.value);
+	const parsed = v.safeParse(answerValueSchema(question), incoming.value);
 	if (!parsed.success) throw new Refusal(400, "This is not an answer the question can take.");
-	return { questionId: question.id, itemId, value: storedValue(question, parsed.data) };
+	return { questionId: question.id, itemId, value: storedValue(question, parsed.output) };
 }
 
 /**
@@ -570,9 +571,9 @@ export async function saveDetached(
 		const question = known.get(id);
 		if (!question) throw new Refusal(400, "This form keeps no such answer apart.");
 		if (value === null) continue;
-		const parsed = answerValueSchema(question).safeParse(value);
+		const parsed = v.safeParse(answerValueSchema(question), value);
 		if (!parsed.success) throw new Refusal(400, "This is not an answer the question can take.");
-		values[id] = parsed.data;
+		values[id] = parsed.output;
 	}
 	// Only what the form would have shown is kept: an answer to a question whose rule does not
 	// hold was not asked.

@@ -1,6 +1,6 @@
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 import { LiveButton } from "#/components/live-button";
 import { getMyForms } from "#/lib/owner";
 import { owner } from "#/lib/owner-client";
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/forms/")({
 });
 
 const t = strings.owner;
-const added = z.object({ added: z.number() });
+const added = v.object({ added: v.number() });
 
 function FormsPage() {
 	const { user, forms, examples } = Route.useLoaderData();
@@ -27,9 +27,9 @@ function FormsPage() {
 
 	const addExamples = async () => {
 		setBusy(true);
-		const result = added.safeParse(await owner("POST", "examples").catch(() => undefined));
+		const result = v.safeParse(added, await owner("POST", "examples").catch(() => undefined));
 		// One that was answered while it was nobody's cannot be taken, like any id with answers.
-		setLeftOut(!result.success || result.data.added < examples);
+		setLeftOut(!result.success || result.output.added < examples);
 		await router.invalidate();
 		setBusy(false);
 	};

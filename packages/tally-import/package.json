@@ -14,7 +14,7 @@
 	},
 	"dependencies": {
 		"@gateweave/forms-schema": "workspace:*",
-		"zod": "catalog:"
+		"valibot": "catalog:"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

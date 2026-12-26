@@ -1,11 +1,12 @@
 import { createFileRoute, Link, notFound, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 import { Contact } from "#/components/about-form";
 import { DisclosurePrint } from "#/components/disclosure-print";
 import { Notice } from "#/components/notice";
 import { loadDisclosures } from "#/lib/client";
 import { getStored } from "#/lib/forms";
+import { optionalOrDropped } from "#/lib/results";
 import { strings } from "#/lib/strings";
 
 const t = strings.stored;
@@ -17,7 +18,7 @@ const t = strings.stored;
  * the wording a response began under, when the form has changed since.
  */
 export const Route = createFileRoute("/f/$form/stored")({
-	validateSearch: z.object({ v: z.string().max(64).optional().catch(undefined) }),
+	validateSearch: v.object({ v: optionalOrDropped(v.pipe(v.string(), v.maxCodePoints(64))) }),
 	loaderDeps: ({ search }) => search,
 	loader: async ({ params, deps }) => {
 		const found = await getStored({ data: { form: params.form, ...deps } });

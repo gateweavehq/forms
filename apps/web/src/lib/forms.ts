@@ -1,14 +1,19 @@
 import { detachedQuestions, withdrawalOf } from "@gateweave/forms-schema";
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import * as v from "valibot";
 
 /**
  * A form as its link shows it, or null when there is no such form. An open or closed form's
  * definition is public: it is what the page shows to anyone with the link. A draft's is not
  * yet, so none comes back. No session is read here: this is the respondent's side.
  */
+const formAndVersion = v.object({
+	form: v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)),
+	v: v.optional(v.pipe(v.string(), v.maxCodePoints(64))),
+});
+
 export const getForm = createServerFn({ method: "GET" })
-	.validator(z.string().min(1).max(64))
+	.validator(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)))
 	.handler(async ({ data: id }) => {
 		const { findForm } = await import("#/server/forms");
 		const { turnstileSiteKey } = await import("#/server/demo");
@@ -35,7 +40,7 @@ export const getForm = createServerFn({ method: "GET" })
  * such form; a draft has none to show yet.
  */
 export const getConsent = createServerFn({ method: "GET" })
-	.validator(z.object({ form: z.string().min(1).max(64), v: z.string().max(64).optional() }))
+	.validator(formAndVersion)
 	.handler(async ({ data }) => {
 		const { findForm, findPublicVersion } = await import("#/server/forms");
 		const form = await findForm(data.form);
@@ -59,7 +64,7 @@ export const getConsent = createServerFn({ method: "GET" })
  * as for the consent. Null when there is no such form; a draft has no respondents yet.
  */
 export const getStored = createServerFn({ method: "GET" })
-	.validator(z.object({ form: z.string().min(1).max(64), v: z.string().max(64).optional() }))
+	.validator(formAndVersion)
 	.handler(async ({ data }) => {
 		const { findForm, findPublicVersion, hasFeedbackConnector } = await import("#/server/forms");
 		const { HISTORY_DAYS, storedColumns } = await import("#/server/stored");

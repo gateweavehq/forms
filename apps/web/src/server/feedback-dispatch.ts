@@ -1,5 +1,5 @@
 import { and, eq, isNotNull, lte, or } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 import { type Database, runBatch } from "./db";
 import { feedbackConnector, feedbackOutbox, response } from "./db/schema";
 import { randomToken } from "./secret";
@@ -14,10 +14,25 @@ const LEASE_MS = 30_000;
 const MAX_ATTEMPTS = 3;
 const BATCH_SIZE = 10;
 
-const receipt = z.strictObject({
-	state: z.literal("open"),
-	filed: z.literal(true),
-	issue: z.strictObject({ key: z.string().min(1), url: z.url() }).nullable(),
+/** zod's `url()`: anything the URL parser reads. */
+function parsesAsUrl(value: string): boolean {
+	try {
+		new URL(value);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+const receipt = v.strictObject({
+	state: v.literal("open"),
+	filed: v.literal(true),
+	issue: v.nullable(
+		v.strictObject({
+			key: v.pipe(v.string(), v.minCodePoints(1)),
+			url: v.pipe(v.string(), v.check(parsesAsUrl)),
+		}),
+	),
 });
 
 /** This module has no route, scheduled caller or default transport. Only tests inject one. */
@@ -313,7 +328,7 @@ export async function dispatchFeedbackFixture(
 				code = "redirect";
 				transient = false;
 			} else if (result.ok) {
-				if (receipt.safeParse(body).success) {
+				if (v.safeParse(receipt, body).success) {
 					code = "accepted";
 					accepted = true;
 					transient = false;

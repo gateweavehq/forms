@@ -37,7 +37,7 @@ The reasons, with their sources, are in [docs/architecture.md](docs/architecture
 
 ## Try it
 
-Requirements: Node.js 24 (see `.node-version`) and Bun 1.5. Bun installs the packages and runs
+Requirements: Node.js 26 (see `.node-version`) and Bun 1.5. Bun installs the packages and runs
 the scripts; Node stays on PATH, because Wrangler, Vite and the Worker tests run on it.
 
 ```sh
