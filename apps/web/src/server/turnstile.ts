@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 import turnstileTestKeys from "../lib/turnstile-test-keys.json";
 
 const SITE_VERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -37,10 +37,10 @@ export function refuseProductionDemoTurnstileTestKeys(env: {
 		throw new Error("Turnstile test keys cannot run in the public demo");
 	}
 }
-const answerSchema = z.object({
-	success: z.boolean(),
-	action: z.string().optional(),
-	hostname: z.string().optional(),
+const answerSchema = v.object({
+	success: v.boolean(),
+	action: v.optional(v.string()),
+	hostname: v.optional(v.string()),
 });
 
 /**
@@ -68,7 +68,7 @@ export async function turnstilePasses(
 	}
 	if (!response.ok) return undefined;
 	try {
-		const answer = answerSchema.parse(await response.json());
+		const answer = v.parse(answerSchema, await response.json());
 		// Cloudflare's always-pass test token has no action and reports example.com, whatever
 		// page served it. Only that exact published test secret skips the real widget's checks,
 		// and only in a deployment whose mode is explicitly local or staging.

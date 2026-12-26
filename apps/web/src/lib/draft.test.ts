@@ -1,4 +1,5 @@
 import { type AnswerValue, answerValueSchema, type Question } from "@gateweave/forms-schema";
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { type Draft, fromDraft, isEmptyDraft, toDraft } from "./draft";
 
@@ -79,7 +80,7 @@ describe("what the inputs hold, as an answer", () => {
 				ok: false,
 				problem: "Enter an email address, or leave it empty.",
 			});
-			expect(answerValueSchema(email).safeParse(text).success, text).toBe(false);
+			expect(v.safeParse(answerValueSchema(email), text).success, text).toBe(false);
 		}
 		expect(fromDraft(email, empty)).toEqual({ ok: true, value: null });
 	});

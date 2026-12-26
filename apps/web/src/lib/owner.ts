@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
+import * as v from "valibot";
 
 /**
  * What the pages of someone who runs forms load. Each asks the server who is signed in and, for
@@ -26,7 +26,7 @@ export const getMyForms = createServerFn({ method: "GET" }).handler(async () => 
 
 /** One of the signed-in person's forms, with its versions and what it holds. */
 export const getOwnedForm = createServerFn({ method: "GET" })
-	.validator(z.string().min(1).max(64))
+	.validator(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)))
 	.handler(async ({ data: id }) => {
 		const { currentUser, db } = await import("#/server/auth");
 		const { canEnablePrivateEntry } = await import("#/server/forms");

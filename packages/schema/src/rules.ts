@@ -1,4 +1,15 @@
-import { z } from "zod";
+import * as v from "valibot";
+import {
+	array,
+	boolean,
+	filled,
+	minLength,
+	number,
+	pipe,
+	strictObject,
+	string,
+	union,
+} from "./shape";
 import {
 	type AnswerValue,
 	isAnswered,
@@ -30,18 +41,18 @@ export type Condition =
 	| { any: Condition[] }
 	| { not: Condition };
 
-const reference = z.string().min(1);
-const comparable = z.union([z.string(), z.number()]);
+const reference = filled();
+const comparable = union([string(), number()]);
 
-export const conditionSchema: z.ZodType<Condition, Condition> = z.lazy(() =>
-	z.union([
-		z.strictObject({ question: reference, row: reference.optional(), is: comparable }),
-		z.strictObject({ question: reference, row: reference.optional(), isNot: comparable }),
-		z.strictObject({ question: reference, includes: z.string().min(1) }),
-		z.strictObject({ question: reference, answered: z.boolean() }),
-		z.strictObject({ all: z.array(conditionSchema).min(1) }),
-		z.strictObject({ any: z.array(conditionSchema).min(1) }),
-		z.strictObject({ not: conditionSchema }),
+export const conditionSchema: v.GenericSchema<Condition> = v.lazy(() =>
+	union([
+		strictObject({ question: reference, row: v.optional(reference), is: comparable }),
+		strictObject({ question: reference, row: v.optional(reference), isNot: comparable }),
+		strictObject({ question: reference, includes: filled() }),
+		strictObject({ question: reference, answered: boolean() }),
+		strictObject({ all: pipe(array(conditionSchema), minLength("array", 1)) }),
+		strictObject({ any: pipe(array(conditionSchema), minLength("array", 1)) }),
+		strictObject({ not: conditionSchema }),
 	]),
 );
 

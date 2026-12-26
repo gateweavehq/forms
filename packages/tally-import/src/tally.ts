@@ -1,25 +1,34 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 /**
  * One block of a Tally form. A form is a flat list of them: a question is a TITLE block followed
  * by the blocks of its input, which share a `groupUuid`.
  */
-const blockSchema = z.object({
-	uuid: z.string(),
-	type: z.string(),
-	groupUuid: z.string(),
-	payload: z.record(z.string(), z.unknown()).nullish(),
+/** Any plain object. zod's record refused an array, which Valibot's would read by its indexes. */
+const anyRecord = v.nullish(
+	v.pipe(
+		v.unknown(),
+		v.check((value) => !Array.isArray(value)),
+		v.record(v.string(), v.unknown()),
+	),
+);
+
+const blockSchema = v.object({
+	uuid: v.string(),
+	type: v.string(),
+	groupUuid: v.string(),
+	payload: anyRecord,
 });
 
-const pagePropsSchema = z.object({
-	blocks: z.array(blockSchema),
-	name: z.string().nullish(),
-	settings: z.record(z.string(), z.unknown()).nullish(),
+const pagePropsSchema = v.object({
+	blocks: v.array(blockSchema),
+	name: v.nullish(v.string()),
+	settings: anyRecord,
 });
 
 /** What a Tally form's page carries in its `__NEXT_DATA__` script, as far as an import reads it. */
-const pageDataSchema = z.union([
-	z.object({ props: z.object({ pageProps: pagePropsSchema }) }),
+const pageDataSchema = v.union([
+	v.object({ props: v.object({ pageProps: pagePropsSchema }) }),
 	pagePropsSchema,
 ]);
 
@@ -43,9 +52,9 @@ export interface TallyForm {
  * alone. Returns nothing when the input is neither.
  */
 export function readTallyForm(input: unknown): TallyForm | undefined {
-	const parsed = pageDataSchema.safeParse(input);
+	const parsed = v.safeParse(pageDataSchema, input);
 	if (!parsed.success) return undefined;
-	const props = "props" in parsed.data ? parsed.data.props.pageProps : parsed.data;
+	const props = "props" in parsed.output ? parsed.output.props.pageProps : parsed.output;
 	return {
 		name: props.name ?? undefined,
 		blocks: props.blocks.map((block) => ({ ...block, payload: block.payload ?? {} })),

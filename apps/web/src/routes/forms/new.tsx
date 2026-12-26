@@ -1,5 +1,5 @@
 import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
-import { z } from "zod";
+import * as v from "valibot";
 import { BringIn } from "#/components/owner/bring-in";
 import { owner } from "#/lib/owner-client";
 import { getUser } from "#/lib/session";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/forms/new")({
 	component: NewFormPage,
 });
 
-const created = z.object({ id: z.string() });
+const created = v.object({ id: v.string() });
 
 function NewFormPage() {
 	const router = useRouter();
@@ -33,7 +33,7 @@ function NewFormPage() {
 			<BringIn
 				acceptLabel={t.bringIn.create}
 				onAccept={async (definition) => {
-					const { id } = created.parse(await owner("POST", "forms", { definition }));
+					const { id } = v.parse(created, await owner("POST", "forms", { definition }));
 					await router.invalidate();
 					await router.navigate({ to: "/forms/$form/settings", params: { form: id } });
 				}}

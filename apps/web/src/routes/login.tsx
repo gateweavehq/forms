@@ -1,17 +1,18 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
-import { z } from "zod";
+import * as v from "valibot";
 import { LiveButton } from "#/components/live-button";
 import { authClient } from "#/lib/auth-client";
 import { getDemoMode } from "#/lib/demo";
 import { safeRedirect } from "#/lib/redirect";
+import { optionalOrDropped } from "#/lib/results";
 import { getSignUpClosed, getUser } from "#/lib/session";
 import { strings } from "#/lib/strings";
 
-const loginSearch = z.object({
+const loginSearch = v.object({
 	/** Where to go once signed in, such as the form's page that sent the person here. */
-	redirect: z.string().optional().catch(undefined),
-	mode: z.enum(["sign-in", "sign-up"]).optional().catch(undefined),
+	redirect: optionalOrDropped(v.string()),
+	mode: optionalOrDropped(v.picklist(["sign-in", "sign-up"])),
 });
 
 export const Route = createFileRoute("/login")({

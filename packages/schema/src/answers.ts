@@ -1,5 +1,21 @@
-import { z } from "zod";
+import * as v from "valibot";
 import type { Option, Question } from "./definition";
+import {
+	array,
+	email,
+	integer,
+	literal,
+	maxLength,
+	maxValue,
+	minLength,
+	minValue,
+	number,
+	picklist,
+	pipe,
+	record,
+	strictObject,
+	string,
+} from "./shape";
 import { type AnswerValue, anyAnswerValueSchema } from "./values";
 
 /** The version of the answers' shape. A breaking change to it raises this. */
@@ -10,27 +26,27 @@ export const MAX_SHORT_TEXT = 500;
 export const MAX_LONG_TEXT = 10_000;
 
 /** One answer, with what was measured while it was given. */
-export const answerSchema = z.strictObject({
+export const answerSchema = strictObject({
 	/** `null` when the question was shown and left without an answer. */
-	value: anyAnswerValueSchema.nullable(),
+	value: v.nullable(anyAnswerValueSchema),
 	/** Milliseconds the question was on screen in a visible tab, over every visit to it. */
-	activeMs: z.number().int().min(0),
+	activeMs: pipe(integer(), minValue(0)),
 	/** How often an answer already given was replaced by a different one. */
-	changes: z.number().int().min(0),
+	changes: pipe(integer(), minValue(0)),
 });
 
 /**
  * A response's answers: plain data keyed by question id, and by item id first for the questions
  * of a repeat section's block. Ids are unique across a form, so the two maps never collide.
  */
-export const responseAnswersSchema = z.strictObject({
-	version: z.literal(ANSWERS_VERSION),
-	questions: z.record(z.string(), answerSchema),
-	items: z.record(z.string(), z.record(z.string(), answerSchema)),
+export const responseAnswersSchema = strictObject({
+	version: literal(ANSWERS_VERSION),
+	questions: record(answerSchema),
+	items: record(record(answerSchema)),
 });
 
-export type Answer = z.infer<typeof answerSchema>;
-export type ResponseAnswers = z.infer<typeof responseAnswersSchema>;
+export type Answer = v.InferOutput<typeof answerSchema>;
+export type ResponseAnswers = v.InferOutput<typeof responseAnswersSchema>;
 
 export function emptyAnswers(): ResponseAnswers {
 	return { version: ANSWERS_VERSION, questions: {}, items: {} };
@@ -74,85 +90,101 @@ function specifying(options: Option[]): Set<string> {
 	return new Set(options.filter((option) => option.specify).map((option) => option.id));
 }
 
-const shortText = z.string().min(1).max(MAX_SHORT_TEXT);
+const shortText = pipe(string(), minLength("string", 1), maxLength("string", MAX_SHORT_TEXT));
 
 /**
  * What counts as an email address. The page and the server both ask this, so that the page never
  * lets through an address the server will then refuse.
  */
-export const emailSchema = z.email().max(254);
+export const emailSchema = pipe(email(), maxLength("string", 254));
 
 /**
  * What an answer to this question may be. Used where an answer arrives from outside: the server
  * checks every answer it is sent with this before storing it.
  */
-export function answerValueSchema(question: Question): z.ZodType<AnswerValue> {
+export function answerValueSchema(question: Question): v.GenericSchema<AnswerValue> {
 	switch (question.type) {
 		case "short_text":
 			return shortText;
 		case "long_text":
-			return z.string().min(1).max(MAX_LONG_TEXT);
+			return pipe(string(), minLength("string", 1), maxLength("string", MAX_LONG_TEXT));
 		case "email":
 			return emailSchema;
 		case "number": {
-			let number = z.number();
-			if (question.integer) number = number.int();
-			if (question.min !== undefined) number = number.min(question.min);
-			if (question.max !== undefined) number = number.max(question.max);
-			return number;
+			// In the order zod checked them, each reported on its own.
+			const checks: v.PipeItem<number, number, v.BaseIssue<unknown>>[] = [];
+			if (question.integer) checks.push(...integer().pipe.slice(1));
+			if (question.min !== undefined) checks.push(minValue(question.min));
+			if (question.max !== undefined) checks.push(maxValue(question.max));
+			return pipe(number(), ...checks);
 		}
 		case "single_choice":
 		case "dropdown": {
 			const asks = specifying(question.options);
-			return z
-				.strictObject({ option: z.enum(optionIds(question.options)), text: shortText.optional() })
-				.refine((value) => value.text === undefined || asks.has(value.option), {
-					message: "Only an option that asks for text can carry one",
-				});
+			return pipe(
+				strictObject({
+					option: picklist(optionIds(question.options)),
+					text: v.optional(shortText),
+				}),
+				v.check(
+					(value) => value.text === undefined || asks.has(value.option),
+					"Only an option that asks for text can carry one",
+				),
+			);
 		}
 		case "multiple_choice": {
 			const asks = specifying(question.options);
-			const ids = z.array(z.enum(optionIds(question.options))).min(1);
-			return z
-				.strictObject({
-					options: question.max === undefined ? ids : ids.max(question.max),
-					texts: z.record(z.string(), shortText).optional(),
-				})
-				.refine((value) => unique(value.options), { message: "An option can be chosen once" })
-				.refine(
+			const ids = array(picklist(optionIds(question.options)));
+			return pipe(
+				strictObject({
+					options:
+						question.max === undefined
+							? pipe(ids, minLength("array", 1))
+							: pipe(ids, minLength("array", 1), maxLength("array", question.max)),
+					texts: v.optional(record(shortText)),
+				}),
+				v.check((value) => unique(value.options), "An option can be chosen once"),
+				v.check(
 					(value) =>
 						Object.keys(value.texts ?? {}).every(
 							(id) => asks.has(id) && value.options.includes(id),
 						),
-					{ message: "Only a chosen option that asks for text can carry one" },
-				);
+					"Only a chosen option that asks for text can carry one",
+				),
+			);
 		}
 		case "ranking":
-			return z
-				.strictObject({ order: z.array(z.enum(optionIds(question.options))).min(1) })
-				.refine((value) => unique(value.order), { message: "An option can be ranked once" });
+			return pipe(
+				strictObject({
+					order: pipe(array(picklist(optionIds(question.options))), minLength("array", 1)),
+				}),
+				v.check((value) => unique(value.order), "An option can be ranked once"),
+			);
 		case "grid": {
 			const rows = new Set(question.rows.map((row) => row.id));
 			const columns = new Set(question.columns.map((column) => column.id));
-			return z
-				.strictObject({ rows: z.record(z.string(), z.string()) })
-				.refine((value) => Object.keys(value.rows).length > 0, { message: "No row is answered" })
-				.refine(
+			return pipe(
+				strictObject({ rows: record(string()) }),
+				v.check((value) => Object.keys(value.rows).length > 0, "No row is answered"),
+				v.check(
 					(value) =>
 						Object.entries(value.rows).every(
 							([row, column]) => rows.has(row) && columns.has(column),
 						),
-					{ message: "A row or column is not one of this question's" },
-				);
+					"A row or column is not one of this question's",
+				),
+			);
 		}
 		case "fields": {
 			const fields = new Set(question.fields.map((field) => field.id));
-			return z
-				.strictObject({ fields: z.record(z.string(), shortText) })
-				.refine((value) => Object.keys(value.fields).length > 0, { message: "No field is filled" })
-				.refine((value) => Object.keys(value.fields).every((id) => fields.has(id)), {
-					message: "A field is not one of this question's",
-				});
+			return pipe(
+				strictObject({ fields: record(shortText) }),
+				v.check((value) => Object.keys(value.fields).length > 0, "No field is filled"),
+				v.check(
+					(value) => Object.keys(value.fields).every((id) => fields.has(id)),
+					"A field is not one of this question's",
+				),
+			);
 		}
 	}
 }

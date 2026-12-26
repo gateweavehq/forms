@@ -1,8 +1,9 @@
-import type { z } from "zod";
+import * as v from "valibot";
 import { type Definition, definitionSchema, type Question, type Section } from "./definition";
 import { COUNT_FIELD, ITEM_FIELDS, mergeFields } from "./merge";
 import { placesOf, type QuestionPlace } from "./places";
 import { type Condition, leafConditions } from "./rules";
+import { type ShapeIssue, shapeIssues } from "./shape";
 
 /** Something wrong with a definition: where it is, and what to do about it. */
 export interface Problem {
@@ -53,10 +54,11 @@ export function parseDefinition(input: unknown): ParseResult {
 			],
 		};
 	}
-	const parsed = definitionSchema.safeParse(input);
-	if (!parsed.success) return { ok: false, problems: shapeProblems(input, parsed.error) };
-	const problems = checkDefinition(parsed.data);
-	return problems.length > 0 ? { ok: false, problems } : { ok: true, definition: parsed.data };
+	const parsed = v.safeParse(definitionSchema, input);
+	if (!parsed.success)
+		return { ok: false, problems: shapeProblems(input, shapeIssues(parsed.issues)) };
+	const problems = checkDefinition(parsed.output);
+	return problems.length > 0 ? { ok: false, problems } : { ok: true, definition: parsed.output };
 }
 
 /**
@@ -95,7 +97,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A zod path as a place in the file, with the id of each object it passes through. */
+/** A path as a place in the file, with the id of each object it passes through. */
 function describePath(input: unknown, path: ReadonlyArray<PropertyKey>): string {
 	const parts: string[] = [];
 	let value = input;
@@ -119,8 +121,8 @@ function valueAt(input: unknown, path: ReadonlyArray<PropertyKey>): unknown {
 	return value;
 }
 
-function shapeProblems(input: unknown, error: z.ZodError): Problem[] {
-	return error.issues.map((issue) => {
+function shapeProblems(input: unknown, issues: ShapeIssue[]): Problem[] {
+	return issues.map((issue) => {
 		const where = describePath(input, issue.path);
 		// A question of a type that does not exist is reported at its `type`.
 		const list = issue.path[issue.path.length - 3];

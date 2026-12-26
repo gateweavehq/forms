@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as v from "valibot";
 
 /** What the owner's API said was wrong, in its own words, with the details when it gave any. */
 export class OwnerRefused extends Error {
@@ -11,7 +11,7 @@ export class OwnerRefused extends Error {
 	}
 }
 
-const refusal = z.object({ error: z.string(), problems: z.array(z.string()).optional() });
+const refusal = v.object({ error: v.string(), problems: v.optional(v.array(v.string())) });
 
 /**
  * Sends a request to the owner's API from one of the app's pages. The session cookie goes with
@@ -34,10 +34,10 @@ export async function owner(
 	}
 	const data: unknown = await response.json().catch(() => undefined);
 	if (response.ok) return data;
-	const parsed = refusal.safeParse(data);
+	const parsed = v.safeParse(refusal, data);
 	throw new OwnerRefused(
 		response.status,
-		parsed.success ? parsed.data.error : "",
-		parsed.success ? (parsed.data.problems ?? []) : [],
+		parsed.success ? parsed.output.error : "",
+		parsed.success ? (parsed.output.problems ?? []) : [],
 	);
 }
