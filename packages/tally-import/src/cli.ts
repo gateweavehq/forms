@@ -1,25 +1,48 @@
-// Imports a Tally form from the command line:
-//
-//   bun run import:tally <page-data.json | saved-page.html> [--out definition.json] [--id my-form]
-//                          [--no-fold] [--accept-differences] [--detach-email]
-//
-// Prints what the form became and writes the definition when --out is given. The input is the
-// JSON of the form page's __NEXT_DATA__ script, or the saved page itself.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Difference, type ImportReport, importTally } from "./index";
 
-const { values, positionals } = parseArgs({
-	allowPositionals: true,
-	options: {
-		out: { type: "string" },
-		id: { type: "string" },
-		"no-fold": { type: "boolean", default: false },
-		"accept-differences": { type: "boolean", default: false },
-		"detach-email": { type: "boolean", default: false },
-	},
-});
+const usage = `Usage: bun run import:tally <page-data.json | saved-page.html> [options]
+
+Read the JSON from a Tally page's __NEXT_DATA__ script or the saved page itself.
+Print a report of what the form became.
+
+  --out definition.json  Write the form definition to this file.
+  --id my-form           Use this form id instead of one made from the title.
+  --no-fold              Keep repeated pages separate.
+  --accept-differences   When folding, use what most copies have.
+  --detach-email         Keep email answers apart from the response.
+  --help                 Show this help.`;
+
+function parseCommand() {
+	try {
+		return parseArgs({
+			allowPositionals: true,
+			options: {
+				help: { type: "boolean" },
+				out: { type: "string" },
+				id: { type: "string" },
+				"no-fold": { type: "boolean", default: false },
+				"accept-differences": { type: "boolean", default: false },
+				"detach-email": { type: "boolean", default: false },
+			},
+		});
+	} catch (error) {
+		// The first sentence names the offending option. The rest suggests other ways to parse it.
+		console.error(
+			error instanceof Error ? error.message.split(/(?<=\.)\s|[\r\n]/, 1)[0] : "Invalid options.",
+		);
+		console.error(usage);
+		process.exit(2);
+	}
+}
+
+const { values, positionals } = parseCommand();
+if (values.help) {
+	console.log(usage);
+	process.exit(0);
+}
 
 // Bun runs a package's script from the package, so a relative path is taken from where the
 // command was typed.
@@ -88,7 +111,16 @@ function describe(report: ImportReport): string[] {
 	return lines;
 }
 
-const result = importTally(readFileSync(resolve(from, input), "utf8"), {
+const inputPath = resolve(from, input);
+let source: string;
+try {
+	source = readFileSync(inputPath, "utf8");
+} catch {
+	console.error(`Cannot read "${inputPath}". Check the path and read permissions.`);
+	process.exit(2);
+}
+
+const result = importTally(source, {
 	...(values.id ? { id: values.id } : {}),
 	fold: !values["no-fold"],
 	acceptDifferences: values["accept-differences"],
@@ -104,6 +136,11 @@ if (!result.ok) {
 console.log(describe(result.report).join("\n"));
 if (values.out) {
 	const out = resolve(from, values.out);
-	writeFileSync(out, `${JSON.stringify(result.definition, null, "\t")}\n`);
+	try {
+		writeFileSync(out, `${JSON.stringify(result.definition, null, "\t")}\n`);
+	} catch {
+		console.error(`Cannot write "${values.out}". Check the folder and write permissions.`);
+		process.exit(2);
+	}
 	console.log(`Wrote ${out}`);
 }
