@@ -3,6 +3,25 @@
 Notable changes to Gateweave Forms, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.2] - 2026-12-30
+
+Shares near 0 and 100 per cent are shown truthfully, and the Tally import explains its errors.
+
+### Fixed
+
+- **A share says 100% only when everybody is counted, and 0% only when nobody is.** 199 of 200 now reads
+  `>99%`, and a very small share reads `<1%`. (#82)
+- **The Tally preview counts correctly in words**, such as "1 page" instead of "1 pages". (#82)
+
+### Added
+
+- **`bun run import:tally --help` prints how to use it.** An unknown option, a missing value or a file
+  that cannot be read or written ends with a short explanation and exit code 2. (#83)
+
+### Upgrading from 0.2.1
+
+- There is no migration, and no new variable, secret or binding. Going back to 0.2.1 loses nothing.
+
 ## [0.2.1] - 2026-12-26
 
 A form opens with less JavaScript, and Forms is installed with Bun.
