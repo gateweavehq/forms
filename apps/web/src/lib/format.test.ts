@@ -10,8 +10,20 @@ describe("what the results pages write", () => {
 	});
 
 	it("writes a share as a whole percentage", () => {
+		expect(percent(0)).toBe("0%");
+		expect(percent(1)).toBe("100%");
 		expect(percent(0.5)).toBe("50%");
 		expect(percent(1 / 3)).toBe("33%");
+		expect(percent(1 / 200)).toBe("1%");
+		expect(percent(0.994)).toBe("99%");
+	});
+
+	it("does not round a small share down to nobody", () => {
+		expect(percent(1 / 300)).toBe("<1%");
+	});
+
+	it("does not round a near-total share up to everyone", () => {
+		expect(percent(199 / 200)).toBe(">99%");
 	});
 
 	it("writes a moment the same on the server and in any browser", () => {

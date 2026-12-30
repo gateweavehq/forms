@@ -1,3 +1,7 @@
+function counted(count: number, noun: string): string {
+	return count === 1 ? `1 ${noun}` : `${count} ${noun}s`;
+}
+
 /**
  * Every string the app itself shows, in one place, so that a second language is one more object
  * of this shape. A form's own wording comes from its definition, never from here.
@@ -135,11 +139,13 @@ export const strings = {
 			runBy: (name: string) => `Run by ${name}.`,
 			noController:
 				"It does not say who runs it. It can be brought in as a draft, and you add that under Settings before opening it.",
-			questions: (count: number) => (count === 1 ? "1 question" : `${count} questions`),
-			repeat: (items: number[], questions: number) =>
-				`${items.reduce((sum, count) => sum + count, 0)} items in ${items.length} ${items.length === 1 ? "group" : "groups"} (${items.join(", ")}), ${questions} ${questions === 1 ? "question" : "questions"} for each`,
+			questions: (count: number) => counted(count, "question"),
+			repeat: (items: number[], questions: number) => {
+				const total = items.reduce((sum, count) => sum + count, 0);
+				return `${counted(total, "item")} in ${counted(items.length, "group")} (${items.join(", ")}), ${counted(questions, "question")} for each`;
+			},
 			source: (pages: number, blocks: number, rules: number) =>
-				`The Tally form has ${pages} pages, ${blocks} blocks and ${rules} rules.`,
+				`The Tally form has ${counted(pages, "page")}, ${counted(blocks, "block")} and ${counted(rules, "rule")}.`,
 			folded: (pages: number[], items: number) =>
 				`Pages ${pages.join(", ")} repeat the same questions for ${items} items, and were folded into one section.`,
 			settled: (count: number) =>

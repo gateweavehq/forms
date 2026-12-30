@@ -8,9 +8,12 @@ export function duration(ms: number): string {
 		: `${Math.floor(seconds / 60)} min ${rest} s`;
 }
 
-/** A share from 0 to 1 as a whole percentage. */
+/** Keep 0% and 100% for cases where nobody or everybody is counted. */
 export function percent(share: number): string {
-	return `${Math.round(share * 100)}%`;
+	const whole = Math.round(share * 100);
+	if (whole === 0 && share > 0) return "<1%";
+	if (whole === 100 && share < 1) return ">99%";
+	return `${whole}%`;
 }
 
 /**

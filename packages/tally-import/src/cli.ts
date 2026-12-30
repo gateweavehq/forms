@@ -38,10 +38,10 @@ function differences(list: Difference[]): string[] {
 }
 
 function describe(report: ImportReport): string[] {
-	const { source } = report;
+	const { pages, blocks, rules } = report.source;
 	const lines = [
 		report.title,
-		`Source: ${source.pages} pages, ${source.blocks} blocks, ${source.rules} rules`,
+		`Source: ${pages} ${pages === 1 ? "page" : "pages"}, ${blocks} ${blocks === 1 ? "block" : "blocks"}, ${rules} ${rules === 1 ? "rule" : "rules"}`,
 		`Consent before the questions: ${report.hasConsent ? "yes" : "no"}`,
 		"Sections:",
 	];
