@@ -150,6 +150,8 @@ form someone else deleted: responses can outlive their form,
 and whoever took the id next would otherwise be shown them. It is a `draft` (its
 link says it is not open), `open`, or `closed` (no new responses; those begun can finish).
 
+### Form entry
+
 An owner can choose open entry (the default for existing forms) or by-link entry in Settings.
 Issuing a link gives a seven-day entry capability; rotating or revoking it changes the stored
 seal and issuance number. Revocation leaves by-link entry in place. Replacing a definition or controller
@@ -174,36 +176,52 @@ refuses a build carrying the development switch itself.
 
 ### API
 
-| Request                             | Does                                                       |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `POST /api/forms/<form>/responses`  | Starts a response. Returns its id and secret, once         |
-| `GET /api/responses/<id>`           | The answers so far, the position, whether it is complete   |
-| `POST /api/responses/<id>/progress` | Stores one answer as it is given, and the new position     |
-| `POST /api/responses/<id>/complete` | Closes the response. Refused while a required one is empty |
-| `DELETE /api/responses/<id>`        | Withdraws a response, with its answers (see below)         |
-| `POST /api/forms/<form>/detached`   | Stores the answers a form keeps apart                      |
+| Request                                     | Does                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------ |
+| `GET /api/forms/<form>/entry`               | Returns the definition, version and state for [entry](#form-entry) |
+| `GET /api/forms/<form>/disclosures`         | Returns the consent and storage details for a version              |
+| `POST /api/forms/<form>/responses`          | Starts a response. Returns its id and secret once                  |
+| `POST /api/forms/<form>/detached`           | Stores the answers a form keeps apart                              |
+| `GET /api/responses/<id>`                   | Returns the saved answers, position and completion status          |
+| `GET /api/responses/<id>/disclosures`       | Returns the disclosures for the version this response began under  |
+| `POST /api/responses/<id>/progress`         | Stores one answer and the new position                             |
+| `POST /api/responses/<id>/feedback-preview` | Previews the optional feedback copy before completion              |
+| `POST /api/responses/<id>/complete`         | Closes the response once all required answers are in               |
+| `DELETE /api/responses/<id>`                | Withdraws the response and its answers                             |
+| `GET /api/auth/*`                           | Handles account and session requests                               |
+| `POST /api/auth/*`                          | Handles account actions including sign-in and sign-out             |
 
-The four under `/api/responses` need `Authorization: Bearer <secret>`. A wrong secret and an
-unknown id get the same 404. Bodies are JSON, checked with zod, at most 64 KB.
+All requests under `/api/responses` need `Authorization: Bearer <secret>`. A wrong secret and an
+unknown id get the same 404. The respondent API checks JSON bodies with Valibot and limits them to
+64 KB. For [by-link entry](#form-entry), send the entry code as a bearer token when fetching
+the form, reading its disclosures or starting a response. Never send a response secret or id
+with answers kept apart.
 
 `GET /api/responses/<id>` and the answer to completing say `canWithdraw`: whether the server
 would take the answers back if asked now. The page shows "Take my answers back" by it, and
 never works it out itself.
 
-The owner's addresses are under `/api/owner`, and need a session:
+The owner's addresses under `/api/owner` require a session.
 
-| Request                                         | Does                                              |
-| ----------------------------------------------- | ------------------------------------------------- |
-| `POST /api/owner/preview`                       | Says what a definition or Tally page would become |
-| `POST /api/owner/forms`                         | Brings a form in, as a draft                      |
-| `POST /api/owner/forms/<form>/definition`       | Gives it a new definition                         |
-| `POST /api/owner/forms/<form>/state`            | Opens or closes it                                |
-| `POST /api/owner/forms/<form>/controller`       | Says who runs it, as a new version                |
-| `DELETE /api/owner/forms/<form>`                | Deletes it and everything under its id            |
-| `DELETE /api/owner/account`                     | Deletes the account, once it has no forms         |
-| `GET /api/owner/forms/<form>/export/<name>`     | `responses.csv`, `codebook.csv`, `detached.csv`   |
-| `DELETE /api/owner/forms/<form>/responses`      | Deletes every response, and what is kept apart    |
-| `DELETE /api/owner/forms/<form>/responses/<id>` | Deletes one response                              |
+| Request                                             | Does                                                    |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| `POST /api/owner/preview`                           | Shows what a definition or Tally page would become      |
+| `POST /api/owner/forms`                             | Brings a form in as a draft                             |
+| `POST /api/owner/examples`                          | Adds available example forms to the account             |
+| `POST /api/owner/forms/<form>/entry`                | Opens [entry](#form-entry), issues or revokes a link    |
+| `POST /api/owner/forms/<form>/definition`           | Gives the form a new definition                         |
+| `POST /api/owner/forms/<form>/state`                | Opens or closes the form                                |
+| `POST /api/owner/forms/<form>/controller`           | Records who runs the form in a new version              |
+| `GET /api/owner/forms/<form>/export/responses.csv`  | Exports responses for the selected version              |
+| `GET /api/owner/forms/<form>/export/codebook.csv`   | Exports the codebook for the selected version           |
+| `GET /api/owner/forms/<form>/export/detached.csv`   | Exports answers kept apart once enough are stored       |
+| `POST /api/owner/forms/<form>/machine-keys`         | Issues a [machine key](#machine-keys) and shows it once |
+| `GET /api/owner/forms/<form>/machine-keys`          | Lists the form's machine keys without their tokens      |
+| `DELETE /api/owner/forms/<form>/machine-keys/<key>` | Revokes one machine key                                 |
+| `DELETE /api/owner/forms/<form>/responses/<id>`     | Deletes one response                                    |
+| `DELETE /api/owner/forms/<form>/responses`          | Deletes all responses and answers kept apart            |
+| `DELETE /api/owner/forms/<form>`                    | Deletes the form and everything under its id            |
+| `DELETE /api/owner/account`                         | Deletes the account once it has no forms                |
 
 Bodies there may be up to 4 MB, because a Tally form's page data runs to a megabyte or two.
 
