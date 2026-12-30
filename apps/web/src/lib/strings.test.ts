@@ -21,3 +21,19 @@ describe("what the app and its examples promise", () => {
 		expect(strings.end.detachedBody).toContain("without anything that names your response");
 	});
 });
+
+describe("the Tally import preview", () => {
+	const { source, repeat } = strings.owner.bringIn;
+
+	it("counts pages, blocks and rules independently", () => {
+		expect(source(1, 1, 1)).toBe("The Tally form has 1 page, 1 block and 1 rule.");
+		expect(source(1, 2, 0)).toBe("The Tally form has 1 page, 2 blocks and 0 rules.");
+		expect(source(3, 41, 2)).toBe("The Tally form has 3 pages, 41 blocks and 2 rules.");
+	});
+
+	it("uses the total number of items, even when there is only one group", () => {
+		expect(repeat([1], 1)).toBe("1 item in 1 group (1), 1 question for each");
+		expect(repeat([3], 1)).toBe("3 items in 1 group (3), 1 question for each");
+		expect(repeat([1, 2], 4)).toBe("3 items in 2 groups (1, 2), 4 questions for each");
+	});
+});
