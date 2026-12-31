@@ -38,4 +38,6 @@ it. Address review comments and make sure the checks pass on the final version.
 - Generate D1 migrations with `bun run --cwd apps/web db:generate` and commit them.
   Never edit a migration that has already been merged.
 
-[AGENTS.md](AGENTS.md) has the full rules, including the data and privacy invariants.
+[AGENTS.md](AGENTS.md) has the short rules. [docs/invariants.md](docs/invariants.md) has the data
+and privacy invariants in full, and [docs/conventions.md](docs/conventions.md) the code style and
+tests.
