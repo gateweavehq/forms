@@ -25,7 +25,8 @@
 		"import:tally": "INIT_CWD=$PWD bun run --cwd packages/tally-import import",
 		"check": "biome check && node scripts/shared-parts.mjs && node scripts/check-kept-promises.mjs --root .",
 		"format": "biome check --write",
-		"verify": "bun run check && bun run typecheck && bun run test && bun run test:bun && bun run build",
+		"lint": "bun run --cwd apps/web wrangler types && oxlint --type-aware --deny-warnings",
+		"verify": "bun run check && bun run lint && bun run typecheck && bun run test && bun run test:bun && bun run build",
 		"audit:dependencies": "node scripts/check-dependency-audit.mjs"
 	},
 	"cloudflare": {
@@ -40,6 +41,8 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.12",
+		"oxlint": "1.100.0",
+		"oxlint-tsgolint": "7.1.2000",
 		"typescript": "catalog:"
 	},
 	"workspaces": {

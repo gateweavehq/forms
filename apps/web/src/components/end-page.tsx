@@ -269,7 +269,11 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 	}
 
 	return (
-		<form className="flex flex-col gap-5 rounded-xl border p-4" onSubmit={submit} noValidate>
+		<form
+			className="flex flex-col gap-5 rounded-xl border p-4"
+			onSubmit={(event) => void submit(event)}
+			noValidate
+		>
 			<div className="flex flex-col gap-1">
 				<h2 className="text-lg font-semibold">{strings.end.detachedTitle}</h2>
 				<p className="text-sm text-muted-foreground">{strings.end.detachedBody}</p>

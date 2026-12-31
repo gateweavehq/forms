@@ -442,8 +442,8 @@ describe("the owner origin pin", () => {
 			expect((await unpinned.fetch(`${ORIGIN}${path}`, { headers })).status).toBe(404);
 			expect((await unpinned.fetch(`https://evil.example${path}`, { headers })).status).toBe(404);
 		} finally {
-			unpinned.dispose();
-			pinned.dispose();
+			await unpinned.dispose();
+			await pinned.dispose();
 		}
 	});
 
@@ -474,7 +474,7 @@ describe("the owner origin pin", () => {
 			expect((await split.fetch(`https://respond.test${path}`, { headers })).status).toBe(404);
 			expect((await split.fetch(`https://foreign.example${path}`, { headers })).status).toBe(404);
 		} finally {
-			split.dispose();
+			await split.dispose();
 		}
 	});
 });
