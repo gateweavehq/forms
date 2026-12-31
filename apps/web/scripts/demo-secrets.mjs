@@ -1,16 +1,16 @@
-/**
- * Checks the secret names of an existing demo Worker before it is replaced. A new Worker
- * (`null`) gets its BETTER_AUTH_SECRET in the first deploy's secrets file. That generated file
- * has no Turnstile values, so their absence is a warning and the demo fails closed instead.
- */
-
 /** Whether both public-demo Turnstile secret bindings exist by name. Values stay write-only. */
 export function hasDemoTurnstileSecrets(secretNames) {
 	const secrets = new Set(secretNames ?? []);
 	return secrets.has("TURNSTILE_SITE_KEY") && secrets.has("TURNSTILE_SECRET_KEY");
 }
 
-export function checkDemoSecrets(secretNames, warn = console.warn) {
+/**
+ * Checks the secret names of an existing demo Worker before anything is migrated or deployed: a
+ * demo without both Turnstile secrets cannot start a response. A new Worker (`null`) passes,
+ * because its first deploy is what makes the Worker the secrets are then set on; it gets its
+ * BETTER_AUTH_SECRET from that deploy's secrets file.
+ */
+export function checkDemoSecrets(secretNames) {
 	if (secretNames === null) return;
 	const secrets = new Set(secretNames);
 	if (!secrets.has("BETTER_AUTH_SECRET")) {
@@ -23,10 +23,10 @@ export function checkDemoSecrets(secretNames, warn = console.warn) {
 		const present =
 			missing[0] === "TURNSTILE_SITE_KEY" ? "TURNSTILE_SECRET_KEY" : "TURNSTILE_SITE_KEY";
 		throw new Error(
-			`The demo Worker has ${present} but not ${missing[0]}; set both Turnstile secrets or neither.`,
+			`The demo Worker has ${present} but not ${missing[0]}; set both Turnstile secrets.`,
 		);
 	}
 	if (missing.length > 0) {
-		warn(`Demo Turnstile is not configured (${missing.join(", ")}); Start fails closed.`);
+		throw new Error(`The demo Worker lacks ${missing.join(", ")}; set both, then deploy again.`);
 	}
 }
