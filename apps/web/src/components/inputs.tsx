@@ -3,7 +3,7 @@ import { useId, useRef } from "react";
 import { cn } from "#/lib/cn";
 import type { Draft } from "#/lib/draft";
 import { strings } from "#/lib/strings";
-import { Button } from "./button";
+import { Button } from "./ui/button";
 
 export interface QuestionInputProps {
 	question: Question;

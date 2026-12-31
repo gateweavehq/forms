@@ -1,6 +1,6 @@
 import { createFileRoute, Link, notFound, useRouter } from "@tanstack/react-router";
-import { Button } from "#/components/button";
 import { Counted, Nothing } from "#/components/owner/results";
+import { Button } from "#/components/ui/button";
 import { duration, moment } from "#/lib/format";
 import { getResults, type ResultsOf } from "#/lib/results";
 import { strings } from "#/lib/strings";

@@ -40,7 +40,6 @@ import {
 import { SaveQueue } from "#/lib/save-queue";
 import { strings } from "#/lib/strings";
 import { AnswersSummary } from "./answers-summary";
-import { Button } from "./button";
 import { type Entering, MadeWith } from "./card-frame";
 import { AskingCard, FollowUpsIntroCard, type Move, type Mover, SectionCard } from "./cards";
 import { EndPage } from "./end-page";
@@ -48,6 +47,7 @@ import type { GroupMark } from "./group-marks";
 import { Notice } from "./notice";
 import { OptionsMenu } from "./options-menu";
 import { GroupOpeningCard, ReviewCard, type ReviewRow } from "./review-card";
+import { Button } from "./ui/button";
 
 type Opened =
 	| { state: "loading" }

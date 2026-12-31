@@ -1,8 +1,8 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
 import { referenceIn } from "#/lib/error-reference";
 import { strings } from "#/lib/strings";
-import { Button } from "./button";
 import { Notice } from "./notice";
+import { Button } from "./ui/button";
 
 /**
  * What a page shows when it fails to load, with a retry. No more than that it failed, never the

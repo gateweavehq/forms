@@ -1,5 +1,5 @@
 import { useHydrated } from "@tanstack/react-router";
-import { Button, type ButtonProps } from "./button";
+import { Button, type ButtonProps } from "./ui/button";
 
 /**
  * A button that works only through the page's script, and so stays disabled until there is one.

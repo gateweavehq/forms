@@ -11,9 +11,9 @@ import { type Draft, fromDraft, toDraft } from "#/lib/draft";
 import { forgetResponse } from "#/lib/local";
 import { strings } from "#/lib/strings";
 import { Contact, storedAddress } from "./about-form";
-import { Button } from "./button";
 import { QuestionInput } from "./inputs";
 import { RichTextView } from "./rich-text";
+import { Button } from "./ui/button";
 import { consentAddress } from "./your-answers";
 
 /**
