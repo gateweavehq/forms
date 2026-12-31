@@ -122,10 +122,10 @@ agent; the columns exist and are left empty.
 
 ## For how long
 
-Nothing expires by itself. A response, its answers and what a form keeps apart stay until
-someone deletes them; a form and its versions stay until the form is deleted; an account stays
-until it is deleted. If a study has an end date after which its data must go, deleting the form
-is the step that removes all of it.
+A response, its answers and what a form keeps apart stay until someone deletes them; a form and
+its versions stay until the form is deleted; an account stays until it is deleted. A sign-in
+session past its end is deleted by a daily cron. If a study has an end date after which its data
+must go, deleting the form is the step that removes all of it.
 
 Gateweave's public demo is the one exception. Its cron deletes every response that is more than
 a day old, with the answers in it. What a demo form keeps apart has no time by design — adding

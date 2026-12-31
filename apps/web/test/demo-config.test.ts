@@ -11,10 +11,11 @@ function config(environment?: string) {
 }
 
 describe("the demo deployment's configuration", () => {
-	it("keeps the cron and examples switch on the demo only", () => {
+	it("keeps the hourly cron and examples switch on the demo only", () => {
 		for (const environment of [undefined, "staging"]) {
 			const selected = config(environment);
-			expect(selected.triggers?.crons ?? []).toEqual([]);
+			// One run a day, for sessions past their end.
+			expect(selected.triggers?.crons).toEqual(["0 3 * * *"]);
 			expect(selected.vars?.FORMS_DEMO).toBeUndefined();
 		}
 		const demo = config("demo");

@@ -1,5 +1,7 @@
 import { env } from "cloudflare:workers";
 import handler from "@tanstack/react-start/server-entry";
+import { inArray, lt } from "drizzle-orm";
+import { createDb, schema } from "./server/db";
 import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
 import { embedFormPath, embedOrigins, registeredHost } from "./server/embed";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
@@ -26,6 +28,25 @@ function denied(): Response {
 			"X-Frame-Options": "DENY",
 		},
 	});
+}
+
+/** Sessions deleted by one statement, and statements in one run. The next run takes the rest. */
+const SESSION_BATCH = 500;
+const SESSION_BATCHES = 20;
+
+/** A session past its end signs nobody in, and its row would otherwise stay until a sign-out. */
+async function deleteEndedSessions(now = new Date()): Promise<void> {
+	const db = createDb(env.DB);
+	const { session } = schema;
+	const ended = db
+		.select({ id: session.id })
+		.from(session)
+		.where(lt(session.expiresAt, now))
+		.limit(SESSION_BATCH);
+	for (let batch = 0; batch < SESSION_BATCHES; batch++) {
+		const { meta } = await db.delete(session).where(inArray(session.id, ended));
+		if (meta.changes < SESSION_BATCH) return;
+	}
 }
 
 export default {
@@ -135,8 +156,9 @@ export default {
 		return secured;
 	},
 	async scheduled() {
-		// Only the demo may keep its examples; anywhere else a stray trigger changes nothing.
-		if (!env.DB || !demoMode()) return;
-		await deleteExpiredDemoResponses();
+		if (!env.DB || !env.BETTER_AUTH_SECRET) return;
+		// Only the demo deletes responses. It goes first, so that nothing after it can stop it.
+		if (demoMode()) await deleteExpiredDemoResponses();
+		await deleteEndedSessions();
 	},
 } satisfies ExportedHandler<Cloudflare.Env>;
