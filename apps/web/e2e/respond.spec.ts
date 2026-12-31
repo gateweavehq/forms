@@ -431,6 +431,27 @@ test("keeps the detached answer apart from the response", async ({ page }) => {
 	await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
+test("tells a second tab that the response was finished elsewhere, and asks nothing again", async ({
+	page,
+	context,
+}) => {
+	await start(page);
+	await skipTo(page, "Is there anything about baking at home that this survey should have asked?");
+	const second = await context.newPage();
+	await second.goto(page.url());
+	await expect(second.getByRole("button", { name: "Finish" })).toBeVisible();
+
+	await forward(page);
+	await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+	await forward(second);
+
+	await expect(heading(second, "Thank you")).toBeVisible();
+	await expect(
+		second.getByText("This response was already finished in another tab or on another device."),
+	).toBeVisible();
+	await expect(second.getByRole("button", { name: "Send" })).toHaveCount(0);
+});
+
 test("retries a lost detached reply with the same mark", async ({ page }) => {
 	await start(page);
 	await skipTo(page, "Thank you");

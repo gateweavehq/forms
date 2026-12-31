@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
 	completeResponse,
 	finishProblem,
+	mayHaveHappened,
 	type Progress,
 	RequestFailed,
 	sendDetached,
@@ -213,5 +214,15 @@ describe("a refused finish", () => {
 		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });
 		refusing(422, "[1, 2]");
 		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });
+	});
+});
+
+describe("mayHaveHappened", () => {
+	it("is true for a lost or failed reply, and false for a refusal", () => {
+		expect(mayHaveHappened(new RequestFailed(0))).toBe(true);
+		expect(mayHaveHappened(new RequestFailed(502))).toBe(true);
+		expect(mayHaveHappened(new TypeError("cut off"))).toBe(true);
+		expect(mayHaveHappened(new RequestFailed(422))).toBe(false);
+		expect(mayHaveHappened(new RequestFailed(429))).toBe(false);
 	});
 });

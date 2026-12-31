@@ -22,6 +22,7 @@ import {
 	type FinishProblem,
 	finishProblem,
 	loadResponse,
+	mayHaveHappened,
 	type Progress,
 	type ResponseState,
 	sendProgress,
@@ -228,7 +229,7 @@ function Answering({
 	 * A save was refused because the response is complete, so what this page shows may hold
 	 * changes that were never stored. The server's answers are loaded before the end page.
 	 */
-	const reloadClosed = () => {
+	const reloadClosed = (): Promise<void> => {
 		reloading.current ??= loadResponse(responseId, secret).then(
 			(response) => {
 				if (!response) return lose();
@@ -249,6 +250,7 @@ function Answering({
 				setRefused(true);
 			},
 		);
+		return reloading.current;
 	};
 
 	const queue = useRef<SaveQueue | undefined>(undefined);
@@ -260,7 +262,7 @@ function Answering({
 			// of where they are costs them nothing.
 			(progress, status) => {
 				if (status === 404) lose();
-				else if (status === 409) reloadClosed();
+				else if (status === 409) void reloadClosed();
 				else if (progress.answer) setRefused(true);
 			},
 			{ unsent, keep: (waiting) => keepUnsent(responseId, waiting) },
@@ -288,6 +290,9 @@ function Answering({
 	);
 	const card = cards[index];
 
+	/** An earlier try to finish got no reply: it may be the one that did. */
+	const unanswered = useRef(false);
+
 	const finish = async () => {
 		setFinishing("sending");
 		try {
@@ -299,10 +304,19 @@ function Answering({
 				return;
 			}
 			const done = await completeResponse(responseId, secret);
+			// Finished in another tab or on another device, unless an earlier try of this page got
+			// no reply and was that finish. The end page then shows what the server holds, and does
+			// not ask again for what is kept apart.
+			if (done.already && !unanswered.current) {
+				await reloadClosed();
+				setFinishing("no");
+				return;
+			}
 			forgetResponse(definition.id);
 			setCanWithdraw(done.canWithdraw);
 			setCompleted(true);
 		} catch (error) {
+			if (mayHaveHappened(error)) unanswered.current = true;
 			const problem = finishProblem(error);
 			if (problem.kind === "gone") {
 				lose();
@@ -348,6 +362,7 @@ function Answering({
 			<EndPage
 				definition={definition}
 				askDetached={!initial.completed && !elsewhere}
+				finishedElsewhere={elsewhere}
 				version={initial.version}
 				responseId={responseId}
 				secret={secret}

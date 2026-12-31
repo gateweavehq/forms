@@ -38,6 +38,20 @@ function message(responseId: string): Uint8Array<ArrayBuffer> {
 }
 
 /**
+ * A token worked out from a start's mark, so that the same start sent twice names the same
+ * response and gets the same secret, with nothing about either kept. The mark is the key: it is
+ * as secret as what comes out of it.
+ */
+export async function markedToken(mark: string, purpose: string, bytes: number): Promise<string> {
+	const signature = await crypto.subtle.sign(
+		"HMAC",
+		await key(mark),
+		encoder.encode(`gateweave-forms start ${purpose}`),
+	);
+	return toBase64Url(new Uint8Array(signature).slice(0, bytes));
+}
+
+/**
  * What the database keeps in place of a response's secret: the response's id, signed with the
  * secret as the key. It proves the secret to whoever presents it and gives nothing away to
  * whoever reads the database.

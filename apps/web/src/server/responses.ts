@@ -27,7 +27,7 @@ import { definition as definitions, detachedAnswer, response, responseSave } fro
 import { completionCopy, feedbackPreviewCurrent, feedbackStale } from "./feedback";
 import type { Form } from "./forms";
 import { Refusal } from "./refusal";
-import { randomToken, sealSecret, secretMatches } from "./secret";
+import { markedToken, randomToken, sealSecret, secretMatches } from "./secret";
 import {
 	completeStatements,
 	type DetachedAuthority,
@@ -64,11 +64,14 @@ export async function createResponse(
 	form: Form,
 	device: Device,
 	embed?: { context?: EmbedContext; origin: string },
+	mark?: string,
 ): Promise<{ id: string; secret: string }> {
-	const id = randomToken(12);
-	const secret = randomToken(32);
-	const now = Date.now();
+	// A page marks each form it opened. The primary key then decides: however often the start
+	// arrives, at once or after a lost reply, one response is made and each is answered with it.
 	const formId = form.definition.id;
+	const id = mark ? await markedToken(mark, `id ${formId}`, 12) : randomToken(12);
+	const secret = mark ? await markedToken(mark, `secret ${formId}`, 32) : randomToken(32);
+	const now = Date.now();
 	const json = JSON.stringify(form.definition);
 	const seal = await sealSecret(id, secret);
 	if (form.ownerId === null) {
@@ -76,17 +79,20 @@ export async function createResponse(
 		await db.batch([
 			// Kept once per content. A form that has not changed adds nothing here.
 			db.insert(definitions).values({ hash: form.hash, formId, json }).onConflictDoNothing(),
-			db.insert(response).values({
-				id,
-				formId,
-				definitionHash: form.hash,
-				answersVersion: ANSWERS_VERSION,
-				secretSeal: seal,
-				device,
-				embedContext: embed?.context ? JSON.stringify(embed.context) : null,
-				createdAt: now,
-				updatedAt: now,
-			}),
+			db
+				.insert(response)
+				.values({
+					id,
+					formId,
+					definitionHash: form.hash,
+					answersVersion: ANSWERS_VERSION,
+					secretSeal: seal,
+					device,
+					embedContext: embed?.context ? JSON.stringify(embed.context) : null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing(),
 		]);
 		return { id, secret };
 	}
@@ -112,7 +118,10 @@ export async function createResponse(
 			entryExpiresAt: form.entryExpiresAt,
 		}),
 	);
-	if (!changed.at(-1)) throw new Refusal(404, "There is no such form.");
+	// Nothing written for a marked start: either this mark has its response already, or the
+	// form stopped taking answers.
+	if (!changed.at(-1) && !(mark && (await findResponse(db, id, secret))))
+		throw new Refusal(404, "There is no such form.");
 	return { id, secret };
 }
 
@@ -440,15 +449,16 @@ function ruledBy(definition: Definition): Set<string> {
 
 /**
  * Marks a response complete. It is refused while a required question that is shown has no
- * answer, and names those steps. Completing twice changes nothing.
+ * answer, and names those steps. Completing twice changes nothing. Says whether the response
+ * was complete already, so this call did not finish it.
  */
 export async function completeResponse(
 	db: Database,
 	definition: Definition,
 	row: ResponseRow,
 	feedbackPreview?: string,
-): Promise<void> {
-	if (row.completedAt !== null) return;
+): Promise<boolean> {
+	if (row.completedAt !== null) return true;
 	let answerRevision = row.answerRevision;
 	for (let attempt = 0; attempt < 3; attempt++) {
 		// Read the revision before the answers, so a save on either side of the answer read
@@ -469,7 +479,7 @@ export async function completeResponse(
 						.where(and(eq(response.id, row.id), eq(response.secretSeal, row.secretSeal)))
 						.get();
 					if (!current) throw new Refusal(404, strings.responseApi.notFound);
-					if (current.completedAt !== null) return;
+					if (current.completedAt !== null) return true;
 					throw cause;
 				}
 			}
@@ -479,7 +489,7 @@ export async function completeResponse(
 				completeStatements(row.id, answerRevision, unreached, now, copy),
 			);
 			// The last statement clears previews; the response update is the one before it.
-			if (changed.at(-2)) return;
+			if (changed.at(-2)) return false;
 		}
 
 		const latest = await db
@@ -488,7 +498,7 @@ export async function completeResponse(
 			.where(and(eq(response.id, row.id), eq(response.secretSeal, row.secretSeal)))
 			.get();
 		if (!latest) throw new Refusal(404, strings.responseApi.notFound);
-		if (latest.completedAt !== null) return;
+		if (latest.completedAt !== null) return true;
 		if (missing.length > 0 && latest.answerRevision === answerRevision) {
 			throw new Refusal(422, "Some questions that need an answer have none.", {
 				missing: missing.map((step) => step.key),

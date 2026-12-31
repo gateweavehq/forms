@@ -73,6 +73,8 @@ const progressBody = v.strictObject({
  * of different versions, and a header the Worker does not know is one it does not read.
  */
 const SAVE_HEADER = "X-Save";
+/** A start's mark: the same when the page sends the start again. */
+const START_HEADER = "X-Start";
 
 /** The separate mark of one send of answers kept apart. It never shares a response save's mark. */
 const DETACHED_SAVE_HEADER = "X-Detached-Save";
@@ -330,7 +332,9 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 			}
 		}
 		const embed = embedHost ? { origin: embedHost, context } : undefined;
-		return json(await createResponse(createDb(env.DB), form, body.device, embed), 201);
+		// A mark that is not one is no mark, as with a save: a page from before them sends none.
+		const mark = saveMarkOf(request.headers.get(START_HEADER));
+		return json(await createResponse(createDb(env.DB), form, body.device, embed, mark), 201);
 	});
 }
 
@@ -429,9 +433,11 @@ export function postComplete(request: Request, id: string): Promise<Response> {
 		const body = await readCompleteBody(request);
 		const db = createDb(env.DB);
 		const definition = await definitionOf(db, row);
-		await completeResponse(db, definition, row, body.feedbackPreview);
+		const already = await completeResponse(db, definition, row, body.feedbackPreview);
 		return json({
 			completed: true,
+			// Finished before this request: by another tab or device, or by one whose reply was lost.
+			...(already ? { already } : {}),
 			// For the page that follows, which offers to take the answers back when it may.
 			canWithdraw: mayWithdraw(definition, await findForm(row.formId), true),
 		});

@@ -13,6 +13,15 @@ export class RequestFailed extends Error {
 	}
 }
 
+/**
+ * Whether a request may have been done although no reply said so: the reply was lost, or the
+ * server failed on the way. A refusal was not done.
+ */
+export function mayHaveHappened(error: unknown): boolean {
+	if (!(error instanceof RequestFailed)) return true;
+	return error.status === 0 || error.status === 408 || error.status >= 500;
+}
+
 /** Why a response could not be finished, as far as the page needs to know to say what to do. */
 export type FinishProblem =
 	/** Questions that need an answer have none: the keys of their steps, in the flow's order. */
@@ -267,6 +276,7 @@ export async function startResponse(
 	turnstile?: string,
 	review?: ReviewedEntry,
 	embed?: { version: string; context?: Record<string, string> },
+	mark?: string,
 ): Promise<Started> {
 	const path = `/api/forms/${encodeURIComponent(formId)}/responses`;
 	return v.parse(
@@ -283,6 +293,7 @@ export async function startResponse(
 				...(review ? { "X-Form-Version": review.version } : {}),
 				...(embed ? { "X-Embed-Version": embed.version } : {}),
 				...(embed?.context ? { "X-Embed-Context": JSON.stringify(embed.context) } : {}),
+				...(mark ? { "X-Start": mark } : {}),
 			},
 		),
 	);
@@ -318,13 +329,16 @@ export async function sendProgress(id: string, secret: string, progress: Progres
 	);
 }
 
-const completedSchema = v.object({ canWithdraw: v.boolean() });
+const completedSchema = v.object({
+	canWithdraw: v.boolean(),
+	already: v.optional(v.boolean()),
+});
 
 /** Closes the response. Says whether the answers can still be taken back from then on. */
 export async function completeResponse(
 	id: string,
 	secret: string,
-): Promise<{ canWithdraw: boolean }> {
+): Promise<{ canWithdraw: boolean; already?: boolean | undefined }> {
 	return v.parse(
 		completedSchema,
 		await post(`/api/responses/${encodeURIComponent(id)}/complete`, {}, secret),
