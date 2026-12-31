@@ -6,7 +6,7 @@ import {
 } from "@gateweave/forms-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { RequestFailed, type ReviewedEntry, startResponse } from "#/lib/client";
+import { loadResponse, RequestFailed, type ReviewedEntry, startResponse } from "#/lib/client";
 import { cn } from "#/lib/cn";
 import { deviceClass } from "#/lib/device";
 import {
@@ -100,8 +100,19 @@ export function StartPage({
 
 	// Read after the page has loaded: the server does not know what this browser remembers.
 	useEffect(() => {
-		setSaved(rememberedResponse(definition.id));
+		const remembered = rememberedResponse(definition.id);
+		setSaved(remembered);
 		setReady(true);
+		if (!remembered) return;
+		// Answers deleted since are not offered as kept. Without a connection, nothing is decided.
+		loadResponse(remembered.id, remembered.secret).then(
+			(response) => {
+				if (response) return;
+				forgetResponse(definition.id);
+				setSaved(undefined);
+			},
+			() => {},
+		);
 	}, [definition.id]);
 
 	const open = (response: SavedResponse) => {
@@ -150,6 +161,13 @@ export function StartPage({
 			rememberResponse(definition.id, started);
 			await open(started);
 		} catch (error) {
+			const status = error instanceof RequestFailed ? error.status : 0;
+			// The form was closed or removed since this page loaded: the route says which. The demo
+			// also answers 403 for its check that a person is starting, which stays on this page.
+			if (status === 404 || (status === 403 && !turnstileSiteKey)) {
+				window.location.reload();
+				return;
+			}
 			setStarting(false);
 			setTurnstileToken(undefined);
 			// A token is good once, so a start that failed gets the widget again for the next one.
@@ -235,7 +253,7 @@ export function StartPage({
 								{consent.title && <h2 className="text-xl font-semibold">{consent.title}</h2>}
 								<RichTextView text={consent.text} />
 								<a
-									href={consentAddress(definition.id)}
+									href={consentAddress(definition.id, undefined, review?.fragment)}
 									target={embedded ? "_self" : "_blank"}
 									rel="noopener"
 									className="inline-flex min-h-11 items-center self-start text-sm text-muted-foreground underline underline-offset-4"

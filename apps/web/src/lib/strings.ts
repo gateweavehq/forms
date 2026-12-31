@@ -268,6 +268,9 @@ export const strings = {
 			entryByLink:
 				"By-link entry: a current private link is needed to start. Existing responses can continue.",
 			entryRevoked: "No current private link. Issue a new one to admit new responses.",
+			entryUntil: (when: string) => `The current private link admits new responses until ${when}.`,
+			entryStopped:
+				"The private link stopped working. Issue a new one under Who can start to admit new responses.",
 			entryIssue: "Issue or rotate private link",
 			entryRevoke: "Revoke private link",
 			entryMakeOpen: "Use open entry",
@@ -288,6 +291,7 @@ export const strings = {
 			version: (hash: string) => `Version ${hash.slice(0, 8)}`,
 			current: "current: new responses start under it",
 			replaceTitle: "A new definition",
+			replaced: "Saved. The new definition is in use.",
 			replaceLead:
 				"Editing a form means bringing in a new definition with the same id. Responses already begun keep the one they started under.",
 			deleteTitle: "Delete every response",
@@ -745,6 +749,8 @@ export const strings = {
 		send: "Send",
 		sendFailed: "This could not be sent. Check your connection and try again.",
 		sendBusy: "Many people are sending this right now. Wait a minute and press Send again.",
+		sendRefused:
+			"This was not kept: the form did not take it. What you entered is still here, to copy or to send again.",
 		detachedClosed: "We could not confirm this separate send.",
 		sent: "Sent. Thank you.",
 		/** The person's own answers, to look over. Closed until asked for. */

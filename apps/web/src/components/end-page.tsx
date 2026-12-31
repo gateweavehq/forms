@@ -203,9 +203,11 @@ function TakeBack({
 function DetachedForm({ definition, version }: { definition: Definition; version: string }) {
 	const [drafts, setDrafts] = useState<Record<string, Draft>>({});
 	const [problems, setProblems] = useState<Record<string, string>>({});
-	const [state, setState] = useState<"open" | "sending" | "failed" | "busy" | "sent" | "closed">(
-		"open",
-	);
+	const [state, setState] = useState<
+		"open" | "sending" | "failed" | "busy" | "refused" | "sent" | "closed"
+	>("open");
+	/** A send that got no answer may have been stored, whatever a later one is told. */
+	const unanswered = useRef(false);
 	const id = useId();
 	// One random mark for these answers, kept while the same send is retried. It is made here,
 	// apart from every answer save's mark, and the server drops it when the form closes.
@@ -247,9 +249,13 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 		} catch (error) {
 			const status = error instanceof RequestFailed ? error.status : 0;
 			if (status === 409) sendMark.current = undefined;
+			if (status === 0 || status === 408 || status >= 500) unanswered.current = true;
 			// A lost reply may have followed a successful write. A close or a revoked link
-			// can both prevent this tab from confirming the separate send.
-			setState(status === 404 ? "closed" : status === 429 ? "busy" : "failed");
+			// can both prevent this tab from confirming that one. Otherwise a refusal is plain.
+			const refused = status >= 400 && status < 500 && ![408, 409, 429].includes(status);
+			setState(
+				refused ? (unanswered.current ? "closed" : "refused") : status === 429 ? "busy" : "failed",
+			);
 		}
 	};
 
@@ -297,9 +303,13 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 					</div>
 				);
 			})}
-			{(state === "failed" || state === "busy") && (
+			{(state === "failed" || state === "busy" || state === "refused") && (
 				<p role="alert" className="font-medium text-destructive">
-					{state === "busy" ? strings.end.sendBusy : strings.end.sendFailed}
+					{state === "busy"
+						? strings.end.sendBusy
+						: state === "refused"
+							? strings.end.sendRefused
+							: strings.end.sendFailed}
 				</p>
 			)}
 			<Button type="submit" className="self-start" disabled={state === "sending"}>

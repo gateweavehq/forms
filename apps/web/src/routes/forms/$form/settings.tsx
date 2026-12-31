@@ -5,6 +5,7 @@ import { storedAddress } from "#/components/about-form";
 import { LiveButton } from "#/components/live-button";
 import { BringIn, refusalText } from "#/components/owner/bring-in";
 import { ConfirmButton } from "#/components/owner/confirm";
+import { moment } from "#/lib/format";
 import { owner } from "#/lib/owner-client";
 import { strings } from "#/lib/strings";
 
@@ -106,6 +107,7 @@ function SettingsPage() {
 		holds,
 		entryMode,
 		entryActive,
+		entryExpiresAt,
 		privateEntryEnabled,
 	} = form.useLoaderData();
 	const router = useRouter();
@@ -114,9 +116,20 @@ function SettingsPage() {
 	const [controllerSaved, setControllerSaved] = useState(false);
 	const [issuedLink, setIssuedLink] = useState<string>();
 	const [entryFailure, setEntryFailure] = useState<string>();
+	/** What was saved while a private link worked: the save may have ended it. */
+	const [savedOverLink, setSavedOverLink] = useState<"controller" | "definition">();
+	const stopped = (what: "controller" | "definition") =>
+		savedOverLink === what &&
+		entryMode === "by-link" &&
+		!entryActive && (
+			<p role="status" className="rounded-lg border px-4 py-3 font-medium">
+				{t.entryStopped}
+			</p>
+		);
 	const changeEntry = async (action: "open" | "issue" | "revoke") => {
 		setEntryFailure(undefined);
 		setIssuedLink(undefined);
+		setSavedOverLink(undefined);
 		try {
 			const result = v.parse(
 				v.object({ link: v.optional(v.string()) }),
@@ -148,6 +161,9 @@ function SettingsPage() {
 				<h2 className="text-lg font-semibold">{t.entryTitle}</h2>
 				<p>{entryMode === "open" ? t.entryOpen : t.entryByLink}</p>
 				{entryMode === "by-link" && !entryActive && <p>{t.entryRevoked}</p>}
+				{entryMode === "by-link" && entryActive && entryExpiresAt !== null && (
+					<p>{t.entryUntil(moment(entryExpiresAt))}</p>
+				)}
 				{(privateEntryEnabled || entryMode === "by-link") && (
 					<div className="flex flex-wrap gap-2">
 						<LiveButton type="button" onClick={() => void changeEntry("issue")}>
@@ -230,8 +246,12 @@ function SettingsPage() {
 					formId={id}
 					controller={controller}
 					saved={controllerSaved}
-					onSaved={setControllerSaved}
+					onSaved={(saved) => {
+						setControllerSaved(saved);
+						if (saved && entryActive) setSavedOverLink("controller");
+					}}
 				/>
+				{stopped("controller")}
 				{state !== "draft" && (
 					<a
 						href={storedAddress(id)}
@@ -282,11 +302,15 @@ function SettingsPage() {
 				<p className="text-sm text-muted-foreground">{t.replaceLead}</p>
 				<BringIn
 					acceptLabel={strings.owner.bringIn.replace}
+					done={t.replaced}
 					onAccept={async (definition) => {
+						setSavedOverLink(undefined);
 						await owner("POST", `forms/${encodeURIComponent(id)}/definition`, { definition });
+						if (entryActive) setSavedOverLink("definition");
 						await router.invalidate();
 					}}
 				/>
+				{stopped("definition")}
 			</section>
 
 			<section className="flex flex-col gap-3">

@@ -14,7 +14,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActiveClock } from "#/lib/active-clock";
 import { answerText } from "#/lib/answer-text";
 import {
@@ -90,6 +90,8 @@ export function Runner({
 		loadResponse(responseId, secret).then(
 			(response) => {
 				if (!current) return;
+				// Deleted answers are not offered as kept on the form's first page.
+				if (!response && rememberedResponse(formId)?.id === responseId) forgetResponse(formId);
 				if (!response || response.form !== formId || (!response.definition && !definition)) {
 					setOpened({ state: "not-found" });
 					return;
@@ -159,6 +161,7 @@ export function Runner({
 					resumeOrigin={resumeOrigin}
 					secret={opened.secret}
 					initial={opened.response}
+					onGone={() => setOpened({ state: "not-found" })}
 				/>
 			);
 	}
@@ -170,12 +173,15 @@ function Answering({
 	resumeOrigin,
 	secret,
 	initial,
+	onGone,
 }: {
 	definition: Definition;
 	responseId: string;
 	resumeOrigin?: string;
 	secret: string;
 	initial: ResponseState;
+	/** The response was deleted while this page was open. */
+	onGone: () => void;
 }) {
 	const places = useMemo(() => placesOf(definition), [definition]);
 	/**
@@ -207,6 +213,44 @@ function Answering({
 	/** The look back the card on screen was opened from, and goes back to once answered. */
 	const [returnTo, setReturnTo] = useState<string>();
 
+	/** Finished on another device: the end page shows what the server holds. */
+	const [elsewhere, setElsewhere] = useState(false);
+	/** The look at a response the server says is complete, while it is under way. */
+	const reloading = useRef<Promise<void> | undefined>(undefined);
+
+	const lose = () => {
+		queue.current?.stop();
+		keepUnsent(responseId, []);
+		forgetResponse(definition.id);
+		onGone();
+	};
+	/**
+	 * A save was refused because the response is complete, so what this page shows may hold
+	 * changes that were never stored. The server's answers are loaded before the end page.
+	 */
+	const reloadClosed = () => {
+		reloading.current ??= loadResponse(responseId, secret).then(
+			(response) => {
+				if (!response) return lose();
+				if (!response.completed) {
+					reloading.current = undefined;
+					setRefused(true);
+					return;
+				}
+				keepUnsent(responseId, []);
+				forgetResponse(definition.id);
+				setAnswers(response.answers);
+				setCanWithdraw(response.canWithdraw);
+				setElsewhere(true);
+				setCompleted(true);
+			},
+			() => {
+				reloading.current = undefined;
+				setRefused(true);
+			},
+		);
+	};
+
 	const queue = useRef<SaveQueue | undefined>(undefined);
 	if (!queue.current) {
 		queue.current = new SaveQueue(
@@ -214,8 +258,10 @@ function Answering({
 			setFailing,
 			// Only an answer the server would not take is the person's business. A refused note
 			// of where they are costs them nothing.
-			(progress) => {
-				if (progress.answer) setRefused(true);
+			(progress, status) => {
+				if (status === 404) lose();
+				else if (status === 409) reloadClosed();
+				else if (progress.answer) setRefused(true);
 			},
 			{ unsent, keep: (waiting) => keepUnsent(responseId, waiting) },
 		);
@@ -242,17 +288,26 @@ function Answering({
 	);
 	const card = cards[index];
 
-	const finish = useCallback(async () => {
+	const finish = async () => {
 		setFinishing("sending");
 		try {
 			// Every answer first: completing is refused while a required one has not arrived.
 			await queue.current?.settled();
+			if (reloading.current) {
+				await reloading.current;
+				setFinishing("no");
+				return;
+			}
 			const done = await completeResponse(responseId, secret);
 			forgetResponse(definition.id);
 			setCanWithdraw(done.canWithdraw);
 			setCompleted(true);
 		} catch (error) {
 			const problem = finishProblem(error);
+			if (problem.kind === "gone") {
+				lose();
+				return;
+			}
 			setFinishing(problem);
 			if (problem.kind !== "missing") return;
 			// The server's word on what is missing: take the person to the first such card.
@@ -262,7 +317,7 @@ function Answering({
 			setReturnTo(undefined);
 			setPosition(target.key);
 		}
-	}, [cards, definition.id, responseId, secret]);
+	};
 
 	/** The question the page names when finishing was refused for a missing answer. */
 	const missingLabel = (steps: readonly string[]) => {
@@ -292,7 +347,7 @@ function Answering({
 		return (
 			<EndPage
 				definition={definition}
-				askDetached={!initial.completed}
+				askDetached={!initial.completed && !elsewhere}
 				version={initial.version}
 				responseId={responseId}
 				secret={secret}

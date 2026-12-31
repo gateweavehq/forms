@@ -17,6 +17,8 @@ export class RequestFailed extends Error {
 export type FinishProblem =
 	/** Questions that need an answer have none: the keys of their steps, in the flow's order. */
 	| { kind: "missing"; steps: string[] }
+	/** The response is no longer there: its answers were deleted. */
+	| { kind: "gone" }
 	/** The answers or the copy shown changed while finishing: the page must load them again. */
 	| { kind: "changed" }
 	/** No answer, or one that says to try again later: only this is about the connection. */
@@ -31,6 +33,7 @@ export function finishProblem(error: unknown): FinishProblem {
 	if (status === 0 || status === 408 || status === 429 || status >= 500) {
 		return { kind: "connection" };
 	}
+	if (status === 404) return { kind: "gone" };
 	if (status === 409) return { kind: "changed" };
 	const missing = details.missing;
 	if (
