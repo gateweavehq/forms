@@ -1,6 +1,7 @@
 import * as v from "valibot";
 import { type Definition, definitionSchema, type Question, type Section } from "./definition";
 import { COUNT_FIELD, ITEM_FIELDS, mergeFields } from "./merge";
+import { TAKEN_IDS } from "./own";
 import { placesOf, type QuestionPlace } from "./places";
 import { type Condition, leafConditions } from "./rules";
 import { type ShapeIssue, shapeIssues } from "./shape";
@@ -182,6 +183,38 @@ function wordings(question: Question): string[] {
 	return [question.label, ...options];
 }
 
+/** Every id of a definition, with where it is and what it names. */
+function allIds(definition: Definition): Array<{ where: string; kind: string; id: string }> {
+	return definition.sections.flatMap((section) => {
+		const at = `sections "${section.id}"`;
+		const named = (kind: string, ids: string[], where = at) =>
+			ids.map((id) => ({ where, kind, id }));
+		const questions =
+			section.type === "questions"
+				? section.questions
+				: [...section.block.status, ...section.block.followUps];
+		return [
+			...named("section", [section.id]),
+			...(section.type === "repeat"
+				? section.groups.flatMap((group) => [
+						...named("group", [group.id]),
+						...named(
+							"item",
+							group.items.map((item) => item.id),
+						),
+					])
+				: []),
+			...questions.flatMap((question) => {
+				const where = `${at} › "${question.id}"`;
+				return [
+					...named("question", [question.id], where),
+					...innerIds(question).flatMap(([kind, ids]) => named(kind, ids, where)),
+				];
+			}),
+		];
+	});
+}
+
 /**
  * Checks what the shape of a definition cannot: that ids are unique, that every rule points at
  * a real, earlier question it is able to read, and that a block's questions fit the cards they
@@ -198,6 +231,14 @@ export function checkDefinition(definition: Definition): Problem[] {
 		problems.push({
 			where: "sections",
 			message: `The section id "${id}" is used more than once. Give each section its own.`,
+		});
+	}
+
+	for (const { where, kind, id } of allIds(definition)) {
+		if (!TAKEN_IDS.includes(id)) continue;
+		problems.push({
+			where,
+			message: `"${id}" cannot be a ${kind}'s id: every object already has a property of that name. Give it another id.`,
 		});
 	}
 

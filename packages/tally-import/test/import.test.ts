@@ -607,3 +607,10 @@ describe("the ids the importer hands out", () => {
 		]);
 	});
 });
+
+describe("an id every object has a property for", () => {
+	it.each(["Constructor", "Prototype"])("is not made from the label %s", (label) => {
+		const id = label.toLowerCase();
+		expect(new Ids().take(label, "question")).toBe(`${id}-2`);
+	});
+});

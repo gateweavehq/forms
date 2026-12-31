@@ -33,7 +33,7 @@ import * as schema from "./schema";
 const WORDS = new Set(
 	`select from where and or not exists in is null insert into values on conflict do nothing
 	update set delete case when then else end coalesce excluded join order by limit offset count round unixepoch desc as group sum left json_extract
-	with avg row_number over timing_counts sample_count prepared_count sample_rank`
+	with avg row_number over rowid timing_counts sample_count prepared_count sample_rank`
 		.split(/\s+/)
 		.filter(Boolean),
 );

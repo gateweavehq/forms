@@ -178,7 +178,7 @@ export const getDetached = createServerFn({ method: "GET" })
 		const { NotFound, ownedForm } = await import("#/server/owner");
 		const { loadDetached } = await import("#/server/results");
 		const { inWords } = await import("@gateweave/forms-results");
-		const { isAnswered } = await import("@gateweave/forms-schema");
+		const { isAnswered, ownEntry } = await import("@gateweave/forms-schema");
 		try {
 			const row = await ownedForm(db, await currentUser(), id);
 			const detached = await loadDetached(db, row);
@@ -189,7 +189,9 @@ export const getDetached = createServerFn({ method: "GET" })
 				questions: questions.map(({ id: questionId, label }) => ({ id: questionId, label })),
 				rows: rows.map((answers) =>
 					questions.map((question) => {
-						const value = answers[question.id] as Parameters<typeof inWords>[1] | undefined;
+						const value = ownEntry(answers, question.id) as
+							| Parameters<typeof inWords>[1]
+							| undefined;
 						return isAnswered(value) ? inWords(question, value) : "";
 					}),
 				),

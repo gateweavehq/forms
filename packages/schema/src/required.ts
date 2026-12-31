@@ -1,4 +1,5 @@
 import type { Question } from "./definition";
+import { ownEntry } from "./own";
 import { type AnswerValue, isAnswered, isFields, isGrid, isRanking } from "./values";
 
 /** What a question that needs an answer still lacks. */
@@ -38,13 +39,13 @@ export function missingFrom(
 		const filled = isAnswered(value) && isFields(value) ? value.fields : {};
 		const fields = question.fields
 			.filter((field) => question.required || field.required)
-			.filter((field) => !filled[field.id]?.trim())
+			.filter((field) => !ownEntry(filled, field.id)?.trim())
 			.map((field) => field.id);
 		return fields.length > 0 ? { kind: "fields", fields } : undefined;
 	}
 	if (!isAnswered(value)) return { kind: "answer" };
 	if (question.type === "grid" && isGrid(value)) {
-		const rows = question.rows.filter((row) => !value.rows[row.id]).map((row) => row.id);
+		const rows = question.rows.filter((row) => !ownEntry(value.rows, row.id)).map((row) => row.id);
 		return rows.length > 0 ? { kind: "rows", rows } : undefined;
 	}
 	if (question.type === "ranking" && isRanking(value)) {

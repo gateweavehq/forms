@@ -8,6 +8,7 @@ import {
 	isGrid,
 	isRanking,
 	mergeItem,
+	ownEntry,
 	type Question,
 } from "@gateweave/forms-schema";
 import { activeMsOf, allReached, type ResponseRecord } from "./records";
@@ -117,7 +118,7 @@ function columnsOf(question: Question, label: string, itemId: string): Column[] 
 						name: `${name}.${option.id}.text`,
 						label: `${label} [${option.label}]`,
 						values: "The line written beside the option",
-						read: (value) => (isChoices(value) ? (value.texts?.[option.id] ?? "") : ""),
+						read: (value) => (isChoices(value) ? (ownEntry(value.texts, option.id) ?? "") : ""),
 					});
 				}
 				return columns;
@@ -139,7 +140,7 @@ function columnsOf(question: Question, label: string, itemId: string): Column[] 
 				name: `${name}.${row.id}`,
 				label: `${label} [${row.label}]`,
 				values: optionList(question.columns),
-				read: (value) => (isGrid(value) ? (value.rows[row.id] ?? "") : ""),
+				read: (value) => (isGrid(value) ? (ownEntry(value.rows, row.id) ?? "") : ""),
 			}));
 		case "fields":
 			return question.fields.map((field) => ({
@@ -147,7 +148,7 @@ function columnsOf(question: Question, label: string, itemId: string): Column[] 
 				name: `${name}.${field.id}`,
 				label: `${label} [${field.label}]`,
 				values: "The text",
-				read: (value) => (isFields(value) ? (value.fields[field.id] ?? "") : ""),
+				read: (value) => (isFields(value) ? (ownEntry(value.fields, field.id) ?? "") : ""),
 			}));
 	}
 }
@@ -203,8 +204,8 @@ export function responsesCsv(definition: Definition, given: ResponseRecord[]): s
 		Math.round(activeMsOf(record) / 1000),
 		...columns.map((column) => {
 			const answer = column.itemId
-				? record.answers.items[column.itemId]?.[column.questionId]
-				: record.answers.questions[column.questionId];
+				? ownEntry(ownEntry(record.answers.items, column.itemId), column.questionId)
+				: ownEntry(record.answers.questions, column.questionId);
 			return answer?.value === null || answer?.value === undefined ? "" : column.read(answer.value);
 		}),
 	]);
@@ -240,7 +241,7 @@ export function detachedCsv(questions: Question[], rows: Array<Record<string, un
 		columns.map((column) => column.name),
 		rows.map((row) =>
 			columns.map((column) => {
-				const value = row[column.questionId];
+				const value = ownEntry(row, column.questionId);
 				return value === null || value === undefined ? "" : column.read(value as AnswerValue);
 			}),
 		),

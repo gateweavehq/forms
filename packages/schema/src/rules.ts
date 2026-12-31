@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { ownEntry } from "./own";
 import {
 	array,
 	boolean,
@@ -78,8 +79,8 @@ function equals(value: AnswerValue | undefined, row: string | undefined, to: str
 	if (!isAnswered(value)) return false;
 	if (typeof value === "string" || typeof value === "number") return value === to;
 	if (isChoice(value)) return value.option === to;
-	if (isGrid(value)) return row !== undefined && value.rows[row] === to;
-	if (isFields(value)) return row !== undefined && value.fields[row] === to;
+	if (isGrid(value)) return row !== undefined && ownEntry(value.rows, row) === to;
+	if (isFields(value)) return row !== undefined && ownEntry(value.fields, row) === to;
 	return false;
 }
 

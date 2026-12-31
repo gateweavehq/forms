@@ -1,4 +1,5 @@
 import type { Item } from "./definition";
+import { ownEntry } from "./own";
 
 /** `{{ name }}` with any spacing inside the braces. */
 const FIELD = /\{\{\s*([^{}]*?)\s*\}\}/g;
@@ -16,7 +17,7 @@ export function mergeFields(text: string): string[] {
 
 function merge(text: string, values: Record<string, string>): string {
 	// A field with no value stays as written, so a mistake shows instead of leaving a gap.
-	return text.replace(FIELD, (whole, name: string) => values[name] ?? whole);
+	return text.replace(FIELD, (whole, name: string) => ownEntry(values, name) ?? whole);
 }
 
 /** A block question's wording for one item: `{{item.label}}` and `{{item.name}}` filled in. */

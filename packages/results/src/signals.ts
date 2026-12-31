@@ -1,4 +1,4 @@
-import { type Definition, isChoice } from "@gateweave/forms-schema";
+import { type Definition, isChoice, ownEntry } from "@gateweave/forms-schema";
 import { median } from "./numbers";
 import { activeMsOf, allReached, answersOf, type ResponseRecord } from "./records";
 
@@ -41,7 +41,7 @@ function straightGroups(definition: Definition, record: ResponseRecord): string[
 		if (!status) continue;
 		for (const group of section.groups) {
 			const chosen = group.items.flatMap((item) => {
-				const value = record.answers.items[item.id]?.[status.id]?.value;
+				const value = ownEntry(ownEntry(record.answers.items, item.id), status.id)?.value;
 				return value !== null && value !== undefined && isChoice(value) ? [value.option] : [];
 			});
 			if (chosen.length >= STRAIGHT_MIN_ITEMS && new Set(chosen).size === 1) {

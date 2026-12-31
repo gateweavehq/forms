@@ -54,6 +54,7 @@ export {
 	unansweredRequired,
 } from "./flow";
 export { COUNT_FIELD, ITEM_FIELDS, mergeCount, mergeFields, mergeItem } from "./merge";
+export { ownEntry, TAKEN_IDS } from "./own";
 export {
 	detachedQuestions,
 	type ItemPlace,

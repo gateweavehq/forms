@@ -1,4 +1,10 @@
-import { type Item, mergeItem, type Option, type Question } from "@gateweave/forms-schema";
+import {
+	type Item,
+	mergeItem,
+	type Option,
+	ownEntry,
+	type Question,
+} from "@gateweave/forms-schema";
 import { useId, useRef } from "react";
 import { cn } from "#/lib/cn";
 import type { Draft } from "#/lib/draft";
@@ -88,7 +94,7 @@ function Specify({
 			className={cn(field, "mt-2")}
 			aria-label={`${label}: ${strings.input.specify}`}
 			placeholder={strings.input.specify}
-			value={draft.texts[option.id] ?? ""}
+			value={ownEntry(draft.texts, option.id) ?? ""}
 			onChange={(event) =>
 				onDraft({ ...draft, texts: { ...draft.texts, [option.id]: event.target.value } })
 			}
@@ -376,7 +382,7 @@ function Grid({
 				<fieldset key={row.id} className="flex min-w-0 flex-col gap-2">
 					<legend className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 text-base font-medium">
 						{row.label}
-						{draft.rows[row.id] !== undefined && (
+						{ownEntry(draft.rows, row.id) !== undefined && (
 							<Button
 								variant="ghost"
 								className="-mr-4 text-sm font-normal"
@@ -399,7 +405,7 @@ function Grid({
 									className="peer sr-only"
 									name={`${name}-${row.id}`}
 									value={column.id}
-									checked={draft.rows[row.id] === column.id}
+									checked={ownEntry(draft.rows, row.id) === column.id}
 									onChange={() =>
 										onDraft({ ...draft, rows: { ...draft.rows, [row.id]: column.id } })
 									}
@@ -433,7 +439,7 @@ function Fields({
 						type="text"
 						className={field}
 						placeholder={entry.placeholder}
-						value={draft.rows[entry.id] ?? ""}
+						value={ownEntry(draft.rows, entry.id) ?? ""}
 						onChange={(event) =>
 							onDraft({ ...draft, rows: { ...draft.rows, [entry.id]: event.target.value } })
 						}

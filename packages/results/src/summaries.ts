@@ -9,6 +9,7 @@ import {
 	isGrid,
 	isRanking,
 	mergeItem,
+	ownEntry,
 	type Question,
 	type QuestionType,
 } from "@gateweave/forms-schema";
@@ -129,7 +130,7 @@ function tallyOf(question: Question, values: Array<NonNullable<Answer["value"]>>
 						label: option.label,
 						count: own.length,
 						texts: own.flatMap((value) => {
-							const text = value.texts?.[option.id];
+							const text = ownEntry(value.texts, option.id);
 							return text ? [text] : [];
 						}),
 					};
@@ -164,7 +165,7 @@ function tallyOf(question: Question, values: Array<NonNullable<Answer["value"]>>
 					columns: question.columns.map((column) => ({
 						id: column.id,
 						label: column.label,
-						count: grids.filter((rows) => rows[row.id] === column.id).length,
+						count: grids.filter((rows) => ownEntry(rows, row.id) === column.id).length,
 					})),
 				})),
 			};
@@ -177,7 +178,7 @@ function tallyOf(question: Question, values: Array<NonNullable<Answer["value"]>>
 					id: field.id,
 					label: field.label,
 					texts: filled.flatMap((fields) => {
-						const text = fields[field.id];
+						const text = ownEntry(fields, field.id);
 						return text?.trim() ? [text] : [];
 					}),
 				})),
@@ -211,7 +212,7 @@ export function questionSummaries(
 					question,
 					question.label,
 					records.flatMap((record) => {
-						const answer = record.answers.questions[question.id];
+						const answer = ownEntry(record.answers.questions, question.id);
 						return answer ? [answer] : [];
 					}),
 				),
@@ -242,7 +243,7 @@ export interface RepeatTable {
 
 function itemAnswers(records: ResponseRecord[], item: Item, question: Question): Answer[] {
 	return records.flatMap((record) => {
-		const answer = record.answers.items[item.id]?.[question.id];
+		const answer = ownEntry(ownEntry(record.answers.items, item.id), question.id);
 		return answer ? [answer] : [];
 	});
 }

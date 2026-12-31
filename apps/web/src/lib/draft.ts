@@ -9,6 +9,7 @@ import {
 	MAX_LONG_TEXT,
 	MAX_SHORT_TEXT,
 	missingFrom,
+	ownEntry,
 	type Question,
 } from "@gateweave/forms-schema";
 import * as v from "valibot";
@@ -66,7 +67,7 @@ function specified(question: Question, chosen: string[], texts: Record<string, s
 	if (!("options" in question)) return {};
 	const kept: Record<string, string> = {};
 	for (const option of question.options) {
-		const text = texts[option.id]?.trim();
+		const text = ownEntry(texts, option.id)?.trim();
 		if (option.specify && chosen.includes(option.id) && text) kept[option.id] = text;
 	}
 	return kept;
@@ -150,7 +151,7 @@ function read(question: Question, draft: Draft): Checked {
 		case "grid": {
 			const rows: Record<string, string> = {};
 			for (const row of question.rows) {
-				const column = draft.rows[row.id];
+				const column = ownEntry(draft.rows, row.id);
 				if (question.columns.some((candidate) => candidate.id === column) && column) {
 					rows[row.id] = column;
 				}
@@ -160,7 +161,7 @@ function read(question: Question, draft: Draft): Checked {
 		case "fields": {
 			const fields: Record<string, string> = {};
 			for (const field of question.fields) {
-				const text = draft.rows[field.id]?.trim();
+				const text = ownEntry(draft.rows, field.id)?.trim();
 				if (!text) continue;
 				if (text.length > MAX_SHORT_TEXT) return problem(strings.problem.tooLong(MAX_SHORT_TEXT));
 				fields[field.id] = text;

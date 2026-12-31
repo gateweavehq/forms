@@ -2,6 +2,7 @@ import {
 	type Answer,
 	type Definition,
 	isChoice,
+	ownEntry,
 	type Question,
 	type ResponseAnswers,
 	reachedAnswers,
@@ -107,7 +108,7 @@ export function applyFilter(
 	return allReached(definition, records).filter((record) => {
 		if (filter.device !== undefined && record.device !== filter.device) return false;
 		if (question) {
-			const value = record.answers.questions[question.id]?.value;
+			const value = ownEntry(record.answers.questions, question.id)?.value;
 			if (value === null || value === undefined || !isChoice(value)) return false;
 			if (value.option !== filter.option) return false;
 		}
