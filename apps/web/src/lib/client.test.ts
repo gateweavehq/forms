@@ -201,8 +201,13 @@ describe("a refused finish", () => {
 		}
 	});
 
-	it("is a plain refusal for anything else, or a 422 without steps", async () => {
+	it("says the response is gone on a 404", async () => {
 		refusing(404, JSON.stringify({ error: "There is no such response." }));
+		expect(finishProblem(await thrown())).toEqual({ kind: "gone" });
+	});
+
+	it("is a plain refusal for anything else, or a 422 without steps", async () => {
+		refusing(403, JSON.stringify({ error: "No." }));
 		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });
 		refusing(422, JSON.stringify({ error: "x", missing: [] }));
 		expect(finishProblem(await thrown())).toEqual({ kind: "refused" });

@@ -21,7 +21,7 @@ export interface SaveStore {
 export class SaveQueue {
 	readonly #send: (progress: Progress) => Promise<void>;
 	readonly #onFailing: (failing: boolean) => void;
-	readonly #onRefused: (progress: Progress) => void;
+	readonly #onRefused: (progress: Progress, status: number) => void;
 	readonly #waiting: Progress[] = [];
 	readonly #store: SaveStore | undefined;
 	#sending = false;
@@ -32,14 +32,15 @@ export class SaveQueue {
 	/**
 	 * `onFailing` hears when sending starts and stops failing for lack of a connection.
 	 * `onRefused` hears of each thing the server would not take: it is not sent again, and the
-	 * person has to be told, since what they answered is not stored.
+	 * person has to be told, since what they answered is not stored. The status says why: the
+	 * response is gone (404), or was finished elsewhere (409).
 	 * `store` keeps the queue past the page; what it left unsent goes first, with the marks it
 	 * had, so that an answer the server already stored is not counted twice.
 	 */
 	constructor(
 		send: (progress: Progress) => Promise<void>,
 		onFailing: (failing: boolean) => void,
-		onRefused: (progress: Progress) => void,
+		onRefused: (progress: Progress, status: number) => void,
 		store?: SaveStore,
 	) {
 		this.#send = send;
@@ -103,7 +104,7 @@ export class SaveQueue {
 					this.#failed();
 					return;
 				}
-				this.#onRefused(next);
+				this.#onRefused(next, (error as RequestFailed).status);
 			}
 			this.#waiting.shift();
 			this.#store?.keep(this.#waiting);

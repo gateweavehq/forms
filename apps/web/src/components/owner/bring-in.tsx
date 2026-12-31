@@ -27,7 +27,10 @@ export function refusalText(error: unknown): { message: string; problems: string
 export function BringIn({
 	acceptLabel,
 	onAccept,
+	done,
 }: {
+	/** Said once it is stored, where the page stays: the box is then ready for another. */
+	done?: string;
 	acceptLabel: string;
 	/** Stores the definition. Throws `OwnerRefused` when the server will not take it. */
 	onAccept: (definition: unknown) => Promise<void>;
@@ -42,8 +45,10 @@ export function BringIn({
 	const [result, setResult] = useState<Preview>();
 	const [failure, setFailure] = useState<{ message: string; problems: string[] }>();
 	const [busy, setBusy] = useState(false);
+	const [accepted, setAccepted] = useState(false);
 
 	const reset = () => {
+		setAccepted(false);
 		setResult(undefined);
 		setFailure(undefined);
 	};
@@ -80,6 +85,13 @@ export function BringIn({
 		setFailure(undefined);
 		try {
 			await onAccept(result.definition);
+			if (done) {
+				setBusy(false);
+				setResult(undefined);
+				setText("");
+				setFileName(undefined);
+				setAccepted(true);
+			}
 		} catch (error) {
 			setFailure(refusalText(error));
 			setBusy(false);
@@ -196,6 +208,12 @@ export function BringIn({
 			>
 				{t.check}
 			</LiveButton>
+
+			{accepted && (
+				<p role="status" className="font-medium">
+					{done}
+				</p>
+			)}
 
 			{failure && <Problems title={failure.message} problems={failure.problems} />}
 			{result && !result.ok && <Problems title={t.notValid} problems={result.problems} />}
