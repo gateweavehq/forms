@@ -40,6 +40,10 @@ describe("where to go after signing in", () => {
 		expect(safeRedirect("https://evil.test/")).toBeNull();
 		expect(safeRedirect("//evil.test/")).toBeNull();
 		expect(safeRedirect("/\\evil.test")).toBeNull();
+		// Dot segments that leave "//" at the front.
+		expect(safeRedirect("/.//evil.test")).toBeNull();
+		expect(safeRedirect("/x/..//evil.test")).toBeNull();
+		expect(safeRedirect("/%2e%2e//evil.test")).toBeNull();
 		expect(safeRedirect(undefined)).toBeNull();
 	});
 });
