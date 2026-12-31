@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import { strings } from "#/lib/strings";
-import { Button } from "../button";
 import { LiveButton } from "../live-button";
+import { Button } from "../ui/button";
 import { refusalText } from "./bring-in";
 
 /**

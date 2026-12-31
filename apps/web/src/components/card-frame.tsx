@@ -9,7 +9,7 @@ import {
 } from "react";
 import { cn } from "#/lib/cn";
 import { strings } from "#/lib/strings";
-import { Button } from "./button";
+import { Button } from "./ui/button";
 
 /** The side a card arrives from: the right when the form went on, the left when it went back. */
 export type Entering = "next" | "back";

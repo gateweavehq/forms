@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { duration, percent, rounded } from "#/lib/format";
 import type { ResultsFrame, ResultsSearch } from "#/lib/results";
 import { strings } from "#/lib/strings";
-import { Button } from "../button";
+import { Button } from "../ui/button";
 
 const t = strings.owner.results;
 const form = getRouteApi("/forms/$form");

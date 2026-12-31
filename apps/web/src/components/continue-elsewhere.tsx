@@ -1,7 +1,7 @@
 import { type Ref, useId, useImperativeHandle, useRef, useState } from "react";
 import { responseAddress } from "#/lib/local";
 import { strings } from "#/lib/strings";
-import { Button } from "./button";
+import { Button } from "./ui/button";
 
 export interface ElsewhereHandle {
 	open: () => void;

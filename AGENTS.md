@@ -208,7 +208,10 @@ silently.
   the pure suites (the three packages and the app's `unit` project) and the root's
   `scripts/*.test.mjs` under Bun as well.
 - UI code copied into the repository must come from an MIT or Apache-2.0 source, with the source
-  and its copyright notice in a comment at the top of the file. Nothing is copied in so far.
+  and its copyright notice in a comment at the top of the file. No UI code is copied in so far.
+  `shared-parts.json` lists the parts in `apps/web/src/components/ui` and the script that checks
+  them: a part that is not the same as its source says why under `differs`, and `bun run check`
+  fails otherwise.
 
 ## Testing
 

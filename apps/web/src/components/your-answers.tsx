@@ -4,7 +4,7 @@ import { type Ref, useId, useImperativeHandle, useRef, useState } from "react";
 import { withdrawResponse } from "#/lib/client";
 import { forgetResponse } from "#/lib/local";
 import { strings } from "#/lib/strings";
-import { Button } from "./button";
+import { Button } from "./ui/button";
 
 const t = strings.yours;
 

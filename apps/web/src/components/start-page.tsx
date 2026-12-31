@@ -17,10 +17,10 @@ import {
 } from "#/lib/local";
 import { strings } from "#/lib/strings";
 import { AboutForm } from "./about-form";
-import { Button } from "./button";
 import { MadeWith } from "./card-frame";
 import { RichTextView } from "./rich-text";
 import { Turnstile } from "./turnstile";
+import { Button } from "./ui/button";
 import { consentAddress } from "./your-answers";
 
 /**
