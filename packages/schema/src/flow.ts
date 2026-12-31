@@ -1,5 +1,6 @@
 import type { ResponseAnswers } from "./answers";
 import type { Definition, Question } from "./definition";
+import { ownEntry } from "./own";
 import { detachedQuestions, placesOf } from "./places";
 import { missingFrom } from "./required";
 import { holds } from "./rules";
@@ -110,7 +111,7 @@ export function flow(definition: Definition, answers: ResponseAnswers): Step[] {
 					...base,
 					questionId: question.id,
 				});
-				const value = answers.questions[question.id]?.value;
+				const value = ownEntry(answers.questions, question.id)?.value;
 				if (isAnswered(value)) top.set(question.id, value);
 			}
 			return;
@@ -129,7 +130,7 @@ export function flow(definition: Definition, answers: ResponseAnswers): Step[] {
 				const shown = own.get(itemId) ?? new Map<string, AnswerValue>();
 				own.set(itemId, shown);
 				if (!isShown(question, (id) => shown.get(id) ?? top.get(id))) return false;
-				const value = answers.items[itemId]?.[question.id]?.value;
+				const value = ownEntry(ownEntry(answers.items, itemId), question.id)?.value;
 				if (isAnswered(value)) shown.set(question.id, value);
 				return true;
 			};
@@ -232,8 +233,8 @@ export function unansweredRequired(definition: Definition, answers: ResponseAnsw
 			const item = itemOf(step);
 			const answer =
 				item === undefined
-					? answers.questions[step.questionId]
-					: answers.items[item]?.[step.questionId];
+					? ownEntry(answers.questions, step.questionId)
+					: ownEntry(ownEntry(answers.items, item), step.questionId);
 			return missingFrom(question, answer?.value) !== undefined;
 		});
 }
@@ -249,7 +250,7 @@ export function detachedQuestionsShown(
 	const shown: Shown = new Map();
 	return detachedQuestions(definition).filter((question) => {
 		if (!isShown(question, (id) => shown.get(id))) return false;
-		const value = values[question.id];
+		const value = ownEntry(values, question.id);
 		if (isAnswered(value)) shown.set(question.id, value);
 		return true;
 	});

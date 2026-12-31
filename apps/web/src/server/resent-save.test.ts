@@ -15,7 +15,7 @@ import {
 	saveProgress,
 	withdrawResponse,
 } from "./responses";
-import { medianActiveMs } from "./results";
+import { keptApart, medianActiveMs } from "./results";
 import { randomToken, sealSecret } from "./secret";
 
 // A save the database committed, whose reply never reached the page. The page cannot tell that
@@ -700,5 +700,34 @@ describe("the applied-save rows", () => {
 			),
 		).toBe("withdrawn");
 		expect(await count(real, withdrawn.id)).toBe(0);
+	});
+});
+
+it("keeps the newest marks of a response, and answers a resent one of them as before", async () => {
+	const { db, form, row, id } = await begun(real, "tea-save-marks");
+	const save = (mark: string, value: string) =>
+		saveProgress(db, form.definition, row, {
+			answer: { question: "why", value, activeMs: 100 },
+			save: mark,
+		});
+	const marks = Array.from({ length: 40 }, (_, n) => n.toString(16).padStart(32, "0"));
+	for (const [n, mark] of marks.entries()) await save(mark, `answer ${n}`);
+	const kept = async () =>
+		(
+			await real
+				.prepare("SELECT save_id FROM response_save WHERE response_id = ? ORDER BY save_id")
+				.bind(id)
+				.all<{ save_id: string }>()
+		).results.map(({ save_id }) => save_id);
+	expect(await kept()).toEqual(marks.slice(-32));
+	const before = await stored(real, id);
+	await save(marks[20] as string, "answer 20");
+	expect(await stored(real, id)).toEqual(before);
+	expect(await kept()).toEqual(marks.slice(-32));
+});
+
+it("reads a kept-apart row that has a member written as undefined", () => {
+	expect(keptApart('{"a":"\\"constructor\\":undefined","constructor":undefined}')).toEqual({
+		a: '"constructor":undefined',
 	});
 });

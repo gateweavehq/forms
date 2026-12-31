@@ -550,6 +550,16 @@ function shuffled<Entry>(list: Entry[]): Entry[] {
 }
 
 /**
+ * One stored row of answers kept apart. A question whose id is `constructor` and was left open was
+ * once written as `"constructor":undefined`, which is not JSON; such a member is left out. Inside a
+ * string a quote is escaped, so the pattern cannot match an answer's text.
+ */
+export function keptApart(text: string): Record<string, unknown> {
+	const readable = text.replace(/"constructor":undefined,?/g, "").replace(/,\}$/, "}");
+	return JSON.parse(readable) as Record<string, unknown>;
+}
+
+/**
  * The answers a form keeps apart, with the questions they answer, for its owner.
  *
  * The owner sees responses arrive with their times, so a list that grew in step with them
@@ -586,6 +596,6 @@ export async function loadDetached(db: Database, row: FormRow): Promise<Detached
 	return {
 		state: "shown",
 		questions: [...questions.values()],
-		rows: shuffled(rows).map(({ answers }) => JSON.parse(answers) as Record<string, unknown>),
+		rows: shuffled(rows).map(({ answers }) => keptApart(answers)),
 	};
 }

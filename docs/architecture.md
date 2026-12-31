@@ -461,7 +461,8 @@ things stand in the way of a flood, and a third is planned:
 - `response_save`: one row per marked answer save, while its response is open: the response,
   question, item and random mark, with a flag that is true only inside the batch applying it.
   It is how a retry is known after another device's save replaced the answer since. No answer,
-  no time, nothing about the person or device.
+  no time, nothing about the person or device. A response keeps its newest 32 marks; a save
+  takes the older ones away as it writes.
 - `detached_answer`: a random key, the form id, the answers, and while the form is open the
   random mark of the send that stored the row (see below). The mark names no response and is
   dropped when the form closes or with the row.
@@ -588,7 +589,8 @@ Exports and results read the answers themselves.
 A definition is stored as one row and may weigh at most 1 MB (D1 takes no row above 2 MB); a
 larger one is refused before anything is stored. One nested more than 32 levels deep is
 refused before its shape is read. A question's id may not be one of the export's own column
-names (`response`, `device`, `started`, `completed`, `active_seconds`), nor an item's id.
+names (`response`, `device`, `started`, `completed`, `active_seconds`), nor an item's id. No id
+may be a name every object already has a property for, such as `constructor` or `prototype`.
 
 "Deleted" means removed from the database as it is now. D1 keeps 30 days of history (Time
 Travel), from which whoever runs the deployment can restore the database as it was. The app

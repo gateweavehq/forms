@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import type { Option, Question } from "./definition";
+import { ownEntry } from "./own";
 import {
 	array,
 	email,
@@ -58,7 +59,9 @@ export function getAnswer(
 	question: string,
 	item?: string,
 ): Answer | undefined {
-	return item === undefined ? answers.questions[question] : answers.items[item]?.[question];
+	return item === undefined
+		? ownEntry(answers.questions, question)
+		: ownEntry(ownEntry(answers.items, item), question);
 }
 
 /** The answers with one of them set. The original is left as it was. */

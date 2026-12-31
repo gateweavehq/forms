@@ -5,7 +5,7 @@
  */
 import { activeMsOf, answerColumns, type ResponseRecord, reached } from "@gateweave/forms-results";
 import type { AnswerValue } from "@gateweave/forms-schema";
-import { emptyAnswers, type ResponseAnswers, withAnswer } from "@gateweave/forms-schema";
+import { emptyAnswers, ownEntry, type ResponseAnswers, withAnswer } from "@gateweave/forms-schema";
 import { type CallToolResult, createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { and, asc, count, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -122,8 +122,8 @@ async function answersPage(
 				activeSeconds: Math.round(activeMsOf(record) / 1000),
 				answers: columns.flatMap((column) => {
 					const given = column.itemId
-						? record.answers.items[column.itemId]?.[column.questionId]
-						: record.answers.questions[column.questionId];
+						? ownEntry(ownEntry(record.answers.items, column.itemId), column.questionId)
+						: ownEntry(record.answers.questions, column.questionId);
 					return given?.value === null || given?.value === undefined
 						? []
 						: [{ column: column.name, question: column.label, answer: column.read(given.value) }];

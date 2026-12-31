@@ -8,6 +8,7 @@ import {
 	isGrid,
 	isRanking,
 	mergeItem,
+	ownEntry,
 	type Question,
 } from "@gateweave/forms-schema";
 
@@ -35,7 +36,9 @@ export function answerText(
 
 	if (isChoice(value)) return withText(optionLabel(value.option), value.text);
 	if (isChoices(value)) {
-		return value.options.map((id) => withText(optionLabel(id), value.texts?.[id])).join(", ");
+		return value.options
+			.map((id) => withText(optionLabel(id), ownEntry(value.texts, id)))
+			.join(", ");
 	}
 	if (isRanking(value)) {
 		return value.order.map((id, index) => `${index + 1}. ${optionLabel(id)}`).join(", ");
@@ -43,18 +46,18 @@ export function answerText(
 	if (isGrid(value)) {
 		if (question.type !== "grid") return undefined;
 		return question.rows
-			.filter((row) => value.rows[row.id] !== undefined)
+			.filter((row) => ownEntry(value.rows, row.id) !== undefined)
 			.map((row) => {
-				const column = question.columns.find((one) => one.id === value.rows[row.id]);
-				return `${row.label}: ${column?.label ?? value.rows[row.id]}`;
+				const column = question.columns.find((one) => one.id === ownEntry(value.rows, row.id));
+				return `${row.label}: ${column?.label ?? ownEntry(value.rows, row.id)}`;
 			})
 			.join("; ");
 	}
 	if (isFields(value)) {
 		if (question.type !== "fields") return undefined;
 		return question.fields
-			.filter((field) => value.fields[field.id]?.trim())
-			.map((field) => `${field.label}: ${value.fields[field.id]?.trim()}`)
+			.filter((field) => ownEntry(value.fields, field.id)?.trim())
+			.map((field) => `${field.label}: ${ownEntry(value.fields, field.id)?.trim()}`)
 			.join("; ");
 	}
 	return undefined;

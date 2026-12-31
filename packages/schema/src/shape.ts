@@ -274,8 +274,31 @@ export const variant = <K extends string, T extends v.VariantOptions<K>>(key: K,
 	);
 };
 
+/**
+ * Valibot leaves these keys out of a record. A form saved before ids refused them can have one as
+ * an id, so they pass under a mark no id can hold, and what was answered is kept.
+ */
+const SKIPPED = ["constructor", "prototype"];
+const renameKeys = (rename: (key: string) => string) => (input: unknown) =>
+	typeof input === "object" && input !== null && !Array.isArray(input)
+		? Object.fromEntries(Object.entries(input).map(([key, value]) => [rename(key), value]))
+		: input;
+const mark = (key: string) => (SKIPPED.includes(key) ? `${key} ` : key);
+const unmark = (key: string) => (SKIPPED.includes(key.slice(0, -1)) ? key.slice(0, -1) : key);
+
 export const record = <T extends v.GenericSchema>(value: T) =>
-	noArray(v.record(string(), value, expected("record")), "record");
+	noArray(
+		v.pipe(
+			v.unknown(),
+			v.transform(renameKeys(mark)),
+			v.record(string(), value, expected("record")),
+			v.transform(renameKeys(unmark)),
+		) as unknown as v.GenericSchema<
+			Record<string, v.InferInput<T>>,
+			Record<string, v.InferOutput<T>>
+		>,
+		"record",
+	);
 
 export const union = <T extends v.UnionOptions>(options: T) => v.union(options, INVALID_INPUT);
 

@@ -3,6 +3,7 @@ import {
 	type Definition,
 	detachedQuestions,
 	detachedQuestionsShown,
+	ownEntry,
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -215,7 +216,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 
 	const values: Record<string, AnswerValue | null> = {};
 	for (const question of detachedQuestions(definition)) {
-		const checked = fromDraft(question, drafts[question.id] ?? toDraft(null));
+		const checked = fromDraft(question, ownEntry(drafts, question.id) ?? toDraft(null));
 		values[question.id] = checked.ok ? checked.value : null;
 	}
 	const shown = detachedQuestionsShown(definition, values);
@@ -225,7 +226,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 		const found: Record<string, string> = {};
 		const answers: Record<string, AnswerValue> = {};
 		for (const question of shown) {
-			const checked = fromDraft(question, drafts[question.id] ?? toDraft(null));
+			const checked = fromDraft(question, ownEntry(drafts, question.id) ?? toDraft(null));
 			if (!checked.ok) found[question.id] = checked.problem;
 			else if (checked.value !== null) answers[question.id] = checked.value;
 		}
@@ -276,7 +277,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 			{shown.map((question) => {
 				const labelId = `${id}-${question.id}`;
 				const problemId = `${id}-${question.id}-problem`;
-				const problem = problems[question.id];
+				const problem = ownEntry(problems, question.id);
 				return (
 					<div key={question.id} className="flex flex-col gap-2">
 						<p id={labelId} className="text-base font-medium">
@@ -287,7 +288,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 						)}
 						<QuestionInput
 							question={question}
-							draft={drafts[question.id] ?? toDraft(null)}
+							draft={ownEntry(drafts, question.id) ?? toDraft(null)}
 							onDraft={(draft) => {
 								setDrafts((current) => ({ ...current, [question.id]: draft }));
 								setProblems(({ [question.id]: _fixed, ...rest }) => rest);

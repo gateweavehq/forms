@@ -8,6 +8,7 @@ import {
 	isGrid,
 	isRanking,
 	mergeItem,
+	ownEntry,
 	type Question,
 } from "@gateweave/forms-schema";
 import { type ResponseRecord, reached } from "./records";
@@ -26,7 +27,7 @@ export function inWords(question: Question, value: AnswerValue): string {
 		return value.options
 			.map((id) => {
 				const label = "options" in question ? labelOf(question.options, id) : id;
-				const text = value.texts?.[id];
+				const text = ownEntry(value.texts, id);
 				return text ? `${label}: ${text}` : label;
 			})
 			.join("; ");
@@ -98,7 +99,7 @@ export function responseLines(definition: Definition, given: ResponseRecord): Re
 	return definition.sections.flatMap((section) => {
 		if (section.type === "questions") {
 			const lines = section.questions.flatMap((question) =>
-				line(question, question.label, record.answers.questions[question.id]),
+				line(question, question.label, ownEntry(record.answers.questions, question.id)),
 			);
 			return lines.length > 0 ? [{ title: section.title, lines }] : [];
 		}
@@ -108,7 +109,7 @@ export function responseLines(definition: Definition, given: ResponseRecord): Re
 					line(
 						question,
 						mergeItem(question.label, item),
-						record.answers.items[item.id]?.[question.id],
+						ownEntry(ownEntry(record.answers.items, item.id), question.id),
 					),
 				),
 			);

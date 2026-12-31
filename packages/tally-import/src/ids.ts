@@ -1,3 +1,5 @@
+import { TAKEN_IDS } from "@gateweave/forms-schema";
+
 /** A code that leads a label, as research instruments write them: "C01: …", "B2. …". */
 const CODE = /^([A-Za-z]{1,4}\d{1,4})\s*[:.)]\s+\S/;
 
@@ -35,7 +37,7 @@ export class Ids {
 
 	/** `reserved` are ids this scope may not hand out, as if they were taken already. */
 	constructor(reserved: Iterable<string> = []) {
-		this.#used = new Set(reserved);
+		this.#used = new Set([...TAKEN_IDS, ...reserved]);
 	}
 
 	/** An id for this label, or for `fallback` when the label has no letters or digits. */

@@ -9,6 +9,7 @@ import {
 	type EmbedContext,
 	isAnswered,
 	isChoices,
+	ownEntry,
 	placesOf,
 	type Question,
 	reachedAnswers,
@@ -386,12 +387,17 @@ export async function saveProgress(
 			WHERE response_id = ?1 AND question_id = ?2 AND item_id = ?3 AND save_id IS ?4 AND pending = 1`,
 		params: [row.id, checked.questionId, checked.itemId, mark],
 	};
+	// Every save adds a mark, so only the newest of a response are kept, in the same write.
+	const prune: Statement = {
+		sql: `DELETE FROM response_save WHERE response_id = ?1 AND pending = 0 AND rowid NOT IN
+			(SELECT rowid FROM response_save WHERE response_id = ?1 ORDER BY rowid DESC LIMIT ?2)`,
+		params: [row.id, KEPT_MARKS],
+	};
 	// Together or not at all: an answer without its place would resume one step behind. The
-	// place is next to last, before the mark is cleared, and its count is what says the response
-	// was still open and this save was not already applied.
-	const placed = (await runBatch(db, [begin, ...taken, upsert, ...takenBack, place, finish])).at(
-		-2,
-	);
+	// place comes before the mark is cleared and old marks go, and its count is what says the
+	// response was still open and this save was not already applied.
+	const batch = [begin, ...taken, upsert, ...takenBack, place, finish, prune];
+	const placed = (await runBatch(db, batch)).at(-3);
 	if (placed === 0) {
 		const applied =
 			mark === null
@@ -411,6 +417,12 @@ export async function saveProgress(
 		if (!applied) throw new Refusal(409, "This response is complete.");
 	}
 }
+
+/**
+ * How many save marks a response keeps. A page sends one save at a time and sends only that one
+ * again, so each open page or device needs one; this leaves room for many of them.
+ */
+const KEPT_MARKS = 32;
 
 /** For each definition, the ids of the questions some other question's rule looks at. */
 const ruled = new WeakMap<Definition, Set<string>>();
@@ -580,7 +592,7 @@ export async function saveDetached(
 	const shown = detachedQuestionsShown(form.definition, values);
 	const kept: Record<string, AnswerValue> = {};
 	for (const question of shown) {
-		const value = values[question.id];
+		const value = ownEntry(values, question.id);
 		if (isAnswered(value)) kept[question.id] = value;
 	}
 	if (Object.keys(kept).length === 0) throw new Refusal(400, "There is nothing to store.");
