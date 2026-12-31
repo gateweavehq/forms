@@ -8,7 +8,7 @@ const helper = resolve(import.meta.dirname, "../scripts/demo-secrets.mjs");
 function check(secretNames: string[] | null) {
 	const source = `import { checkDemoSecrets } from ${JSON.stringify(pathToFileURL(helper).href)};
 try {
-	checkDemoSecrets(${JSON.stringify(secretNames)}, (message) => console.warn(message));
+	checkDemoSecrets(${JSON.stringify(secretNames)});
 } catch (error) {
 	console.error(error instanceof Error ? error.message : String(error));
 	process.exit(1);
@@ -25,12 +25,12 @@ describe("the demo deploy's secret check", () => {
 		expect(first.stderr).toBe("");
 	});
 
-	it("warns, but does not stop a deploy, while an existing demo cannot yet pass people", () => {
+	it("stops a deploy of an existing demo that has neither Turnstile secret", () => {
 		const result = check(["BETTER_AUTH_SECRET"]);
-		expect(result.status).toBe(0);
-		expect(result.stderr).toContain("TURNSTILE_SITE_KEY");
-		expect(result.stderr).toContain("TURNSTILE_SECRET_KEY");
-		expect(result.stderr).toContain("Start fails closed");
+		expect(result.status).toBe(1);
+		expect(result.stderr).toBe(
+			"The demo Worker lacks TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY; set both, then deploy again.\n",
+		);
 	});
 
 	it.each(["TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"])(
@@ -39,7 +39,7 @@ describe("the demo deploy's secret check", () => {
 			const result = check(["BETTER_AUTH_SECRET", present]);
 			expect(result.status).toBe(1);
 			expect(result.stderr).toBe(
-				`The demo Worker has ${present} but not ${present === "TURNSTILE_SITE_KEY" ? "TURNSTILE_SECRET_KEY" : "TURNSTILE_SITE_KEY"}; set both Turnstile secrets or neither.\n`,
+				`The demo Worker has ${present} but not ${present === "TURNSTILE_SITE_KEY" ? "TURNSTILE_SECRET_KEY" : "TURNSTILE_SITE_KEY"}; set both Turnstile secrets.\n`,
 			);
 		},
 	);
