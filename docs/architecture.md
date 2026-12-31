@@ -406,7 +406,8 @@ made-up responses with the working written beside them.
 - **The wide export** has one row per response and one column per thing asked, an item's
   questions under `<item>.<question>`; the codebook says what each column and value means. A
   cell that begins with `=`, `+`, `-` or `@` gets a leading apostrophe: answers are typed by
-  strangers, and a spreadsheet would run them for the person who opens the file.
+  strangers, and a spreadsheet would run them for the person who opens the file. So does such a
+  character right after a `;` or a tab, and a cell that holds either is quoted.
 - **What is kept apart** has its own page and its own export, and never appears beside a
   response. Both answer only once the form is **closed** and holds **at least five** such rows,
   and give them in an order drawn anew on every read; before that the page says why, and how
