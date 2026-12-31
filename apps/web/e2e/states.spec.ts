@@ -114,6 +114,8 @@ test("says a new definition was saved, and takes another", async ({ page }, info
 	const id = slug("replace", info.project.name);
 	await openForm(page, id);
 	await page.goto(`/forms/${id}/settings`);
+	// Text typed before the page's script runs is lost, and this button waits for the script.
+	await expect(page.getByRole("button", { name: "Issue or rotate private link" })).toBeEnabled();
 	const next = { ...shortFeedback(id), title: "A newer made-up feedback" };
 	await page.getByLabel("Or paste it").fill(JSON.stringify(next));
 	await page.getByRole("button", { name: "Check it" }).click();
