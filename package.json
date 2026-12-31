@@ -23,7 +23,7 @@
 		"test:bun": "bun run --filter '@gateweave/*' test:bun && node scripts/run-standalone.mjs bun",
 		"test:e2e": "bun run --cwd apps/web test:e2e",
 		"import:tally": "INIT_CWD=$PWD bun run --cwd packages/tally-import import",
-		"check": "biome check && node scripts/shared-parts.mjs",
+		"check": "biome check && node scripts/shared-parts.mjs && node scripts/check-kept-promises.mjs --root .",
 		"format": "biome check --write",
 		"verify": "bun run check && bun run typecheck && bun run test && bun run test:bun && bun run build",
 		"audit:dependencies": "node scripts/check-dependency-audit.mjs"
