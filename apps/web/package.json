@@ -26,17 +26,20 @@
 		"@gateweave/forms-results": "workspace:*",
 		"@gateweave/forms-schema": "workspace:*",
 		"@gateweave/forms-tally-import": "workspace:*",
+		"@modelcontextprotocol/server": "2.6.0",
 		"@tanstack/react-router": "1.172.1",
 		"@tanstack/react-start": "1.170.3",
 		"better-auth": "1.7.32",
 		"drizzle-orm": "catalog:",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
-		"valibot": "catalog:"
+		"valibot": "catalog:",
+		"zod": "catalog:"
 	},
 	"devDependencies": {
 		"@axe-core/playwright": "4.14.1",
 		"@cloudflare/vite-plugin": "1.72.4",
+		"@modelcontextprotocol/client": "2.6.0",
 		"@playwright/test": "1.66.1",
 		"@tailwindcss/vite": "4.3.5",
 		"@tanstack/router-cli": "1.168.4",

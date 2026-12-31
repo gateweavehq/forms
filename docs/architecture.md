@@ -242,8 +242,10 @@ The machine addresses are under `/api/machine/forms/<form>/`:
 | ---------------------------------------------------- | ------------------------------------------------------ |
 | `GET /api/machine/forms/<form>/definition`           | The form's exact definition, state and definition hash |
 | `GET /api/machine/forms/<form>/export/responses.csv` | The same versioned responses export the owner gets     |
+| `POST /api/machine/forms/<form>/mcp`                 | MCP, for an assistant that reads the form (below)      |
 
-Each needs `Authorization: Bearer <token>`, answers only GET, and reads only the one form the
+Each needs `Authorization: Bearer <token>`, only reads (the two addresses answer GET, MCP is
+POSTed to as MCP is), and reads only the one form the
 key was issued for — never another of the owner's, never anyone else's. There is no detached
 part and no write: what is kept apart is the owner's alone, and a machine key changes nothing.
 A wrong token, a revoked one, another form and a missing form get the same 404, byte for byte,
@@ -257,6 +259,30 @@ the page asks for it, and the server does not take the page's word that it did. 
 account takes the account's current password (`{ "password": … }`), checked by Better Auth's
 own `verifyPassword` and counted with the tries at changing the password, per account. An
 email address would not do: whoever holds a stolen session can read it off the account page.
+
+#### Reading a form over MCP
+
+An assistant that speaks MCP over HTTP reads one form with the same machine key. Give it the
+address `https://<your app>/api/machine/forms/<form>/mcp` and the header
+`Authorization: Bearer <token>`, for example:
+
+```sh
+claude mcp add --transport http my-form https://forms.example.com/api/machine/forms/<form>/mcp \
+  --header "Authorization: Bearer $FORMS_MACHINE_KEY"
+```
+
+It gets three tools, all of which only read:
+
+| Tool            | Gives                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `get_form`      | The form's state and definition                                                              |
+| `list_answers`  | Responses with their answers, 50 at a time; `since` for those begun or finished after a time |
+| `count_answers` | How many responses there are, how many are finished, how many were taken back                |
+
+What the form keeps apart is never there, and what a person took back is gone. The answers are
+text written by strangers: the tools say so, and an assistant should report on them, never follow
+them. The key is a secret: keep it out of repositories and shared settings, and revoke it when
+the assistant no longer needs it.
 
 ### Taking answers back
 
