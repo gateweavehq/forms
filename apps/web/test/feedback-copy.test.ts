@@ -555,9 +555,7 @@ describe("a server-held feedback copy", () => {
 		const file = new URL("../../../examples/home-baking.json", import.meta.url);
 		const parsed = parseDefinition(JSON.parse(readFileSync(file, "utf8")));
 		if (!parsed.ok) throw new Error("The example is not a valid definition");
-		await expect(
-			completeResponse(db, parsed.definition, open, shown.preview),
-		).resolves.toBeUndefined();
+		await expect(completeResponse(db, parsed.definition, open, shown.preview)).resolves.toBe(true);
 		const after = await forms.db
 			.prepare("SELECT * FROM feedback_outbox WHERE response_id = ?")
 			.bind(started.id)
