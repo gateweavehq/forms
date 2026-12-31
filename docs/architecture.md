@@ -180,7 +180,7 @@ refuses a build carrying the development switch itself.
 | ------------------------------------------- | ------------------------------------------------------------------ |
 | `GET /api/forms/<form>/entry`               | Returns the definition, version and state for [entry](#form-entry) |
 | `GET /api/forms/<form>/disclosures`         | Returns the consent and storage details for a version              |
-| `POST /api/forms/<form>/responses`          | Starts a response. Returns its id and secret once                  |
+| `POST /api/forms/<form>/responses`          | Starts a response. Returns its id and secret; `X-Start` marks one  |
 | `POST /api/forms/<form>/detached`           | Stores the answers a form keeps apart                              |
 | `GET /api/responses/<id>`                   | Returns the saved answers, position and completion status          |
 | `GET /api/responses/<id>/disclosures`       | Returns the disclosures for the version this response began under  |
@@ -190,6 +190,11 @@ refuses a build carrying the development switch itself.
 | `DELETE /api/responses/<id>`                | Withdraws the response and its answers                             |
 | `GET /api/auth/*`                           | Handles account and session requests                               |
 | `POST /api/auth/*`                          | Handles account actions including sign-in and sign-out             |
+
+The page marks each form it opened with 16 random bytes in the `X-Start` header. The id and the
+secret of a marked start are worked out from that mark, so the same start sent again, after a lost
+reply or twice at once, is answered with the first response. Nothing new is stored; the mark is as
+secret as the secret. A start without a mark makes a random id and secret.
 
 All requests under `/api/responses` need `Authorization: Bearer <secret>`. A wrong secret and an
 unknown id get the same 404. The respondent API checks JSON bodies with Valibot and limits them to

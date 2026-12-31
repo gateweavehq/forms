@@ -28,6 +28,7 @@ import { consentAddress } from "./your-answers";
 export function EndPage({
 	definition,
 	askDetached,
+	finishedElsewhere = false,
 	children,
 	footer,
 	version,
@@ -39,6 +40,8 @@ export function EndPage({
 	definition: Definition;
 	/** Whether the person finished just now, in this page. */
 	askDetached: boolean;
+	/** Whether it turned out to have been finished in another tab or on another device. */
+	finishedElsewhere?: boolean;
 	/** What follows the thanks and the detached questions: the person's own answers to look over. */
 	children?: ReactNode;
 	/** What closes the page, under everything a person can still do about their answers. */
@@ -71,6 +74,7 @@ export function EndPage({
 			) : (
 				<p>{strings.end.body}</p>
 			)}
+			{finishedElsewhere && <p>{strings.end.finishedElsewhere}</p>}
 			{hasDetached && <DetachedForm definition={definition} version={version} />}
 			{children}
 			<TakeBack

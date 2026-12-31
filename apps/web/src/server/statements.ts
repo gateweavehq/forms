@@ -411,7 +411,8 @@ export function startStatements(
 				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?14 WHERE ${entryGuard(8, "?3")}
 				AND (?16 IS NULL OR (EXISTS (SELECT 1 FROM form WHERE id = ?2 AND definition_hash = ?3)
 				AND EXISTS (SELECT 1 FROM definition WHERE hash = ?3
-				AND json_extract(json, ?15) = ?16)))`,
+				AND json_extract(json, ?15) = ?16)))
+				ON CONFLICT (id) DO NOTHING`,
 			params: [
 				start.id,
 				start.formId,

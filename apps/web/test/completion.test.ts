@@ -248,3 +248,15 @@ describe("a response whose answers were changed on the way", () => {
 		expect(late.status).toBe(409);
 	});
 });
+
+describe("finishing a response that is finished", () => {
+	it("says that it already was, so that the page does not ask again for what is kept apart", async () => {
+		const started = await start();
+		// Whatever the form requires is left out of this: the response is closed by hand.
+		await forms.db
+			.prepare("UPDATE response SET completed_at = 1 WHERE id = ?")
+			.bind(started.id)
+			.run();
+		expect(await (await complete(started)).json()).toMatchObject({ already: true });
+	});
+});

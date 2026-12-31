@@ -6,7 +6,13 @@ import {
 } from "@gateweave/forms-schema";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
-import { loadResponse, RequestFailed, type ReviewedEntry, startResponse } from "#/lib/client";
+import {
+	loadResponse,
+	RequestFailed,
+	type ReviewedEntry,
+	saveMark,
+	startResponse,
+} from "#/lib/client";
 import { cn } from "#/lib/cn";
 import { deviceClass } from "#/lib/device";
 import {
@@ -115,6 +121,8 @@ export function StartPage({
 		);
 	}, [definition.id]);
 
+	const startMark = useRef<string | undefined>(undefined);
+
 	const open = (response: SavedResponse) => {
 		if (window.location.origin === respondentOrigin) {
 			window.location.assign(
@@ -146,6 +154,9 @@ export function StartPage({
 		}
 		setStarting(true);
 		frozen.current = true;
+		// One mark for this opened form, kept until a start is answered: the same press sent
+		// again gets the same response.
+		startMark.current ??= saveMark();
 		setProblem(undefined);
 		try {
 			const started = await startResponse(
@@ -157,7 +168,10 @@ export function StartPage({
 				window.location.origin === respondentOrigin && embedVersion
 					? { version: embedVersion, context }
 					: undefined,
+				startMark.current,
 			);
+			// The next press, on a page the browser brought back, is another start.
+			startMark.current = undefined;
 			rememberResponse(definition.id, started);
 			await open(started);
 		} catch (error) {

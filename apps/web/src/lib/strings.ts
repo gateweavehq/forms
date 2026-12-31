@@ -733,6 +733,7 @@ export const strings = {
 	end: {
 		title: "Thank you",
 		body: "Your answers are saved. You can close this page.",
+		finishedElsewhere: "This response was already finished in another tab or on another device.",
 		finishFailed: "The form could not be finished. Check your connection and try again.",
 		/** Finishing was refused for a question with no answer: the page shows its card. */
 		finishMissing: (question: string | undefined) =>
