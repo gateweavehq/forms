@@ -17,11 +17,12 @@ Node.js 26 (`.node-version`) and Bun 1.5. Run from the repository root.
 | `bun run dev:setup` | Create or migrate the local D1, write `.dev.vars`            |
 | `bun run dev`       | Run on http://localhost:4770                                 |
 | `bun run check`     | Lint and shared-copy check; `bun run format` fixes           |
+| `bun run lint`      | Oxlint with types: promises nobody waits for                 |
 | `bun run typecheck` | Type-check every package                                     |
 | `bun run test`      | Unit, Worker and script tests                                |
 | `bun run test:e2e`  | Build, then browser tests on port 4771                       |
 | `bun run build`     | Production build                                             |
-| `bun run verify`    | check, typecheck, test, test:bun, build                      |
+| `bun run verify`    | check, lint, typecheck, test, test:bun, build                |
 | `bun run deploy`    | Build, check, migrate D1 and deploy (`docs/self-hosting.md`) |
 
 One package: `bun run --cwd packages/schema test`. Run `bun run verify` and `bun run test:e2e`

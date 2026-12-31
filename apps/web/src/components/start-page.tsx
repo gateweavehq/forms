@@ -196,7 +196,7 @@ export function StartPage({
 				ref={surface}
 				className="mx-auto flex min-h-svh w-full max-w-xl flex-col px-2 pt-2 sm:px-6 sm:py-10"
 			>
-				<form className="flex flex-1 flex-col" onSubmit={start} noValidate>
+				<form className="flex flex-1 flex-col" onSubmit={(event) => void start(event)} noValidate>
 					{/* A page with little on it stands in the middle of a phone, not in its top corner. */}
 					<div className="my-auto flex flex-col gap-5 rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:my-0 sm:gap-6 sm:p-8">
 						<h1 className="text-3xl font-semibold tracking-tight text-balance break-words">

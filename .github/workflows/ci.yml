@@ -83,6 +83,10 @@ jobs:
         run: bun run audit:dependencies
       - name: Lint and format
         run: bun run check
+      # Oxlint with types, for what Biome does not check here: a promise nobody waits for.
+      - name: Find unheard promises
+        if: needs.changes.outputs.code == 'true'
+        run: bun run lint
       - name: Typecheck
         if: needs.changes.outputs.code == 'true'
         run: bun run typecheck

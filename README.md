@@ -146,14 +146,14 @@ as stored apart. Only import forms you have the right to use.
 
 ## Commands
 
-| Command                | Purpose                                                          |
-| ---------------------- | ---------------------------------------------------------------- |
-| `bun run dev`          | Run the app on http://localhost:4770 (Worker and D1 run locally) |
-| `bun run dev:setup`    | Create or migrate the local D1 database                          |
-| `bun run verify`       | Everything a change has to pass: check, typecheck, test, build   |
-| `bun run test:e2e`     | Build, then run the browser tests (Playwright) on port 4771      |
-| `bun run import:tally` | Turn a Tally form's page data into a definition                  |
-| `bun run format`       | Fix formatting and lint findings (Biome)                         |
+| Command                | Purpose                                                              |
+| ---------------------- | -------------------------------------------------------------------- |
+| `bun run dev`          | Run the app on http://localhost:4770 (Worker and D1 run locally)     |
+| `bun run dev:setup`    | Create or migrate the local D1 database                              |
+| `bun run verify`       | Everything a change has to pass: check, lint, typecheck, test, build |
+| `bun run test:e2e`     | Build, then run the browser tests (Playwright) on port 4771          |
+| `bun run import:tally` | Turn a Tally form's page data into a definition                      |
+| `bun run format`       | Fix formatting and lint findings (Biome)                             |
 
 ## Repository
 

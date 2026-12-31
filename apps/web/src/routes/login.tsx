@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import * as v from "valibot";
 import { LiveButton } from "#/components/live-button";
-import { authClient } from "#/lib/auth-client";
+import { answered, authClient } from "#/lib/auth-client";
 import { getDemoMode } from "#/lib/demo";
 import { safeRedirect } from "#/lib/redirect";
 import { optionalOrDropped } from "#/lib/results";
@@ -60,9 +60,11 @@ function LoginPage() {
 		const password = String(form.get("password"));
 		setPending(true);
 		setError(undefined);
-		const result = signingIn
-			? await authClient.signIn.email({ email, password })
-			: await authClient.signUp.email({ email, password, name: String(form.get("name")) });
+		const result = await answered(
+			signingIn
+				? authClient.signIn.email({ email, password })
+				: authClient.signUp.email({ email, password, name: String(form.get("name")) }),
+		);
 		setPending(false);
 		if (result.error) {
 			setError(refusal(result.error));
@@ -85,7 +87,7 @@ function LoginPage() {
 					{demo ? strings.auth.demoClosedNote : strings.auth.closedNote}
 				</p>
 			)}
-			<form onSubmit={onSubmit} className="flex flex-col gap-4">
+			<form onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
 				{!signingIn && (
 					<label className="flex flex-col gap-1.5 font-medium">
 						{strings.auth.name}
