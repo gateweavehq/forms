@@ -727,7 +727,7 @@ describe("the exports", () => {
 	it("gives a codebook with a row for each column", async () => {
 		const text = await (await exported("codebook")).text();
 		expect(text).toContain(
-			"light,light,,single_choice,How much light does your home get?,bright = A lot; some = Some; dim = Very little",
+			'light,light,,single_choice,How much light does your home get?,"bright = A lot; some = Some; dim = Very little"',
 		);
 		expect(text).toContain(
 			"fern.why,why,fern,short_text,Why did you give up on the Fern?,The text",

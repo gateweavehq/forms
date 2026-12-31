@@ -94,7 +94,8 @@ double-click reads them right. In R, `readr::read_csv("responses.csv")` skips th
 base R use `read.csv("responses.csv", fileEncoding = "UTF-8-BOM")`. In Python,
 `pandas.read_csv("responses.csv", encoding="utf-8-sig")`. A cell that begins with `=`, `+`,
 `-` or `@` has an apostrophe put before it, so that a spreadsheet does not run an answer as a
-formula: strip a leading `'` from text columns if your analysis needs the text as typed.
+formula. The same is done where one of those follows a `;` or a tab, for spreadsheets that
+separate by them. If your analysis needs the text as typed, strip that `'` from text columns.
 
 Besides its public link, a form can be reached in three more ways, each one off until you
 turn it on:

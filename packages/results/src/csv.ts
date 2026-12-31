@@ -20,11 +20,18 @@ type Cell = string | number;
  */
 const FORMULA_START = /^[=+\-@\t\r]/;
 
+/**
+ * A spreadsheet that separates by semicolon or tab splits a line there even inside quotes, unless
+ * the quote comes first. What follows such a mark is then the start of a cell too.
+ */
+const FORMULA_AFTER_SEPARATOR = /(?<=[;\t])(?=[=+\-@])/g;
+
 /** One cell as CSV. Text that a spreadsheet would run is given a leading apostrophe. */
 function cell(value: Cell): string {
 	if (typeof value === "number") return String(value);
-	const safe = FORMULA_START.test(value) ? `'${value}` : value;
-	return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+	const started = FORMULA_START.test(value) ? `'${value}` : value;
+	const safe = started.replace(FORMULA_AFTER_SEPARATOR, "'");
+	return /[",;\t\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
 /** Rows as CSV text: RFC 4180, with a header, CRLF line ends and one at the end. */

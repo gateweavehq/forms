@@ -34,7 +34,25 @@ describe("CSV", () => {
 	it("does so when the formula hides behind a tab or a carriage return", () => {
 		// Some spreadsheets drop those two from the start of a cell and then read what follows.
 		// The carriage return also has to be quoted, like any line break in a cell.
-		expect(toCsv(["a"], [["\t=1+1"], ["\r=1+1"]])).toBe("a\r\n'\t=1+1\r\n\"'\r=1+1\"\r\n");
+		expect(toCsv(["a"], [["\t=1+1"], ["\r=1+1"]])).toBe('a\r\n"\'\t\'=1+1"\r\n"\'\r=1+1"\r\n');
+	});
+
+	it("keeps an answer with a semicolon or a tab in one quoted cell", () => {
+		expect(toCsv(["a"], [["one; two"], ["one\ttwo"]])).toBe('a\r\n"one; two"\r\n"one\ttwo"\r\n');
+	});
+
+	it("guards a formula that would start a cell where the text is split there", () => {
+		// A spreadsheet that separates by semicolon or tab does not honour a quote in the middle
+		// of its line, so the quotes alone would still leave `=1+1` at the start of a cell.
+		expect(toCsv(["a"], [["x;=1+1"], ["x\t@y;-1;+1"]])).toBe(
+			"a\r\n\"x;'=1+1\"\r\n\"x\t'@y;'-1;'+1\"\r\n",
+		);
+	});
+
+	it("leaves an ordinary answer as it was typed", () => {
+		expect(toCsv(["a"], [["Too hard - I stopped at 2+2 = 4"]])).toBe(
+			"a\r\nToo hard - I stopped at 2+2 = 4\r\n",
+		);
 	});
 
 	it("names its own columns by the ids no question may have", () => {
@@ -114,10 +132,10 @@ describe("the codebook", () => {
 
 	it("says what each column's values mean", () => {
 		expect(rows).toContain(
-			"plays,plays,,single_choice,How often do you play?,weekly = Most weeks; monthly = About once a month; rarely = Rarely",
+			'plays,plays,,single_choice,How often do you play?,"weekly = Most weeks; monthly = About once a month; rarely = Rarely"',
 		);
 		expect(rows).toContain(
-			"likes.party,likes,,multiple_choice,Which kinds do you like? [Party],1 = chosen; 0 = not chosen",
+			'likes.party,likes,,multiple_choice,Which kinds do you like? [Party],"1 = chosen; 0 = not chosen"',
 		);
 		expect(rows).toContain(
 			"go.why-not,why-not,go,short_text,Why have you never played Go?,The text",
