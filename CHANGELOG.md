@@ -45,7 +45,6 @@ Forms with many answers stay fast, a page left open no longer overwrites newer w
 - Three migrations: two for the new table `cron_run`, one adds an index to `response`. They only add. There is no new
   variable, secret or binding.
 - The next deploy adds one cron a day, at 03:00 UTC. It counts against the cron limit of your Cloudflare account.
-- `GET /health/jobs` answers 503 until the first cron after the upgrade.
 - A definition that uses an id such as `constructor` or `prototype` is refused when it is brought in. Forms that already
   have one keep working.
 - Importing a Tally form again can give new ids to labels with ı, đ, ß, ø or ł. ([#101](https://github.com/gateweavehq/forms/pull/101))
