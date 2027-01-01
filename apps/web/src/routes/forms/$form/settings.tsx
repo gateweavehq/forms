@@ -1,5 +1,5 @@
 import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import * as v from "valibot";
 import { storedAddress } from "#/components/about-form";
 import { LiveButton } from "#/components/live-button";
@@ -44,9 +44,16 @@ function ControllerForm({
 	const router = useRouter();
 	const [saving, setSaving] = useState(false);
 	const [failure, setFailure] = useState<string>();
+	const fields = useRef<HTMLFormElement>(null);
+
+	// The fields show what is stored, such as a new definition's own line. They are reset rather
+	// than made anew, which would drop the focus and keep "Saved" from being read.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a change of what is stored is the cue
+	useEffect(() => fields.current?.reset(), [controller?.name, controller?.contact]);
 
 	const save = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
+		if (saving) return;
 		const data = new FormData(event.currentTarget);
 		setSaving(true);
 		setFailure(undefined);
@@ -66,7 +73,7 @@ function ControllerForm({
 	};
 
 	return (
-		<form onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
+		<form ref={fields} onSubmit={(event) => void save(event)} className="flex flex-col gap-3">
 			<label className="flex flex-col gap-1.5 font-medium">
 				{t.controllerName}
 				<input
@@ -93,12 +100,17 @@ function ControllerForm({
 					{failure}
 				</p>
 			)}
-			{saved && (
-				<p role="status" className="font-medium">
-					{t.controllerSaved}
-				</p>
-			)}
-			<LiveButton type="submit" variant="outline" className="self-start" disabled={saving}>
+			{/* Always there, so that its words are read when they come. */}
+			<p role="status" className={saved ? "font-medium" : "sr-only"}>
+				{saved && t.controllerSaved}
+			</p>
+			{/* Not `disabled` while saving, which would drop the focus; `save` refuses a second press. */}
+			<LiveButton
+				type="submit"
+				variant="outline"
+				className="self-start aria-disabled:opacity-50"
+				aria-disabled={saving || undefined}
+			>
 				{t.controllerSave}
 			</LiveButton>
 		</form>
@@ -159,6 +171,7 @@ function SettingsPage() {
 			setEntryFailure(refusalText(error).message);
 			// So that the page shows how entry stands, and the next press is about that.
 			await router.invalidate();
+			return false;
 		}
 	};
 
@@ -193,6 +206,7 @@ function SettingsPage() {
 								label={t.entryIssue}
 								title={t.entryRotateTitle}
 								confirmLabel={t.entryRotateConfirm}
+								done={strings.done.linkIssued}
 								onConfirm={() => changeEntry("issue")}
 							>
 								<p>{t.entryRotateBody}</p>
@@ -208,6 +222,7 @@ function SettingsPage() {
 									label={t.entryRevoke}
 									title={t.entryRevokeTitle}
 									confirmLabel={t.entryRevoke}
+									done={strings.done.linkRevoked}
 									onConfirm={() => changeEntry("revoke")}
 								>
 									<p>{t.entryRevokeBody}</p>
@@ -216,6 +231,7 @@ function SettingsPage() {
 									label={t.entryMakeOpen}
 									title={t.entryMakeOpenTitle}
 									confirmLabel={t.entryMakeOpen}
+									done={strings.done.entryOpened}
 									onConfirm={() => changeEntry("open")}
 								>
 									<p>{t.entryMakeOpenBody}</p>
@@ -251,6 +267,7 @@ function SettingsPage() {
 							label={t.closeIt}
 							title={t.closeTitle}
 							confirmLabel={t.closeIt}
+							done={strings.done.closed}
 							onConfirm={() => setState("closed")}
 						>
 							<p>{t.closeBody}</p>
@@ -275,9 +292,7 @@ function SettingsPage() {
 			<section className="flex flex-col gap-3">
 				<h2 className="text-lg font-semibold">{t.controllerTitle}</h2>
 				<p className="text-sm text-muted-foreground">{t.controllerLead}</p>
-				{/* Keyed by what is stored, so that the fields show a new definition's own line. */}
 				<ControllerForm
-					key={`${controller?.name} ${controller?.contact}`}
 					formId={id}
 					definitionHash={definitionHash}
 					controller={controller}
@@ -374,6 +389,7 @@ function SettingsPage() {
 									label={t.keyEnd}
 									title={t.keyEndTitle}
 									confirmLabel={t.keyEnd}
+									done={strings.done.keyEnded}
 									onConfirm={async () => {
 										await owner(
 											"DELETE",
@@ -401,6 +417,7 @@ function SettingsPage() {
 							label={t.deleteAll}
 							title={t.deleteAllTitle}
 							confirmLabel={t.deleteAllConfirm(holds.responses)}
+							done={strings.done.deleted}
 							onConfirm={async () => {
 								try {
 									await owner("DELETE", `forms/${encodeURIComponent(id)}/responses`, {
@@ -427,6 +444,7 @@ function SettingsPage() {
 						label={t.deleteForm}
 						title={t.deleteFormDialog}
 						confirmLabel={t.deleteFormConfirm}
+						done={strings.done.deleted}
 						typed={{ label: t.deleteFormType(id), expected: id }}
 						onConfirm={async (confirm) => {
 							try {

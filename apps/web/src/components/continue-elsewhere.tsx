@@ -68,7 +68,7 @@ export function ContinueElsewhere({
 					readOnly
 					rows={4}
 					aria-labelledby={titleId}
-					className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 font-mono text-sm break-all"
+					className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 font-mono text-base break-all pointer-fine:text-sm"
 					value={address}
 					onFocus={(event) => event.target.select()}
 				/>

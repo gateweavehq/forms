@@ -373,7 +373,7 @@ export function StartPage({
 							readOnly
 							value={earlier}
 							onFocus={(event) => event.currentTarget.select()}
-							className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm font-normal"
+							className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-base font-normal pointer-fine:text-sm"
 						/>
 					</label>
 				</ConfirmDialog>
