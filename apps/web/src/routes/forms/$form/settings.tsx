@@ -149,8 +149,12 @@ function SettingsPage() {
 					generation: entryGeneration,
 				}),
 			);
-			setIssuedLink(result.link);
-			await router.invalidate();
+			// The page first: by the time the link is there to copy, the buttons ask before they end it.
+			try {
+				await router.invalidate();
+			} finally {
+				setIssuedLink(result.link);
+			}
 		} catch (error) {
 			setEntryFailure(refusalText(error).message);
 			// So that the page shows how entry stands, and the next press is about that.
