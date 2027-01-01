@@ -1,4 +1,4 @@
-import { createFileRoute, Link, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { LiveButton } from "#/components/live-button";
 import { ConfirmButton } from "#/components/owner/confirm";
@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { answered, authClient } from "#/lib/auth-client";
 import { getMyForms } from "#/lib/owner";
 import { owner } from "#/lib/owner-client";
+import { loadAfresh } from "#/lib/session-end";
 import { strings } from "#/lib/strings";
 
 export const Route = createFileRoute("/account")({
@@ -24,7 +25,6 @@ const field =
 
 function AccountPage() {
 	const { user, forms } = Route.useLoaderData();
-	const router = useRouter();
 	const [message, setMessage] = useState<{ text: string; bad: boolean }>();
 	const [pending, setPending] = useState(false);
 	const [signOutFailed, setSignOutFailed] = useState(false);
@@ -36,8 +36,7 @@ function AccountPage() {
 			setSignOutFailed(true);
 			return;
 		}
-		await router.invalidate();
-		await router.navigate({ to: "/login" });
+		loadAfresh("/login");
 	}
 
 	async function changePassword(event: FormEvent<HTMLFormElement>) {
@@ -141,8 +140,7 @@ function AccountPage() {
 							typed={{ label: strings.account.deletePassword, password: true }}
 							onConfirm={async (password) => {
 								await owner("DELETE", "account", { password });
-								await router.invalidate();
-								await router.navigate({ to: "/login" });
+								loadAfresh("/login");
 							}}
 						>
 							<p>{strings.account.deleteBody}</p>
