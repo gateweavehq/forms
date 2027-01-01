@@ -9,7 +9,8 @@ export interface Step {
 
 /**
  * Runs each step and keeps when it ran and whether it worked. A step that fails stops none of the
- * others, and the run still ends as failed, with the first failure.
+ * others, and the run still ends as failed, with the first failure. A record that cannot be written
+ * is tried once more, so that one failed write doesn't leave the run before as the last.
  */
 export async function runSteps(db: Database, steps: readonly Step[]): Promise<void> {
 	const failures: unknown[] = [];
@@ -23,12 +24,14 @@ export async function runSteps(db: Database, steps: readonly Step[]): Promise<vo
 			// The error's name only: its message is not ours to vouch for.
 			console.error(`cron: ${name} failed (${error instanceof Error ? error.name : "unknown"})`);
 		}
-		try {
-			const last = { ranAt: Date.now(), ok };
-			await db
+		const last = { ranAt: Date.now(), ok };
+		const record = () =>
+			db
 				.insert(cronRun)
 				.values({ job: name, ...last })
 				.onConflictDoUpdate({ target: cronRun.job, set: last });
+		try {
+			await record().catch(record);
 		} catch (error) {
 			failures.push(error);
 		}

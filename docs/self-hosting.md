@@ -253,9 +253,12 @@ address.
 
 The answer is 200 when every job is `ok` and 503 otherwise. A job is `failed` when its last run
 failed, and `late` when that run is older than twice the cron's interval and 15 minutes: the
-interval is a day, and an hour on the demo. A job that has not run yet is `late`, so a new
-deployment, or one upgraded to have this address, answers 503 until its first cron. When the
-database cannot be read, the list is empty.
+interval is a day, and an hour on the demo. A job with no run on record is `late`. The database
+migration records each job as run when it is applied, so a new or upgraded deployment starts `ok`
+and turns `late` if no cron follows. When the database cannot be read, the list is empty.
+
+`ended-sessions` also reports `failed` when more than 10,000 ended sessions are waiting at one
+run; the next run takes the rest.
 
 The demo's `demo-retention` also reports `failed` when it reaches its bound of 10,000 responses
 or kept-apart answers in one run.

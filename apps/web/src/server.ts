@@ -48,6 +48,7 @@ async function deleteEndedSessions(now = new Date()): Promise<void> {
 		const { meta } = await db.delete(session).where(inArray(session.id, ended));
 		if (meta.changes < SESSION_BATCH) return;
 	}
+	throw new Error("More sessions have ended than one run deletes");
 }
 
 /** The cron's steps. Only the demo deletes responses, and that step goes first. */
