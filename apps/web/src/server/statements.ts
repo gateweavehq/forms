@@ -113,6 +113,19 @@ export function endFeedbackStatement(input: {
 	};
 }
 
+/**
+ * Ends the copies whose seven days to be sent are over and that nothing accepted, which clears
+ * them. Only those that ran out lately: older ones from before this clean-up are left as they are.
+ */
+export function expireFeedbackStatement(sentBy: number, sentAfter: number): Statement {
+	return {
+		sql: `UPDATE feedback_outbox SET state = ?1, claim_id = NULL, lease_until = NULL,
+			payload_json = ?2, result_code = ?3
+			WHERE state IN (?4, ?5) AND sent_at <= ?6 AND sent_at > ?7`,
+		params: ["ended", "", "window-expired", "pending", "claimed", sentBy, sentAfter],
+	};
+}
+
 /** The values read before the batch, in the order copyMatches asks for them again inside it. */
 function copyParams(copy: CompletionCopy): Array<string | number | null> {
 	return [

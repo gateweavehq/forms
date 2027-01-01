@@ -494,7 +494,9 @@ things stand in the way of a flood, and a third is planned:
   reaches seven days. A terminal refusal clears the stored copy. A withdrawal or owner deletion
   removes even a claimed row, stopping future attempts; a send already in flight cannot be
   recalled. Accepted rows stay marked and cannot be claimed again. There is no route, cron caller,
-  production transport or grant in this slice.
+  production transport or grant for sending in this slice. The cron does end a copy that nothing
+  accepted once its seven days are over, which clears it, and looks only at those that ran out in
+  the last two days.
 - `feedback_connector`: a form's reviewed feedback destination, audience, measure and note
   question ids, approved static context, version, grant reference and approved HTTPS origin. The
   credential is never stored in D1. It is owner
