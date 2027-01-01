@@ -1,0 +1,1 @@
+CREATE INDEX `response_version_idx` ON `response` (`form_id`,`definition_hash`,`id`);

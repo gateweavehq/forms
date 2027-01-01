@@ -12,11 +12,14 @@ Notable changes to Gateweave Forms, newest first. The format follows
 
 ### Fixed
 
+- **Results of a form with many answers read each answer once**, and the overview of a form no
+  longer reads other forms' responses.
 - **A step of the cron that fails no longer stops the others.**
 - **The demo deletes old responses in parts**, so a backlog too large for one batch still shrinks.
 
 ### Upgrading from 0.2.2
 
+- A second migration adds an index to `response`.
 - One migration adds the table `cron_run`. There is no new variable, secret or binding. Going back
   to 0.2.2 loses nothing.
 - `GET /health/jobs` answers 503 until the first cron after the upgrade.
