@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import type { Database } from "./db";
 import { cronRun } from "./db/schema";
 
@@ -39,8 +40,19 @@ export async function runSteps(db: Database, steps: readonly Step[]): Promise<vo
 	if (failures.length > 0) throw failures[0];
 }
 
+const respondentJob = "respondent-api";
+
+/** A single failure marker, never a response id or a record per request. */
+export async function markRespondentFailure(db: Database): Promise<void> {
+	const last = { ranAt: Date.now(), ok: false };
+	await db
+		.insert(cronRun)
+		.values({ job: respondentJob, ...last })
+		.onConflictDoUpdate({ target: cronRun.job, set: last });
+}
+
 interface JobHealth {
-	name: Step["name"];
+	name: Step["name"] | typeof respondentJob;
 	/** Minutes since the last run, or null before the first. */
 	ageMinutes: number | null;
 	state: "ok" | "late" | "failed";
@@ -52,9 +64,15 @@ async function jobsOf(
 	names: readonly Step["name"][],
 	intervalMinutes: number,
 ): Promise<JobHealth[]> {
+	// A readable database may still be unable to save. The batch leaves no probe row.
+	const probe = "health-write";
+	await db.batch([
+		db.insert(cronRun).values({ job: probe, ranAt: 0, ok: true }),
+		db.delete(cronRun).where(eq(cronRun.job, probe)),
+	]);
 	const rows = await db.select().from(cronRun);
 	const now = Date.now();
-	return names.map((name) => {
+	const jobs = names.map<JobHealth>((name) => {
 		const row = rows.find(({ job }) => job === name);
 		const age = row ? Math.max(0, now - row.ranAt) / 60_000 : null;
 		const late = age === null || age > 2 * intervalMinutes + 15;
@@ -64,6 +82,12 @@ async function jobsOf(
 			state: row && !row.ok ? "failed" : late ? "late" : "ok",
 		};
 	});
+	// This is an incident window, not a scheduled job. No traffic is normal.
+	const failure = rows.find((row) => row.job === respondentJob);
+	if (failure && now - failure.ranAt < 15 * 60_000) {
+		jobs.push({ name: respondentJob, state: "failed", ageMinutes: null });
+	}
+	return jobs;
 }
 
 /**

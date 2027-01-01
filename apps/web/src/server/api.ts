@@ -5,11 +5,13 @@ import * as v from "valibot";
 import { strings } from "../lib/strings";
 import { readCapped, TooLarge } from "./body";
 import { createDb } from "./db";
+import { DatabaseError } from "./db/query-failure";
 import { detachedCapability } from "./db/schema";
 import { demoMode, turnstileSiteKey } from "./demo";
 import { acceptedContext, embedOrigins, exactRegisteredHost } from "./embed";
 import { prepareFeedbackPreview } from "./feedback";
 import { findForm, findPublicVersion, hasFeedbackConnector } from "./forms";
+import { markRespondentFailure } from "./jobs";
 import {
 	completeResponse,
 	createResponse,
@@ -159,14 +161,39 @@ function presentedSecret(request: Request): string {
 
 const NOT_FOUND = strings.responseApi.notFound;
 
+interface SaveContext {
+	save?: { action: "progress" | "complete"; form: string };
+}
+
+const refusalCodes: Partial<Record<number, string>> = {
+	400: "invalid-body",
+	413: "too-large",
+	415: "media-type",
+	422: "incomplete",
+};
+
 /** Runs a handler and turns a refusal into its answer. Anything else is a fault of ours. */
-async function answering(handler: () => Promise<Response>): Promise<Response> {
+async function answering(handler: (context: SaveContext) => Promise<Response>): Promise<Response> {
+	const context: SaveContext = {};
 	try {
-		return await handler();
+		return await handler(context);
 	} catch (error) {
+		if (error instanceof Refusal && error.status < 500) {
+			const reason = refusalCodes[error.status];
+			if (context.save && reason) {
+				const { action, form } = context.save;
+				console.warn(`responses: ${action} ${error.status} ${reason} form=${form}`);
+			}
+			return refuse(error.status, error.message, error.details);
+		}
+		const reason = error instanceof DatabaseError ? "DatabaseError" : "server-failure";
+		console.error(`responses: ${reason} respondent-api 500`);
+		try {
+			await markRespondentFailure(createDb(env.DB));
+		} catch {
+			// A failed write must not mask this response. Health also checks writes directly.
+		}
 		if (error instanceof Refusal) return refuse(error.status, error.message, error.details);
-		// The name only: a message could quote what a respondent sent.
-		console.error(`responses: ${error instanceof Error ? error.name : "failure"}`);
 		return refuse(500, "Something went wrong on our side. Your earlier answers are safe.");
 	}
 }
@@ -411,8 +438,9 @@ export function deleteResponse(request: Request, id: string): Promise<Response> 
 
 /** `POST /api/responses/:id/progress`: stores an answer as it is given, and the new position. */
 export function postProgress(request: Request, id: string): Promise<Response> {
-	return answering(async () => {
+	return answering(async (context) => {
 		const row = await responseOf(request, id);
+		context.save = { action: "progress", form: row.formId };
 		await withinSaveCeiling(row.id);
 		const body = await readBody(request, progressBody);
 		if (body.answer) {
@@ -441,8 +469,9 @@ export function postFeedbackPreview(request: Request, id: string): Promise<Respo
 
 /** `POST /api/responses/:id/complete`: marks the response complete. */
 export function postComplete(request: Request, id: string): Promise<Response> {
-	return answering(async () => {
+	return answering(async (context) => {
 		const row = await responseOf(request, id);
+		context.save = { action: "complete", form: row.formId };
 		const body = await readCompleteBody(request);
 		const db = createDb(env.DB);
 		const definition = await definitionOf(db, row);
