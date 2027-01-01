@@ -26,6 +26,7 @@
 	// which is the job of a rate-limiting rule at Cloudflare's edge (docs/architecture.md).
 	// The numbers are per Cloudflare location and per minute. `namespace_id` only has to be
 	// unique within the account.
+	// SAVE_LIMIT counts the saves of one response, by its id.
 	// AUTH_LIMIT counts tries at signing in and signing up per email address tried, and tries at
 	// changing a password per account: ten a minute is plenty for a person and little for
 	// guessing at a password. AUTH_SENDER_LIMIT counts every request that signs in, signs up or
@@ -36,6 +37,7 @@
 	"ratelimits": [
 		{ "name": "START_LIMIT", "namespace_id": "4770", "simple": { "limit": 120, "period": 60 } },
 		{ "name": "DETACHED_LIMIT", "namespace_id": "4771", "simple": { "limit": 60, "period": 60 } },
+		{ "name": "SAVE_LIMIT", "namespace_id": "4782", "simple": { "limit": 240, "period": 60 } },
 		{ "name": "AUTH_LIMIT", "namespace_id": "4774", "simple": { "limit": 10, "period": 60 } },
 		{
 			"name": "AUTH_SENDER_LIMIT",
@@ -79,6 +81,7 @@
 					"namespace_id": "4773",
 					"simple": { "limit": 60, "period": 60 }
 				},
+				{ "name": "SAVE_LIMIT", "namespace_id": "4783", "simple": { "limit": 240, "period": 60 } },
 				{ "name": "AUTH_LIMIT", "namespace_id": "4775", "simple": { "limit": 10, "period": 60 } },
 				{
 					"name": "AUTH_SENDER_LIMIT",
@@ -118,6 +121,7 @@
 					"namespace_id": "4779",
 					"simple": { "limit": 60, "period": 60 }
 				},
+				{ "name": "SAVE_LIMIT", "namespace_id": "4784", "simple": { "limit": 240, "period": 60 } },
 				{ "name": "AUTH_LIMIT", "namespace_id": "4780", "simple": { "limit": 10, "period": 60 } },
 				{
 					"name": "AUTH_SENDER_LIMIT",

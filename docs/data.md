@@ -83,7 +83,8 @@ agent; the columns exist and are left empty.
 ### Outside the database
 
 - **Rate Limiting counters**, held by Cloudflare for a minute at a time. Their keys are a
-  form's id (starting a response, storing a kept-apart answer), an email address that was tried
+  form's id (starting a response, storing a kept-apart answer), a response's id (saving its answers),
+  an email address that was tried
   or an account's id (signing in, signing up, changing a password), and, for requests to
   `/api/auth/*` only, the sender's network address. That last one is the one place the Worker
   reads a network address; it is a counter's key and is neither stored nor logged. Nothing a

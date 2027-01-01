@@ -50,6 +50,7 @@ export async function startForms({
 	startsPerMinute = 10_000,
 	detachedPerMinute = 10_000,
 	triesPerMinute = 10_000,
+	savesPerMinute = 10_000,
 	sendersPerMinute = 10_000,
 	settings = {},
 }: {
@@ -57,6 +58,8 @@ export async function startForms({
 	/** The ceilings on the two open addresses. High unless a test is about them. */
 	startsPerMinute?: number;
 	detachedPerMinute?: number;
+	/** How many saves one response gets a minute. */
+	savesPerMinute?: number;
 	/** How many tries at signing in or up one address gets a minute. */
 	triesPerMinute?: number;
 	/** How many requests to the accounts' addresses one network address gets a minute. */
@@ -96,6 +99,7 @@ export async function startForms({
 							namespace_id: "2",
 							simple: { limit: detachedPerMinute, period: 60 },
 						},
+						SAVE_LIMIT: { namespace_id: "5", simple: { limit: savesPerMinute, period: 60 } },
 						AUTH_LIMIT: { namespace_id: "3", simple: { limit: triesPerMinute, period: 60 } },
 						AUTH_SENDER_LIMIT: {
 							namespace_id: "4",

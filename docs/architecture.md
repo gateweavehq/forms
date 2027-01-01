@@ -449,6 +449,9 @@ things stand in the way of a flood, and a third is planned:
   cannot tell one sender from another: it keeps the tables from being filled, and a flood can
   still keep real people out for as long as it lasts. The binding counts per Cloudflare location,
   so it is a ceiling and not an exact count.
+- **In the Worker, a ceiling per response** on its saves (`SAVE_LIMIT`, 240 a minute), counted
+  with the response's id once its secret has been checked. A page that meets it sends what is
+  left a little later.
 - **At Cloudflare's edge, a rule per address**, which the operator sets and the Worker never
   sees: a WAF rate-limiting rule on `POST /api/forms/*` (for example, a few requests a minute
   from one address), and one on `POST /api/auth/*` (for example, twenty a minute). The second

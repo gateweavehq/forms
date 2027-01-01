@@ -84,7 +84,39 @@ describe("the ceilings on the addresses that need no secret", () => {
 		}
 	});
 
-	it("leave an open response alone: answering needs its secret, and has no ceiling here", async () => {
+	it("stop one response that saves without end, and no other", async () => {
+		const narrow = await startForms({ savesPerMinute: 3 });
+		try {
+			await waitForRateLimitWindow();
+			const json = { "Content-Type": "application/json" };
+			const start = async () => {
+				const started = await narrow.fetch("/api/forms/quick-feedback/responses", {
+					method: "POST",
+					headers: json,
+					body: JSON.stringify({ device: "desk" }),
+				});
+				return (await started.json()) as { id: string; secret: string };
+			};
+			const save = ({ id, secret }: { id: string; secret: string }) =>
+				narrow.fetch(`/api/responses/${id}/progress`, {
+					method: "POST",
+					headers: { ...json, Authorization: `Bearer ${secret}` },
+					body: JSON.stringify({ position: "q:found" }),
+				});
+			const first = await start();
+			const statuses: number[] = [];
+			for (let saves = 0; saves < 5; saves++) statuses.push((await save(first)).status);
+			expect(statuses).toEqual([200, 200, 200, 429, 429]);
+			expect(await (await save(first)).json()).toEqual({
+				error: "Too many saves for this response. Wait a minute and try again.",
+			});
+			expect((await save(await start())).status).toBe(200);
+		} finally {
+			await narrow.dispose();
+		}
+	});
+
+	it("leave a person's saves alone: a response gets far more than its answers take", async () => {
 		const started = await post("/api/forms/quick-feedback/responses", { device: "desk" });
 		expect(started.status).toBe(201);
 		const { id, secret } = (await started.json()) as { id: string; secret: string };
