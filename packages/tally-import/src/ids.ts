@@ -6,6 +6,8 @@ const CODE = /^([A-Za-z]{1,4}\d{1,4})\s*[:.)]\s+\S/;
 const MAX_WORDS = 6;
 const MAX_LENGTH = 40;
 
+const PLAIN: Record<string, string> = { ı: "i", đ: "d", ß: "ss", ø: "o", ł: "l" };
+
 /**
  * A readable id from a label: its leading code when it has one ("c01"), else its first words
  * ("how-often-do-you-bake"). Ids end up as column names in an export, where a person has to
@@ -19,6 +21,8 @@ export function slug(text: string): string {
 		// Accents are marks after NFKD; without them "café" reads "cafe", not "caf".
 		.replace(/[̀-ͯ]/g, "")
 		.toLowerCase()
+		// Letters that NFKD does not take apart, which would otherwise split a word in two.
+		.replace(/[ıđßøł]/g, (letter) => PLAIN[letter] ?? letter)
 		.replace(/['’]/g, "")
 		.split(/[^a-z0-9]+/)
 		.filter(Boolean);
