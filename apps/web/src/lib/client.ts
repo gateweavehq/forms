@@ -202,6 +202,11 @@ export interface Progress {
 	 * It travels in a header (`sendProgress`), never in the body.
 	 */
 	save?: string;
+	/**
+	 * What the page held for this question before the save, so that a save left unsent can tell
+	 * whether a newer answer has arrived since (`stillCurrent`). It never leaves the browser.
+	 */
+	replaced?: AnswerValue | null;
 }
 
 /**
@@ -320,7 +325,7 @@ export async function loadResponse(id: string, secret: string): Promise<Response
  * header an older Worker does not know is ignored, and the save is stored as it always was.
  */
 export async function sendProgress(id: string, secret: string, progress: Progress): Promise<void> {
-	const { save, ...body } = progress;
+	const { save, replaced: _kept, ...body } = progress;
 	await post(
 		`/api/responses/${encodeURIComponent(id)}/progress`,
 		body,

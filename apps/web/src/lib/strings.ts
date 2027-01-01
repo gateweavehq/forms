@@ -712,6 +712,9 @@ export const strings = {
 		refused:
 			"One of your answers could not be saved, because the form did not accept it. Go back to it and answer again.",
 		dismiss: "OK",
+		/** An answer left unsent here was answered again elsewhere since. */
+		superseded:
+			"An answer you had not sent from this browser was answered again on another device since. The newer answer was kept.",
 	},
 	elsewhere: {
 		open: "Continue on another device",

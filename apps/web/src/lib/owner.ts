@@ -42,6 +42,9 @@ export const getOwnedForm = createServerFn({ method: "GET" })
 				title: row.title,
 				state: row.state,
 				entryMode: row.entryMode,
+				/** What a page names when it changes entry or the definition. */
+				entryGeneration: row.entryGeneration,
+				definitionHash: row.definitionHash,
 				privateEntryEnabled: canEnablePrivateEntry(),
 				entryExpiresAt: row.entryExpiresAt,
 				entryActive:

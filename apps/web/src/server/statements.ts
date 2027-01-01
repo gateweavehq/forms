@@ -589,8 +589,10 @@ export function replaceDefinitionStatements(replace: {
 	title: string;
 	hasController: boolean;
 	now: number;
+	/** The definition the form must still point at, when the request named the one it saw. */
+	expected?: string;
 }): Statement[] {
-	const may = `(?5 = 1 OR state <> 'open')`;
+	const may = `(?5 = 1 OR state <> 'open') AND (?7 IS NULL OR definition_hash = ?7)`;
 	const controller = replace.hasController ? 1 : 0;
 	return [
 		{
@@ -598,7 +600,15 @@ export function replaceDefinitionStatements(replace: {
 				SELECT ?1, ?2, ?3, CASE WHEN entry_mode = ?6 THEN 1 ELSE 0 END
 				FROM form WHERE id = ?2 AND owner_id = ?4 AND ${may}
 				ON CONFLICT (hash) DO UPDATE SET entry_private = 1 WHERE excluded.entry_private = 1`,
-			params: [replace.hash, replace.formId, replace.json, replace.ownerId, controller, "by-link"],
+			params: [
+				replace.hash,
+				replace.formId,
+				replace.json,
+				replace.ownerId,
+				controller,
+				"by-link",
+				replace.expected ?? null,
+			],
 		},
 		{
 			// A private link was issued for the old questions and controller. Changing either
@@ -615,6 +625,7 @@ export function replaceDefinitionStatements(replace: {
 				replace.ownerId,
 				controller,
 				replace.now,
+				replace.expected ?? null,
 			],
 		},
 	];
@@ -626,53 +637,64 @@ export function replaceDefinitionStatements(replace: {
  * the form's row can still say whose it was; the form before its definitions, because it
  * points at one of them.
  */
-export function deleteFormStatements(form: { id: string; ownerId: string }): Statement[] {
+export function deleteFormStatements(form: {
+	id: string;
+	ownerId: string;
+	/** How many responses the page showed: with more than that, nothing is deleted. */
+	shown?: number;
+}): Statement[] {
 	// Still this account's form: nothing is removed under an id that is someone else's by now.
-	const OWNED = "EXISTS (SELECT 1 FROM form WHERE id = ?1 AND owner_id = ?2)";
+	// And no response the page did not show. The count only falls as the batch deletes, so a
+	// batch that passes here once passes in every statement, and one that does not, in none.
+	const SEEN = "(?3 IS NULL OR (SELECT count(*) FROM response WHERE form_id = ?1) <= ?3)";
+	const OWNED = `EXISTS (SELECT 1 FROM form WHERE id = ?1 AND owner_id = ?2) AND ${SEEN}`;
 	return [
 		{
 			sql: `DELETE FROM answer WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
 				AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM response_save WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
 				AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM feedback_outbox WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
 				AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM feedback_preview WHERE response_id IN (SELECT id FROM response WHERE form_id = ?1)
 				AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM response WHERE form_id = ?1 AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM feedback_connector WHERE form_id = ?1 AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM detached_answer WHERE form_id = ?1 AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `DELETE FROM detached_capability WHERE form_id = ?1 AND ${OWNED}`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
 		{
 			sql: `INSERT INTO retired_form_id (form_id, owner_id)
-				SELECT id, owner_id FROM form WHERE id = ?1 AND owner_id = ?2
+				SELECT id, owner_id FROM form WHERE id = ?1 AND owner_id = ?2 AND ${SEEN}
 				ON CONFLICT (form_id) DO UPDATE SET owner_id = excluded.owner_id`,
-			params: [form.id, form.ownerId],
+			params: [form.id, form.ownerId, form.shown ?? null],
 		},
-		{ sql: "DELETE FROM form WHERE id = ?1 AND owner_id = ?2", params: [form.id, form.ownerId] },
+		{
+			sql: `DELETE FROM form WHERE id = ?1 AND owner_id = ?2 AND ${SEEN}`,
+			params: [form.id, form.ownerId, form.shown ?? null],
+		},
 		{
 			sql: `DELETE FROM definition WHERE form_id = ?1
 				AND NOT EXISTS (SELECT 1 FROM form WHERE id = ?1)`,

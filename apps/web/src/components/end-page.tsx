@@ -142,7 +142,7 @@ function TakeBack({
 		setState("sending");
 		try {
 			await withdrawResponse(responseId, secret);
-			forgetResponse(definition.id);
+			forgetResponse(definition.id, responseId);
 			onWithdrawn();
 		} catch (error) {
 			const status = error instanceof RequestFailed ? error.status : 0;

@@ -85,10 +85,16 @@ function ResponsePage() {
 					title={t.deleteResponseTitle}
 					confirmLabel={t.deleteResponse}
 					onConfirm={async () => {
-						await owner(
-							"DELETE",
-							`forms/${encodeURIComponent(form)}/responses/${encodeURIComponent(response.id)}`,
-						);
+						try {
+							await owner(
+								"DELETE",
+								`forms/${encodeURIComponent(form)}/responses/${encodeURIComponent(response.id)}`,
+								{ shown: response.completedAt === null ? "incomplete" : "complete" },
+							);
+						} catch (error) {
+							await router.invalidate();
+							throw error;
+						}
 						await router.invalidate();
 						await router.navigate({
 							to: "/forms/$form/responses",

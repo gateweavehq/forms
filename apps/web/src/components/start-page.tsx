@@ -114,7 +114,7 @@ export function StartPage({
 		loadResponse(remembered.id, remembered.secret).then(
 			(response) => {
 				if (response) return;
-				forgetResponse(definition.id);
+				forgetResponse(definition.id, remembered.id);
 				setSaved(undefined);
 			},
 			() => {},
@@ -249,7 +249,7 @@ export function StartPage({
 									variant="outline"
 									className="mt-2 self-start bg-card"
 									onClick={() => {
-										forgetResponse(definition.id);
+										forgetResponse(definition.id, saved.id);
 										setSaved(undefined);
 									}}
 								>
