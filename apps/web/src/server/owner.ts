@@ -232,13 +232,16 @@ export function notOpenable(definition: Definition): Refused | undefined {
  * that is no longer served, an account that was removed), and whoever then took the id would
  * be shown them. There is no exception: answers given to an example before anyone owned it
  * were given to nobody, and stay nobody's.
+ *
+ * One exception is no new form at all: this person's own form, holding this very definition, is
+ * answered as `existing`. A create whose reply was lost can then be sent again.
  */
 export async function createForm(
 	db: Database,
 	user: CurrentUser,
 	input: unknown,
 	state: FormState = "draft",
-): Promise<{ id: string }> {
+): Promise<{ id: string; existing: boolean }> {
 	const definition = checked(input);
 	const { id } = definition;
 	if (state === "open") {
@@ -250,6 +253,9 @@ export async function createForm(
 		409,
 		`The id "${id}" is taken. A form's id is its address, so each needs its own: change "id" in the definition.`,
 	);
+	const hash = await hashOf(definition);
+	const own = and(eq(forms.id, id), eq(forms.ownerId, user.id), eq(forms.definitionHash, hash));
+	const isOwn = async () => Boolean(await db.select({ id: forms.id }).from(forms).where(own).get());
 	const [held, answered, kept, retired] = await db.batch([
 		db.select({ id: forms.id }).from(forms).where(eq(forms.id, id)).limit(1),
 		db.select({ id: response.id }).from(response).where(eq(response.formId, id)).limit(1),
@@ -266,8 +272,8 @@ export async function createForm(
 			.where(and(eq(retiredFormId.formId, id), ne(retiredFormId.ownerId, user.id)))
 			.limit(1),
 	]);
+	if (held.length > 0 && (await isOwn())) return { id, existing: true };
 	if (held.length > 0 || answered.length > 0 || kept.length > 0 || retired.length > 0) throw taken;
-	const hash = await hashOf(definition);
 	const now = Date.now();
 	try {
 		await db.batch([
@@ -288,10 +294,11 @@ export async function createForm(
 	} catch (error) {
 		// Two requests for one id at once both find it free. The table's key lets one in, and
 		// the other is told what it would have been told a moment later.
+		if (await isOwn()) return { id, existing: true };
 		if (await db.select({ id: forms.id }).from(forms).where(eq(forms.id, id)).get()) throw taken;
 		throw error;
 	}
-	return { id: definition.id };
+	return { id, existing: false };
 }
 
 /**
@@ -303,8 +310,7 @@ export async function addExamples(db: Database, user: CurrentUser): Promise<numb
 	let added = 0;
 	for (const example of examples()) {
 		try {
-			await createForm(db, user, example, "open");
-			added++;
+			if (!(await createForm(db, user, example, "open")).existing) added++;
 		} catch (error) {
 			if (!(error instanceof Refused)) throw error;
 		}

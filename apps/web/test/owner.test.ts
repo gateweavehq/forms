@@ -122,7 +122,10 @@ describe("bringing a form in", () => {
 		const { cookie, id } = await ownerWithForm();
 		const invalid = await call(cookie, "POST", "forms", { definition: { id: "x" } });
 		expect(invalid.status).toBe(400);
-		const own = await call(cookie, "POST", "forms", { definition: plantForm(id) });
+		// The same definition again is the form itself; another one with its id is refused.
+		const own = await call(cookie, "POST", "forms", {
+			definition: { ...plantForm(id), title: "Another title" },
+		});
 		const other = await call(await signUp(forms), "POST", "forms", { definition: plantForm(id) });
 		expect(own.status).toBe(409);
 		expect(other.status).toBe(409);
@@ -587,7 +590,8 @@ describe("two people bringing in the same id at once", () => {
 				call(cookie, "POST", "forms", { definition: plantForm(id) }),
 			),
 		);
-		expect(responses.map((response) => response.status).sort()).toEqual([201, 409, 409, 409]);
+		// The winner's other request is answered with the form it made.
+		expect(responses.map((response) => response.status).sort()).toEqual([200, 201, 409, 409]);
 		const { results } = await forms.db.prepare("SELECT id FROM form WHERE id = ?").bind(id).all();
 		expect(results).toHaveLength(1);
 	});

@@ -214,3 +214,25 @@ test("the owner ends a machine key in Settings", async ({ page }, info) => {
 	await page.getByRole("dialog").getByRole("button", { name: "End key" }).click();
 	await expect(page.getByText("No key can read this form.")).toBeVisible();
 });
+
+test("a file can be picked again, and one over the limit is named with its size", async ({
+	page,
+}) => {
+	await signUp(page);
+	await page.goto("/forms/new");
+	await expect(page.getByText("Up to 4 MB.")).toBeVisible();
+	const input = page.getByLabel("Upload a file");
+	await expect(page.getByRole("button", { name: "Check it" })).toBeVisible();
+	const file = (name: string, bytes: Buffer) => ({
+		name,
+		mimeType: "application/json",
+		buffer: bytes,
+	});
+	await input.setInputFiles(file("form.json", Buffer.from('{"title": "Bahçe"}')));
+	await expect(page.getByText("form.json (1 kB)")).toBeVisible();
+	// The box holds nothing, so the same file picked again is a change to the browser.
+	await expect(input).toHaveValue("");
+	await input.setInputFiles(file("large.json", Buffer.alloc(4_100_000, "a")));
+	await expect(page.getByRole("alert")).toContainText("large.json is 4.1 MB");
+	await expect(page.getByRole("alert")).toContainText("the limit is 4 MB");
+});

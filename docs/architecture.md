@@ -228,6 +228,9 @@ The owner's addresses under `/api/owner` require a session.
 | `DELETE /api/owner/forms/<form>`                    | Deletes the form and everything under its id            |
 | `DELETE /api/owner/account`                         | Deletes the account once it has no forms                |
 
+Creating a form again with the same definition, by the account that has it, answers `200` with
+that form and makes none.
+
 Bodies there may be up to 4 MB, because a Tally form's page data runs to a megabyte or two.
 
 ### Machine keys

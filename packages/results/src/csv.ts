@@ -180,7 +180,10 @@ export function answerColumns(definition: Definition): Column[] {
 export const FIXED_COLUMNS = ["response", "device", "started", "completed", "active_seconds"];
 
 const FIXED = [
-	["response", "The response's id"],
+	[
+		"response",
+		"The response's id. One that begins with - has an apostrophe before it here, so that a spreadsheet does not run it: take that off to match the id",
+	],
 	["device", "phone; tablet; desk: the rough size of the screen it was started on"],
 	["started", "When it was started, in UTC"],
 	["completed", "When it was completed, in UTC; empty when it was not"],
