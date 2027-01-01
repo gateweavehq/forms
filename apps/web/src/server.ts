@@ -91,8 +91,9 @@ export default {
 		const url = new URL(request.url);
 		const asksForJobs =
 			url.pathname === "/health/jobs" && (request.method === "GET" || request.method === "HEAD");
-		// Without a database the jobs cannot be read, and the answer says so with an empty list.
-		if (!env.DB || !env.BETTER_AUTH_SECRET) return asksForJobs ? health() : notSetUp();
+		if (!env.DB || !env.BETTER_AUTH_SECRET) {
+			return asksForJobs ? Response.json({ ok: false, jobs: [] }, { status: 503 }) : notSetUp();
+		}
 		const origins = embedOrigins();
 		if (env.FORMS_RESPONDENT_ORIGIN !== undefined && !origins) return denied();
 		const respondent = origins && url.origin === origins.respondent;

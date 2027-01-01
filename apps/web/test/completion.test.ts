@@ -193,8 +193,16 @@ describe("a response whose answers were changed on the way", () => {
 		await save(started, "tools", { rows: { scale: "always" } });
 		await save(started, "flours", { fields: { wheat: "Strong white" } });
 		await save(started, "priorities", { order: ["crust", "crumb"] });
+		const logStart = forms.logs.length;
 		const partly = await complete(started);
 		expect(partly.status).toBe(422);
+		const messages = forms.logs
+			.slice(logStart)
+			.map((log) => log.message)
+			.join("\n");
+		expect(messages).toContain("responses: complete 422 incomplete form=home-baking");
+		for (const value of [started.id, started.secret, "Strong white"])
+			expect(messages).not.toContain(value);
 		expect(await partly.json()).toMatchObject({
 			missing: ["q:tools", "q:flours", "q:priorities"],
 		});
