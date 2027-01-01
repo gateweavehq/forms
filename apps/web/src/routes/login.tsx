@@ -5,6 +5,7 @@ import { LiveButton } from "#/components/live-button";
 import { answered, authClient } from "#/lib/auth-client";
 import { getDemoMode } from "#/lib/demo";
 import { safeRedirect } from "#/lib/redirect";
+import { refusal } from "#/lib/refusal";
 import { optionalOrDropped } from "#/lib/results";
 import { getSignUpClosed, getUser } from "#/lib/session";
 import { forgetLoadedPages } from "#/lib/session-end";
@@ -28,21 +29,6 @@ export const Route = createFileRoute("/login")({
 
 const field =
 	"min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground";
-
-/** What to say for a refusal: the app's own words for the ones it knows, else a general line. */
-function refusal(error: { code?: string | undefined; status: number }): string {
-	if (error.code === "SIGN_UP_CLOSED") return strings.auth.closed;
-	if (error.code === "TOO_MANY_TRIES" || error.status === 429) return strings.auth.tooMany;
-	if (error.code === "INVALID_EMAIL_OR_PASSWORD") return strings.auth.wrong;
-	if (
-		error.code === "USER_ALREADY_EXISTS" ||
-		error.code === "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"
-	) {
-		return strings.auth.exists;
-	}
-	if (error.code === "PASSWORD_TOO_SHORT") return strings.auth.tooShort;
-	return strings.auth.failed;
-}
 
 function LoginPage() {
 	const { signUpClosed, demo } = Route.useLoaderData();
@@ -102,17 +88,25 @@ function LoginPage() {
 					{strings.auth.email}
 					<input name="email" type="email" autoComplete="email" required className={field} />
 				</label>
-				<label className="flex flex-col gap-1.5 font-medium">
-					{strings.auth.password}
-					<input
-						name="password"
-						type="password"
-						minLength={8}
-						autoComplete={signingIn ? "current-password" : "new-password"}
-						required
-						className={field}
-					/>
-				</label>
+				<div className="flex flex-col gap-1.5">
+					<label className="flex flex-col gap-1.5 font-medium">
+						{strings.auth.password}
+						<input
+							name="password"
+							type="password"
+							minLength={8}
+							autoComplete={signingIn ? "current-password" : "new-password"}
+							aria-describedby={signingIn ? undefined : "password-hint"}
+							required
+							className={field}
+						/>
+					</label>
+					{!signingIn && (
+						<p id="password-hint" className="text-sm text-muted-foreground">
+							{strings.auth.passwordHint}
+						</p>
+					)}
+				</div>
 				{error && (
 					<p role="alert" className="font-medium text-destructive">
 						{error}
