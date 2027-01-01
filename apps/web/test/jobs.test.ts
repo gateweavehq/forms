@@ -119,6 +119,48 @@ describe("GET /health/jobs", () => {
 	});
 });
 
+describe("feedback copies past their seven days", () => {
+	let forms: Forms;
+	beforeAll(async () => {
+		forms = await startForms();
+	});
+	afterAll(() => forms.dispose());
+
+	async function addCopy(id: string, daysAgo: number, state = "pending") {
+		await forms.db
+			.prepare(
+				`INSERT INTO feedback_outbox
+				(id, response_id, connector_id, delivery_id, sent_at, payload_json, created_at, state)
+				VALUES (?1, ?1, 'c', ?1, ?2, '{"note":"made up"}', ?2, ?3)`,
+			)
+			.bind(id, Date.now() - daysAgo * DAY_MS, state)
+			.run();
+	}
+
+	it("are ended and cleared by the daily clean-up, unless they ran out long ago", async () => {
+		await addCopy("due", 7.1);
+		await addCopy("held", 8, "claimed");
+		await addCopy("waiting", 6.9);
+		await addCopy("taken", 8, "accepted");
+		await addCopy("from-before", 9.1);
+
+		await forms.scheduled();
+
+		const { results } = await forms.db
+			.prepare(
+				"SELECT id, state, result_code AS code, payload_json = '' AS cleared FROM feedback_outbox ORDER BY id",
+			)
+			.all();
+		expect(results).toEqual([
+			{ id: "due", state: "ended", code: "window-expired", cleared: 1 },
+			{ id: "from-before", state: "pending", code: null, cleared: 0 },
+			{ id: "held", state: "ended", code: "window-expired", cleared: 1 },
+			{ id: "taken", state: "accepted", code: null, cleared: 0 },
+			{ id: "waiting", state: "pending", code: null, cleared: 0 },
+		]);
+	});
+});
+
 describe("ended sessions past what one run deletes", () => {
 	let forms: Forms;
 	beforeAll(async () => {

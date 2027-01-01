@@ -1,12 +1,13 @@
 import { env } from "cloudflare:workers";
 import handler from "@tanstack/react-start/server-entry";
 import { inArray, lt } from "drizzle-orm";
-import { createDb, schema } from "./server/db";
+import { createDb, runBatch, schema } from "./server/db";
 import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
 import { embedFormPath, embedOrigins, registeredHost } from "./server/embed";
 import { finishAnswer } from "./server/finish-answer";
 import { jobsHealth, runSteps, type Step } from "./server/jobs";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
+import { expireFeedbackStatement } from "./server/statements";
 import { refuseProductionDemoTurnstileTestKeys } from "./server/turnstile";
 
 /**
@@ -52,9 +53,25 @@ async function deleteEndedSessions(now = new Date()): Promise<void> {
 	throw new Error("More sessions have ended than one run deletes");
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** A feedback copy is sent within seven days or not at all, and one that was not is cleared. */
+async function expireFeedback(now = Date.now()): Promise<void> {
+	const over = now - 7 * DAY_MS;
+	await runBatch(createDb(env.DB), [expireFeedbackStatement(over, over - 2 * DAY_MS)]);
+}
+
+/** What has run out of time. One of the two failing does not hold back the other. */
+async function clearEnded(): Promise<void> {
+	const done = await Promise.allSettled([deleteEndedSessions(), expireFeedback()]);
+	const failed = done.find((result) => result.status === "rejected");
+	if (failed) throw failed.reason;
+}
+
 /** The cron's steps. Only the demo deletes responses, and that step goes first. */
 function cronSteps(): Step[] {
-	const sessions: Step = { name: "ended-sessions", run: () => deleteEndedSessions() };
+	// The name stays as monitors know it, though the step clears expired feedback copies too.
+	const sessions: Step = { name: "ended-sessions", run: clearEnded };
 	if (!demoMode()) return [sessions];
 	return [{ name: "demo-retention", run: () => deleteExpiredDemoResponses() }, sessions];
 }
