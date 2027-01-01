@@ -75,4 +75,6 @@ export const OTHER_TABLES: Record<string, string> = {
 	account: "The password of someone who runs forms, hashed.",
 	verification: "Better Auth's own table, for the accounts of people who run forms.",
 	d1_migrations: "Wrangler's record of which migrations were applied.",
+	cron_run:
+		"The last run of each cron step: its name, its time and whether it worked. Nothing of a respondent's.",
 };
