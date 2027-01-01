@@ -669,7 +669,10 @@ function Answering({
 		<div className="min-h-svh overflow-x-clip bg-page">
 			<div className="mx-auto flex min-h-svh w-full max-w-xl flex-col px-2 sm:px-6 sm:pb-6">
 				<header className="flex min-h-12 items-center gap-3 px-2 sm:min-h-16 sm:px-0">
-					<p className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">
+					<p
+						dir="auto"
+						className="min-w-0 flex-1 truncate text-start text-sm font-medium text-muted-foreground"
+					>
 						{definition.title}
 					</p>
 					<OptionsMenu

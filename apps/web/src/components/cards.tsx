@@ -13,6 +13,7 @@ import {
 	type SectionStep,
 } from "@gateweave/forms-schema";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { cn } from "#/lib/cn";
 import { type Draft, fromDraft, isEmptyDraft, toDraft } from "#/lib/draft";
 import { strings } from "#/lib/strings";
 import {
@@ -90,7 +91,13 @@ export function SectionCard({
 		>
 			<Position id={positionId} lines={[strings.position.leg(step.leg, step.legs)]} />
 			<div className="flex flex-col gap-2">
-				<h1 ref={heading} tabIndex={-1} aria-describedby={positionId} className={headingClass}>
+				<h1
+					ref={heading}
+					tabIndex={-1}
+					aria-describedby={positionId}
+					dir="auto"
+					className={cn(headingClass, "text-start")}
+				>
 					{section.title}
 				</h1>
 				{facts.map((fact, index) => (
@@ -106,7 +113,9 @@ export function SectionCard({
 						<ol className="flex flex-col divide-y rounded-lg border">
 							{section.groups.map((group) => (
 								<li key={group.id} className="flex items-baseline justify-between gap-3 px-3 py-2">
-									<span className="min-w-0 font-medium break-words">{group.title}</span>
+									<span dir="auto" className="min-w-0 font-medium break-words text-start">
+										{group.title}
+									</span>
 									<span className="shrink-0 text-sm text-muted-foreground">
 										{strings.section.groupItems(group.items.length)}
 									</span>
@@ -158,12 +167,20 @@ export function FollowUpsIntroCard({
 					strings.position.group(step.group, step.groups, group.title),
 				]}
 			/>
-			<h1 ref={heading} tabIndex={-1} aria-describedby={positionId} className={headingClass}>
+			<h1
+				ref={heading}
+				tabIndex={-1}
+				aria-describedby={positionId}
+				dir="auto"
+				className={cn(headingClass, "text-start")}
+			>
 				{intro ? mergeCount(intro, step.count) : strings.section.followUpsIntro(step.count)}
 			</h1>
 			<ul className="flex list-disc flex-col gap-1 pl-5">
 				{items.map((item) => (
-					<li key={item.id}>{item.label}</li>
+					<li key={item.id} dir="auto" className="text-start">
+						{item.label}
+					</li>
 				))}
 			</ul>
 		</CardFrame>
@@ -327,13 +344,27 @@ export function AskingCard({
 		top = (
 			<>
 				<div className="flex flex-col gap-2">
-					<h1 ref={heading} tabIndex={-1} aria-describedby={positionId} className={headingClass}>
+					<h1
+						ref={heading}
+						tabIndex={-1}
+						aria-describedby={positionId}
+						dir="auto"
+						className={cn(headingClass, "text-start")}
+					>
 						{item.label}
 					</h1>
-					{item.definition && <p className={definitionClass}>{item.definition}</p>}
+					{item.definition && (
+						<p dir="auto" className={cn(definitionClass, "text-start")}>
+							{item.definition}
+						</p>
+					)}
 					{item.detail && <More text={item.detail} />}
 				</div>
-				<p id={labelId} className="text-lg font-medium text-balance break-words">
+				<p
+					id={labelId}
+					dir="auto"
+					className="text-lg font-medium text-balance break-words text-start"
+				>
 					{label}
 				</p>
 			</>
@@ -341,13 +372,18 @@ export function AskingCard({
 	} else {
 		top = (
 			<div className="flex flex-col gap-2">
-				{item && <p className="text-base font-medium text-muted-foreground">{item.label}</p>}
+				{item && (
+					<p dir="auto" className="text-base font-medium text-muted-foreground text-start">
+						{item.label}
+					</p>
+				)}
 				<h1
 					ref={heading}
 					id={labelId}
 					tabIndex={-1}
 					aria-describedby={positionId}
-					className={headingClass}
+					dir="auto"
+					className={cn(headingClass, "text-start")}
 				>
 					{label}
 				</h1>

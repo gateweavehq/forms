@@ -31,7 +31,7 @@ export function Contact({ contact }: { contact: string }) {
 			</a>
 		);
 	}
-	return contact;
+	return <span dir="auto">{contact}</span>;
 }
 
 /**
@@ -64,7 +64,10 @@ export function AboutForm({
 		>
 			{controller && (
 				<p className="break-words">
-					{t.runBy} <span className="font-medium text-foreground">{controller.name}</span>
+					{t.runBy}{" "}
+					<span dir="auto" className="font-medium text-foreground text-start">
+						{controller.name}
+					</span>
 					{" · "}
 					<Contact contact={controller.contact} />
 				</p>

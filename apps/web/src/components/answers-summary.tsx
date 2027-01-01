@@ -87,12 +87,16 @@ export function AnswersSummary({
 				<p className="text-sm text-muted-foreground">{strings.end.answersNote}</p>
 				{blocks.map((block) => (
 					<section key={block.key} className="flex flex-col gap-2">
-						<h2 className="text-sm font-semibold tracking-tight">{block.title}</h2>
+						<h2 dir="auto" className="text-sm font-semibold tracking-tight text-start">
+							{block.title}
+						</h2>
 						<dl className="flex flex-col divide-y border-y">
 							{block.lines.map((line) => (
 								<div key={line.key} className="flex flex-col gap-0.5 py-2">
-									<dt className="text-sm break-words text-muted-foreground">{line.label}</dt>
-									<dd className="break-words whitespace-pre-line">
+									<dt dir="auto" className="text-sm break-words text-muted-foreground text-start">
+										{line.label}
+									</dt>
+									<dd dir="auto" className="break-words whitespace-pre-line text-start">
 										{line.answer ?? (
 											<span className="text-muted-foreground">{strings.end.noAnswer}</span>
 										)}

@@ -115,7 +115,9 @@ function StoredContent({
 				{controller ? (
 					<>
 						<p className="break-words">
-							<span className="font-medium">{controller.name}</span>
+							<span dir="auto" className="font-medium text-start">
+								{controller.name}
+							</span>
 							{" · "}
 							<Contact contact={controller.contact} />
 						</p>

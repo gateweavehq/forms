@@ -1,5 +1,6 @@
 import type { Group, Section } from "@gateweave/forms-schema";
 import { useId } from "react";
+import { cn } from "#/lib/cn";
 import type { GroupOpeningCard as GroupOpening, ReviewCard as Review } from "#/lib/deck";
 import { strings } from "#/lib/strings";
 import { CardFrame, type Entering, headingClass, Position, useCardFocus } from "./card-frame";
@@ -68,12 +69,14 @@ export function ReviewCard({
 						<button
 							type="button"
 							aria-label={strings.review.change(row.label, row.answer ?? strings.review.none)}
-							className="flex min-h-12 w-full cursor-pointer touch-manipulation items-center gap-3 px-3 py-2 text-left hover:bg-accent focus-visible:-outline-offset-2"
+							className="flex min-h-12 w-full cursor-pointer touch-manipulation items-center gap-3 px-3 py-2 text-start hover:bg-accent focus-visible:-outline-offset-2"
 							onClick={() => onOpen(row.key)}
 						>
 							<span className="flex min-w-0 flex-1 flex-col">
-								<span className="font-medium break-words">{row.label}</span>
-								<span className="text-sm break-words text-muted-foreground">
+								<span dir="auto" className="font-medium break-words text-start">
+									{row.label}
+								</span>
+								<span dir="auto" className="text-sm break-words text-muted-foreground text-start">
 									{row.answer ?? strings.review.none}
 								</span>
 							</span>
@@ -121,7 +124,13 @@ export function GroupOpeningCard({
 				]}
 			/>
 			<div className="flex flex-col gap-2">
-				<h1 ref={heading} tabIndex={-1} aria-describedby={positionId} className={headingClass}>
+				<h1
+					ref={heading}
+					tabIndex={-1}
+					aria-describedby={positionId}
+					dir="auto"
+					className={cn(headingClass, "text-start")}
+				>
 					{group.title}
 				</h1>
 				<p className="text-muted-foreground">{strings.section.items(group.items.length, 1)}</p>
