@@ -80,6 +80,38 @@ export function withAnswer(
 	};
 }
 
+/**
+ * Sets an answer in the object itself, for code that reads stored answers into a new one: a copy
+ * for every answer would cost the square of their number.
+ */
+export function addAnswer(
+	answers: ResponseAnswers,
+	question: string,
+	item: string | undefined,
+	answer: Answer,
+): void {
+	if (item === undefined) {
+		define(answers.questions, question, answer);
+		return;
+	}
+	let block = ownEntry(answers.items, item);
+	if (!block) {
+		block = {};
+		define(answers.items, item, block);
+	}
+	define(block, question, answer);
+}
+
+/** An entry of its own under any id: assigning to `__proto__` would not make one. */
+function define<T>(record: Record<string, T>, key: string, value: T): void {
+	Object.defineProperty(record, key, {
+		value,
+		writable: true,
+		enumerable: true,
+		configurable: true,
+	});
+}
+
 function optionIds(options: Option[]): [string, ...string[]] {
 	return options.map((option) => option.id) as [string, ...string[]];
 }

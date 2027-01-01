@@ -1,6 +1,7 @@
 export {
 	ANSWERS_VERSION,
 	type Answer,
+	addAnswer,
 	answerSchema,
 	answerValueSchema,
 	emailSchema,

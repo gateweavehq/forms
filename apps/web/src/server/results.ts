@@ -8,12 +8,12 @@ import {
 } from "@gateweave/forms-results";
 import {
 	type AnswerValue,
+	addAnswer,
 	type Definition,
 	detachedQuestions,
 	emptyAnswers,
 	type Question,
 	type ResponseAnswers,
-	withAnswer,
 } from "@gateweave/forms-schema";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { type Database, readRows, runBatch } from "./db";
@@ -56,12 +56,14 @@ export async function versionOf(
 	return { hash: row.definitionHash, definition: current };
 }
 
+/** Writes a row into the answers it was given, which only this reading holds. */
 function add(answers: ResponseAnswers, row: AnswerRow): ResponseAnswers {
-	return withAnswer(answers, row.question_id, row.item_id === "" ? undefined : row.item_id, {
+	addAnswer(answers, row.question_id, row.item_id === "" ? undefined : row.item_id, {
 		value: row.value === null ? null : (JSON.parse(row.value) as AnswerValue),
 		activeMs: row.active_ms,
 		changes: row.changes,
 	});
+	return answers;
 }
 
 /**
@@ -89,7 +91,8 @@ export async function loadRecords(
 	const answers = new Map<string, ResponseAnswers>(rows.map(({ id }) => [id, emptyAnswers()]));
 
 	// Read in pages, each beginning after the last row of the one before, in the order of the
-	// answers' primary key.
+	// answers' primary key. The response's id bounds the index too, so that a page starts where
+	// the one before ended and needs no sorting.
 	let after: [string, string, string] = ["", "", ""];
 	for (;;) {
 		const results = await readRows<AnswerRow>(db, {
@@ -98,14 +101,15 @@ export async function loadRecords(
 				FROM response JOIN answer ON answer.response_id = response.id
 				WHERE response.form_id = ?1 AND response.definition_hash = ?2
 					${completedOnly ? "AND response.completed_at IS NOT NULL" : ""}
+					AND response.id >= ?3
 					AND (answer.response_id, answer.question_id, answer.item_id) > (?3, ?4, ?5)
-				ORDER BY answer.response_id, answer.question_id, answer.item_id
+				ORDER BY response.id, answer.question_id, answer.item_id
 				LIMIT ?6`,
 			params: [row.id, hash, ...after, PAGE],
 		});
 		for (const found of results) {
 			const own = answers.get(found.response_id);
-			if (own) answers.set(found.response_id, add(own, found));
+			if (own) add(own, found);
 		}
 		const last = results.at(-1);
 		if (!last || results.length < PAGE) break;
@@ -227,7 +231,7 @@ async function answersOfResponses(
 		});
 		for (const found of results) {
 			const own = answers.get(found.response_id);
-			if (own) answers.set(found.response_id, add(own, found));
+			if (own) add(own, found);
 		}
 	}
 	return answers;

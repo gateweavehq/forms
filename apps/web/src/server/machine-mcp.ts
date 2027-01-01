@@ -5,7 +5,7 @@
  */
 import { activeMsOf, answerColumns, type ResponseRecord, reached } from "@gateweave/forms-results";
 import type { AnswerValue } from "@gateweave/forms-schema";
-import { emptyAnswers, ownEntry, type ResponseAnswers, withAnswer } from "@gateweave/forms-schema";
+import { addAnswer, emptyAnswers, ownEntry, type ResponseAnswers } from "@gateweave/forms-schema";
 import { type CallToolResult, createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { and, asc, count, eq, gt, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -89,14 +89,11 @@ async function answersPage(
 	for (const each of stored) {
 		const own = answers.get(each.responseId);
 		if (!own) continue;
-		answers.set(
-			each.responseId,
-			withAnswer(own, each.questionId, each.itemId === "" ? undefined : each.itemId, {
-				value: each.value === null ? null : (JSON.parse(each.value) as AnswerValue),
-				activeMs: each.activeMs,
-				changes: each.changes,
-			}),
-		);
+		addAnswer(own, each.questionId, each.itemId === "" ? undefined : each.itemId, {
+			value: each.value === null ? null : (JSON.parse(each.value) as AnswerValue),
+			activeMs: each.activeMs,
+			changes: each.changes,
+		});
 	}
 	const records: ResponseRecord[] = page.map((each) => ({
 		id: each.id,

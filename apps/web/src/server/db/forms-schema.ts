@@ -118,7 +118,11 @@ export const response = sqliteTable(
 		/** Active milliseconds of the answers this completed response reaches; null until summarized. */
 		reachedActiveMs: integer("reached_active_ms"),
 	},
-	(table) => [index("response_form_idx").on(table.formId)],
+	(table) => [
+		index("response_form_idx").on(table.formId),
+		// One version's responses in the order of their ids, which results are read in.
+		index("response_version_idx").on(table.formId, table.definitionHash, table.id),
+	],
 );
 
 /** One answer of a response, written when it is given and again when it is changed. */

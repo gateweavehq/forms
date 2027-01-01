@@ -446,7 +446,11 @@ export async function versions(db: Database, row: FormRow): Promise<Version[]> {
 			completed: sql<number>`count(${response.completedAt})`,
 		})
 		.from(definitions)
-		.leftJoin(response, eq(response.definitionHash, definitions.hash))
+		// The form's id too, so that only this form's responses are looked through.
+		.leftJoin(
+			response,
+			and(eq(response.formId, row.id), eq(response.definitionHash, definitions.hash)),
+		)
 		.where(eq(definitions.formId, row.id))
 		.groupBy(definitions.hash)
 		.all();
