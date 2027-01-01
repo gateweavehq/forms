@@ -35,9 +35,11 @@ function cell(value: Cell): string {
 	return /[",;\t\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
+const line = (row: Cell[]) => `${row.map(cell).join(",")}\r\n`;
+
 /** Rows as CSV text: RFC 4180, with a header, CRLF line ends and one at the end. */
 export function toCsv(header: string[], rows: Cell[][]): string {
-	return [header, ...rows].map((row) => `${row.map(cell).join(",")}\r\n`).join("");
+	return [header, ...rows].map(line).join("");
 }
 
 /** One column of the wide export: its name, what it means, and how to read it off a value. */
@@ -193,13 +195,15 @@ const FIXED = [
 const iso = (time: number) => new Date(time).toISOString();
 
 /**
- * The responses as one row each, one column per thing asked. An empty cell means the question
- * was not shown to that person or was left without an answer.
+ * The wide export in parts: its header, and the lines of any run of responses. Written one after
+ * another, the parts of all responses are the file `responsesCsv` gives.
  */
-export function responsesCsv(definition: Definition, given: ResponseRecord[]): string {
-	const records = allReached(definition, given);
+export function responsesCsvParts(definition: Definition): {
+	header: string;
+	lines: (given: ResponseRecord[]) => string;
+} {
 	const columns = answerColumns(definition);
-	const rows = records.map((record) => [
+	const cells = (record: ResponseRecord): Cell[] => [
 		record.id,
 		record.device,
 		iso(record.createdAt),
@@ -211,8 +215,23 @@ export function responsesCsv(definition: Definition, given: ResponseRecord[]): s
 				: ownEntry(record.answers.questions, column.questionId);
 			return answer?.value === null || answer?.value === undefined ? "" : column.read(answer.value);
 		}),
-	]);
-	return toCsv([...FIXED.map(([name]) => name), ...columns.map((column) => column.name)], rows);
+	];
+	return {
+		header: line([...FIXED.map(([name]) => name), ...columns.map((column) => column.name)]),
+		lines: (given) =>
+			allReached(definition, given)
+				.map((record) => line(cells(record)))
+				.join(""),
+	};
+}
+
+/**
+ * The responses as one row each, one column per thing asked. An empty cell means the question
+ * was not shown to that person or was left without an answer.
+ */
+export function responsesCsv(definition: Definition, given: ResponseRecord[]): string {
+	const { header, lines } = responsesCsvParts(definition);
+	return header + lines(given);
 }
 
 /** What each column of the wide export means: the question, the item, and the values' labels. */

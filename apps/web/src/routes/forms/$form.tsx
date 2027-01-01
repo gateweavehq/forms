@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, Outlet, useRouterState } from "@tanstack/react-router";
 import { Notice } from "#/components/notice";
 import { getOwnedForm } from "#/lib/owner";
 import { resultsSearch } from "#/lib/results";
@@ -37,6 +37,8 @@ const tabs = [
 
 function FormLayout() {
 	const form = Route.useLoaderData();
+	// A tab or a filter can take a while to count: the page says that it is at it.
+	const loading = useRouterState({ select: (state) => state.isLoading });
 	return (
 		<div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
 			<header className="flex flex-col gap-2">
@@ -61,6 +63,8 @@ function FormLayout() {
 						to={to}
 						params={{ form: form.id }}
 						search={true}
+						// A tab counts every answer of the version: once, when it is asked for, not on hover too.
+						preload={false}
 						// The overview is the form's own address, which every other tab's begins with.
 						activeOptions={{ exact: to === "/forms/$form" }}
 						className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-muted-foreground hover:bg-accent aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
@@ -69,7 +73,14 @@ function FormLayout() {
 					</Link>
 				))}
 			</nav>
-			<main className="flex flex-col gap-6 pb-10">
+			{loading && (
+				<div
+					data-testid="loading"
+					aria-hidden="true"
+					className="fixed inset-x-0 top-0 h-1 animate-pulse bg-primary"
+				/>
+			)}
+			<main aria-busy={loading} className="flex flex-col gap-6 pb-10">
 				<Outlet />
 			</main>
 		</div>

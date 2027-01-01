@@ -1,5 +1,10 @@
 import { env } from "cloudflare:workers";
-import { codebookCsv, detachedCsv, responsesCsv } from "@gateweave/forms-results";
+import {
+	codebookCsv,
+	detachedCsv,
+	type ResponseRecord,
+	responsesCsvParts,
+} from "@gateweave/forms-results";
 import { controllerSchema } from "@gateweave/forms-schema";
 import { APIError } from "better-auth/api";
 import * as v from "valibot";
@@ -26,7 +31,7 @@ import {
 	setController,
 	setState,
 } from "./owner";
-import { DETACHED_MIN, loadDetached, loadRecords, versionOf } from "./results";
+import { DETACHED_MIN, loadDetached, recordPages, versionOf } from "./results";
 import { randomToken, sealDetached, sealEntry } from "./secret";
 import { entryStatements } from "./statements";
 
@@ -104,15 +109,48 @@ function json(body: unknown, status = 200): Response {
  * A CSV file to save. A form's id is lowercase letters, digits, `-` and `_`, so the name needs
  * no quoting. It is never kept by anything between the server and the person.
  */
-function csv(name: string, text: string): Response {
+function csv(name: string, text: string | ReadableStream<Uint8Array>): Response {
 	// A byte-order mark first. Without it a spreadsheet opened by double-click reads UTF-8 as
 	// the machine's own encoding, and every letter outside ASCII comes out wrong without a
 	// word of warning. Tools that read CSV for analysis skip the mark or can be told to.
-	return new Response(`\uFEFF${text}`, {
+	return new Response(typeof text === "string" ? `\uFEFF${text}` : text, {
 		headers: {
 			"Content-Type": "text/csv; charset=utf-8",
 			"Content-Disposition": `attachment; filename="${name}.csv"`,
 			"Cache-Control": "no-store",
+		},
+	});
+}
+
+/**
+ * The responses' file, sent as it is read. The first read is done before the answer starts, so
+ * that a failure there is still an error answer. One later breaks the download off, which the
+ * browser shows as failed: a file cut short never passes for a finished one.
+ */
+async function responsesStream(
+	definition: Parameters<typeof responsesCsvParts>[0],
+	pages: AsyncGenerator<ResponseRecord[], void, void>,
+): Promise<ReadableStream<Uint8Array>> {
+	const { header, lines } = responsesCsvParts(definition);
+	const encoder = new TextEncoder();
+	const first = await pages.next();
+	return new ReadableStream<Uint8Array>({
+		start(controller) {
+			controller.enqueue(encoder.encode(`\uFEFF${header}${first.done ? "" : lines(first.value)}`));
+			if (first.done) controller.close();
+		},
+		async pull(controller) {
+			try {
+				const next = await pages.next();
+				if (next.done) controller.close();
+				else controller.enqueue(encoder.encode(lines(next.value)));
+			} catch (error) {
+				console.error(`export: broken off, ${error instanceof Error ? error.name : "failure"}`);
+				controller.error(error);
+			}
+		},
+		async cancel() {
+			await pages.return();
 		},
 	});
 }
@@ -283,8 +321,8 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		async (user, request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
 			const { hash, definition } = await versionOf(db, row, versionAsked(request));
-			const records = await loadRecords(db, row, hash);
-			return csv(`${row.id}-responses-${hash.slice(0, 8)}`, responsesCsv(definition, records));
+			const text = await responsesStream(definition, recordPages(db, row, hash));
+			return csv(`${row.id}-responses-${hash.slice(0, 8)}`, text);
 		},
 	],
 	[

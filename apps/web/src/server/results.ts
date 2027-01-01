@@ -126,6 +126,52 @@ export async function loadRecords(
 	}));
 }
 
+/**
+ * The records `loadRecords` gives, in the same order, as they are read: an export of any size
+ * holds one read in memory, and its first lines leave before the last response is read. One
+ * read takes `size` rows, a response's and its answers' together, so that the export asks the
+ * database no more often than reading all at once does.
+ */
+export async function* recordPages(
+	db: Database,
+	row: FormRow,
+	hash: string,
+	size = PAGE,
+): AsyncGenerator<ResponseRecord[], void, void> {
+	let after: [number, string, string, string] = [-1, "", "", ""];
+	/** The last response read, whose answers may go on in the next read. */
+	let open: ResponseRecord | undefined;
+	for (;;) {
+		const results = await readRows<JoinedRow>(db, {
+			sql: `SELECT response.id, response.device, response.created_at, response.completed_at,
+					response.position, answer.response_id, answer.question_id, answer.item_id,
+					answer.value, answer.active_ms, answer.changes
+				FROM response LEFT JOIN answer ON answer.response_id = response.id
+				WHERE response.form_id = ?1 AND response.definition_hash = ?2
+					AND (response.created_at, response.id) >= (?3, ?4)
+					AND ((response.created_at, response.id) > (?3, ?4)
+						OR (answer.question_id, answer.item_id) > (?5, ?6))
+				ORDER BY response.created_at, response.id, answer.question_id, answer.item_id
+				LIMIT ?7`,
+			params: [row.id, hash, ...after, size],
+		});
+		const done: ResponseRecord[] = [];
+		for (const found of results) {
+			if (open?.id !== found.id) {
+				if (open) done.push(open);
+				open = recordOf(found, emptyAnswers());
+			}
+			if (found.response_id !== null) add(open.answers, found);
+		}
+		const end = results.at(-1);
+		const last = !end || results.length < size;
+		if (last && open) done.push(open);
+		if (done.length > 0) yield done;
+		if (last) return;
+		after = [end.created_at, end.id, end.question_id ?? "", end.item_id ?? ""];
+	}
+}
+
 /** Responses one owner's list reads at once. */
 export const RESPONSES_PER_PAGE = 50;
 
@@ -163,6 +209,9 @@ interface ResponseHead {
 	completed_at: number | null;
 	position: string | null;
 }
+
+/** A response with one of its answers, or with none: then the answer's columns are null. */
+type JoinedRow = ResponseHead & (AnswerRow | { [Column in keyof AnswerRow]: null });
 
 interface Where {
 	sql: string;
@@ -237,15 +286,19 @@ async function answersOfResponses(
 	return answers;
 }
 
-function recordsOf(heads: ResponseHead[], answers: Map<string, ResponseAnswers>): ResponseRecord[] {
-	return heads.map((found) => ({
+function recordOf(found: ResponseHead, answers: ResponseAnswers): ResponseRecord {
+	return {
 		id: found.id,
 		device: found.device,
 		createdAt: found.created_at,
 		completedAt: found.completed_at,
 		position: found.position,
-		answers: answers.get(found.id) ?? emptyAnswers(),
-	}));
+		answers,
+	};
+}
+
+function recordsOf(heads: ResponseHead[], answers: Map<string, ResponseAnswers>): ResponseRecord[] {
+	return heads.map((found) => recordOf(found, answers.get(found.id) ?? emptyAnswers()));
 }
 
 function choiceQuestion(definition: Definition, filter: ResponsesFilter) {

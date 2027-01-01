@@ -448,7 +448,8 @@ export async function versions(db: Database, row: FormRow): Promise<Version[]> {
 	const rows = await db
 		.select({
 			hash: definitions.hash,
-			json: definitions.json,
+			// The title alone: a form's definitions can be large, and it has one per version.
+			title: sql<string>`json_extract(${definitions.json}, ${"$.title"})`,
 			withdrawn: definitions.withdrawn,
 			// form_id stands for the row: never null in one, null exactly when the join found
 			// none — the same number as count(response.id), and readable from the covering index.
@@ -465,13 +466,13 @@ export async function versions(db: Database, row: FormRow): Promise<Version[]> {
 		.groupBy(definitions.hash)
 		.all();
 	return rows
-		.map(({ hash, json, started, completed, withdrawn }) => ({
+		.map(({ hash, title, started, completed, withdrawn }) => ({
 			hash,
 			current: hash === row.definitionHash,
 			started,
 			completed,
 			withdrawn,
-			title: readStored(hash, json).title,
+			title,
 		}))
 		.sort((a, b) => Number(b.current) - Number(a.current) || b.started - a.started);
 }

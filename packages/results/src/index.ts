@@ -5,6 +5,7 @@ export {
 	detachedCsv,
 	FIXED_COLUMNS,
 	responsesCsv,
+	responsesCsvParts,
 	toCsv,
 } from "./csv";
 export { mean, median, share } from "./numbers";
