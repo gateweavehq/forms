@@ -4,6 +4,7 @@ import { inArray, lt } from "drizzle-orm";
 import { createDb, schema } from "./server/db";
 import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
 import { embedFormPath, embedOrigins, registeredHost } from "./server/embed";
+import { finishAnswer } from "./server/finish-answer";
 import { jobsHealth, runSteps, type Step } from "./server/jobs";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
 import { refuseProductionDemoTurnstileTestKeys } from "./server/turnstile";
@@ -143,7 +144,7 @@ export default {
 			cleanRequest = new Request(request, { headers });
 		}
 		const nonce = newNonce();
-		const response = await handler.fetch(cleanRequest, { context: { nonce } });
+		const response = await finishAnswer(handler.fetch(cleanRequest, { context: { nonce } }));
 		// Vite's dev server adds inline scripts of its own for hot reload. Its frame policy
 		// still applies even though the production script nonce policy cannot.
 		if (import.meta.env.DEV) {
