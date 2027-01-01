@@ -110,8 +110,8 @@ turn it on:
   The steps are in [docs/self-hosting.md](docs/self-hosting.md).
 - **A read-only machine key.** An owner can issue a key for one form, for code that reads its
   definition and its responses export on a schedule. It writes nothing, reads no other form, and
-  can be revoked at once. There is no button for it yet: the owner issues, lists and revokes keys
-  through the API, signed in. [docs/architecture.md](docs/architecture.md#machine-keys) lists
+  can be revoked at once. The form's Settings lists the keys and
+  ends one; issuing one goes through the API, signed in. [docs/architecture.md](docs/architecture.md#machine-keys) lists
   the addresses.
 
 Only the account that brought a form in can see its results. To everyone else, signed in or not,
