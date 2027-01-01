@@ -52,6 +52,9 @@ export const strings = {
 		wrong: "The email or the password is not right.",
 		exists: "There is already an account with this address. Sign in instead.",
 		tooShort: "The password needs at least 8 characters.",
+		passwordHint: "At least 8 characters",
+		wrongAddress:
+			"This page's address does not match the server's BETTER_AUTH_URL. Open the address set there, or ask whoever runs the server to correct it.",
 		failed: "That did not work. Check your connection and try again.",
 	},
 	account: {
@@ -119,6 +122,7 @@ export const strings = {
 			tally: "A Tally form's page",
 			definitionHelp:
 				"A definition is a JSON document in the shape docs/architecture.md describes. Its id becomes the form's address. Up to 4 MB.",
+			sample: "See a sample definition: quick-feedback.json",
 			tallyHelp:
 				"Open the form on Tally, save the page, and upload it here; or copy the JSON inside its __NEXT_DATA__ script. Up to 4 MB: if the saved page is larger, paste only that JSON. Only bring in forms you have the right to use.",
 			file: "Upload a file",

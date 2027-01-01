@@ -10,6 +10,8 @@ const t = strings.owner.bringIn;
 const field =
 	"w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground";
 
+const SAMPLE = "https://github.com/gateweavehq/forms/blob/main/examples/quick-feedback.json";
+
 type Kind = "definition" | "tally";
 
 /** What a refusal says to the person: the server's words, or a line about the connection. */
@@ -141,6 +143,17 @@ export function BringIn({
 			<p className="text-sm text-muted-foreground">
 				{kind === "definition" ? t.definitionHelp : t.tallyHelp}
 			</p>
+			{kind === "definition" && (
+				// A new tab, so that what is pasted here stays.
+				<a
+					href={SAMPLE}
+					target="_blank"
+					rel="noreferrer"
+					className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4"
+				>
+					{t.sample}
+				</a>
+			)}
 			<label className="flex flex-col gap-1.5 font-medium">
 				{t.file}
 				<input
