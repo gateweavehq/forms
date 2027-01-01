@@ -74,16 +74,29 @@ function match(pattern: string, path: string): string[] | undefined {
 const MCP_BYTES = 16 * 1024;
 
 /**
+ * The one origin machine keys are read on: that of BETTER_AUTH_URL, however it is written
+ * (a trailing slash names the same origin). None when it is unset, or is not https (or
+ * http on this computer).
+ */
+export function machineOrigin(): string | undefined {
+	try {
+		return exactOrigin(new URL(env.BETTER_AUTH_URL ?? "").origin);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
  * Everything under `/api/machine/`. Reads only; anything but a GET, or a POST of MCP, is the
  * same "not found", so the token cannot mutate because there is no mutable thing it is ever
  * presented to.
  */
 export async function handleMachine(request: Request, path: string): Promise<Response> {
-	// The owner origin exactly as BETTER_AUTH_URL configures it, enforced here — inside the
-	// reached route — because a raw prefix check upstream cannot know which spellings the
-	// router accepts. Without the setting there is no owner origin to pin, and the machine
-	// addresses serve nothing anywhere. This comes before any database or credential work.
-	const ownerOrigin = exactOrigin(env.BETTER_AUTH_URL);
+	// The owner origin BETTER_AUTH_URL names, enforced here — inside the reached route —
+	// because a raw prefix check upstream cannot know which spellings the router accepts.
+	// Without the setting there is no owner origin to pin, and the machine addresses serve
+	// nothing anywhere. This comes before any database or credential work.
+	const ownerOrigin = machineOrigin();
 	if (!ownerOrigin || new URL(request.url).origin !== ownerOrigin) return notFound();
 	const post = request.method === "POST";
 	if (request.method !== "GET" && !post) return notFound();

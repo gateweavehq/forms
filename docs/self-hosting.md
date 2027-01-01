@@ -10,7 +10,7 @@ deployment stores, and what deleting does, is in [data.md](data.md).
 | Name                      | What it does                                                                                                      |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `BETTER_AUTH_SECRET`      | Required secret. Signs the sessions of the people who run forms                                                   |
-| `BETTER_AUTH_URL`         | Optional. The app's own URL, which requests that change something must match                                      |
+| `BETTER_AUTH_URL`         | Optional. The app's own URL, which requests that change something must match. Machine keys need it                |
 | `SIGN_UP_ALLOW`           | Optional. Who may make an account: whole addresses, comma-separated                                               |
 | `FORMS_EXAMPLES`          | Never on a deployment. `"1"` serves the made-up forms in `examples/`                                              |
 | `FORMS_DEMO`              | Never for self-hosting. `"1"` is Gateweave's public demo switch                                                   |
