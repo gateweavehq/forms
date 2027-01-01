@@ -143,7 +143,10 @@ function SettingsPage() {
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string>();
 	const [controllerSaved, setControllerSaved] = useState(false);
-	const [issuedLink, setIssuedLink] = useState<string>();
+	/** A new link, and the generation it ended. */
+	const [issued, setIssued] = useState<{ link: string; ended: number }>();
+	// Only beside the state it belongs to: with the old one still shown, the buttons would act on the old link.
+	const issuedLink = issued && issued.ended !== entryGeneration ? issued.link : undefined;
 	const [entryFailure, setEntryFailure] = useState<string>();
 	/** What was saved while a private link worked: the save may have ended it. */
 	const [savedOverLink, setSavedOverLink] = useState<"controller" | "definition">();
@@ -157,7 +160,7 @@ function SettingsPage() {
 		);
 	const changeEntry = async (action: "open" | "issue" | "revoke") => {
 		setEntryFailure(undefined);
-		setIssuedLink(undefined);
+		setIssued(undefined);
 		setSavedOverLink(undefined);
 		try {
 			const result = v.parse(
@@ -167,12 +170,8 @@ function SettingsPage() {
 					generation: entryGeneration,
 				}),
 			);
-			// The page first: by the time the link is there to copy, the buttons ask before they end it.
-			try {
-				await router.invalidate();
-			} finally {
-				setIssuedLink(result.link);
-			}
+			if (result.link) setIssued({ link: result.link, ended: entryGeneration });
+			await router.invalidate();
 		} catch (error) {
 			setEntryFailure(refusalText(error).message);
 			// So that the page shows how entry stands, and the next press is about that.
