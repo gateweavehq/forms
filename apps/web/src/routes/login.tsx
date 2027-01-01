@@ -1,5 +1,5 @@
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import * as v from "valibot";
 import { LiveButton } from "#/components/live-button";
 import { answered, authClient } from "#/lib/auth-client";
@@ -7,6 +7,7 @@ import { getDemoMode } from "#/lib/demo";
 import { safeRedirect } from "#/lib/redirect";
 import { optionalOrDropped } from "#/lib/results";
 import { getSignUpClosed, getUser } from "#/lib/session";
+import { forgetLoadedPages } from "#/lib/session-end";
 import { strings } from "#/lib/strings";
 
 const loginSearch = v.object({
@@ -52,6 +53,9 @@ function LoginPage() {
 	const [error, setError] = useState<string>();
 	const [pending, setPending] = useState(false);
 	const signingIn = demo || mode === "sign-in";
+
+	// Also after a session that ran out: nothing loaded before is kept for who signs in here.
+	useEffect(() => forgetLoadedPages(router), [router]);
 
 	async function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
