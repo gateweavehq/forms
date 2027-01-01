@@ -586,6 +586,12 @@ describe("smaller things", () => {
 });
 
 describe("the ids the importer hands out", () => {
+	it("keep a word whole around a letter that does not come apart from its mark", () => {
+		const ids = new Ids();
+		expect(ids.take("Kapı Straße", "x")).toBe("kapi-strasse");
+		expect(ids.take("Łódź Đorđe Søren", "x")).toBe("lodz-dorde-soren");
+	});
+
 	it("are never ones the export of responses needs for its own columns", () => {
 		const ids = new Ids(RESERVED_QUESTION_IDS);
 		expect(ids.take("Device", "question")).toBe("device-2");

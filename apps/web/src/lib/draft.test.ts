@@ -1,4 +1,9 @@
-import { type AnswerValue, answerValueSchema, type Question } from "@gateweave/forms-schema";
+import {
+	type AnswerValue,
+	answerValueSchema,
+	MAX_SHORT_TEXT,
+	type Question,
+} from "@gateweave/forms-schema";
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
 import { type Draft, fromDraft, isEmptyDraft, toDraft } from "./draft";
@@ -241,5 +246,51 @@ describe("a stored answer, shown again", () => {
 		for (const [question, value] of cases) {
 			expect(fromDraft(question, toDraft(value))).toEqual({ ok: true, value });
 		}
+	});
+});
+
+describe("what people type", () => {
+	const amount: Question = { id: "amount", type: "number", label: "How much?" };
+	const email: Question = { id: "email", type: "email", label: "Email" };
+	const name: Question = { id: "name", type: "short_text", label: "Name" };
+	const typed = (question: Question, text: string) => fromDraft(question, draft({ text }));
+
+	it("asks for a number without thousands separators instead of guessing", () => {
+		for (const text of ["15.000", "2,500", "-1.000.000", " 1,234 "]) {
+			expect(typed(amount, text)).toEqual({
+				ok: false,
+				problem: "Enter the number without thousands separators, such as 15000.",
+			});
+		}
+		for (const [text, value] of [
+			["15000", 15000],
+			["2,5", 2.5],
+			["0.125", 0.125],
+			["1234.567", 1234.567],
+		] as const) {
+			expect(typed(amount, text)).toEqual({ ok: true, value });
+		}
+	});
+
+	it("takes back a stored number that reads like grouped digits", () => {
+		expect(fromDraft(amount, toDraft(1.234))).toEqual({ ok: true, value: 1.234 });
+	});
+
+	it("drops invisible characters from a pasted address", () => {
+		expect(typed(email, "\u200bada@example.com\u2060")).toEqual({
+			ok: true,
+			value: "ada@example.com",
+		});
+	});
+
+	it("says which letters an address may have", () => {
+		const checked = typed(email, "ayşe@example.com");
+		expect(checked.ok === false && checked.problem).toContain("Latin letters");
+	});
+
+	it("counts characters as the server does", () => {
+		const text = "😀".repeat(MAX_SHORT_TEXT);
+		expect(typed(name, text)).toEqual({ ok: true, value: text });
+		expect(typed(name, `${text}a`).ok).toBe(false);
 	});
 });

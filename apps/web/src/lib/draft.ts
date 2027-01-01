@@ -38,7 +38,7 @@ const EMPTY: Draft = { text: "", option: "", options: [], texts: {}, rows: {} };
 export function toDraft(value: AnswerValue | null | undefined): Draft {
 	if (value === null || value === undefined) return EMPTY;
 	if (typeof value === "string") return { ...EMPTY, text: value };
-	if (typeof value === "number") return { ...EMPTY, text: String(value) };
+	if (typeof value === "number") return { ...EMPTY, text: numberText(value) };
 	if (isChoice(value)) {
 		const texts = value.text === undefined ? {} : { [value.option]: value.text };
 		return { ...EMPTY, option: value.option, texts };
@@ -54,6 +54,21 @@ export type Checked = { ok: true; value: AnswerValue | null } | { ok: false; pro
 
 const answer = (value: AnswerValue | null): Checked => ({ ok: true, value });
 const problem = (text: string): Checked => ({ ok: false, problem: text });
+
+/**
+ * Digits grouped in threes, as thousands are written: "15.000" or "2,500" could mean either of two
+ * numbers, so neither is guessed. A leading zero groups nothing, so "0.125" is a decimal.
+ */
+const GROUPED = /^-?[1-9]\d{0,2}([.,]\d{3})+$/;
+
+/** A stored number as its input shows it: one that would read as grouped gets one more zero. */
+function numberText(value: number): string {
+	const text = String(value);
+	return GROUPED.test(text) ? `${text}0` : text;
+}
+
+/** A text's length as the server counts it: in code points, so an emoji is one character. */
+const length = (text: string) => Array.from(text).length;
 
 /** A decimal as people type it: with a point or a comma. */
 function parseNumber(text: string): number | undefined {
@@ -102,17 +117,21 @@ function read(question: Question, draft: Draft): Checked {
 		case "long_text": {
 			const text = draft.text.trim();
 			const max = question.type === "short_text" ? MAX_SHORT_TEXT : MAX_LONG_TEXT;
-			if (text.length > max) return problem(strings.problem.tooLong(max));
+			if (length(text) > max) return problem(strings.problem.tooLong(max));
 			return answer(text === "" ? null : text);
 		}
 		case "email": {
-			const text = draft.text.trim();
+			// A pasted address can bring invisible characters along, which nobody can see to delete.
+			const text = draft.text.replace(/\p{Cf}/gu, "").trim();
 			if (text === "") return answer(null);
 			// The server's own check, so that what passes here is not refused there.
-			return v.safeParse(emailSchema, text).success ? answer(text) : problem(strings.problem.email);
+			if (v.safeParse(emailSchema, text).success) return answer(text);
+			const latin = /^\p{ASCII}*$/u.test(text);
+			return problem(latin ? strings.problem.email : strings.problem.emailLetters);
 		}
 		case "number": {
 			if (draft.text.trim() === "") return answer(null);
+			if (GROUPED.test(draft.text.trim())) return problem(strings.problem.grouped);
 			const number = parseNumber(draft.text);
 			if (number === undefined) return problem(strings.problem.number);
 			if (question.integer && !Number.isInteger(number)) return problem(strings.problem.integer);
@@ -128,7 +147,7 @@ function read(question: Question, draft: Draft): Checked {
 		case "dropdown": {
 			if (!question.options.some((option) => option.id === draft.option)) return answer(null);
 			const text = specified(question, [draft.option], draft.texts)[draft.option];
-			if (text && text.length > MAX_SHORT_TEXT)
+			if (text && length(text) > MAX_SHORT_TEXT)
 				return problem(strings.problem.tooLong(MAX_SHORT_TEXT));
 			return answer({ option: draft.option, ...(text ? { text } : {}) });
 		}
@@ -138,7 +157,7 @@ function read(question: Question, draft: Draft): Checked {
 				.filter((id) => draft.options.includes(id));
 			if (options.length === 0) return answer(null);
 			const texts = specified(question, options, draft.texts);
-			if (Object.values(texts).some((text) => text.length > MAX_SHORT_TEXT)) {
+			if (Object.values(texts).some((text) => length(text) > MAX_SHORT_TEXT)) {
 				return problem(strings.problem.tooLong(MAX_SHORT_TEXT));
 			}
 			return answer({ options, ...(Object.keys(texts).length > 0 ? { texts } : {}) });
@@ -163,7 +182,7 @@ function read(question: Question, draft: Draft): Checked {
 			for (const field of question.fields) {
 				const text = ownEntry(draft.rows, field.id)?.trim();
 				if (!text) continue;
-				if (text.length > MAX_SHORT_TEXT) return problem(strings.problem.tooLong(MAX_SHORT_TEXT));
+				if (length(text) > MAX_SHORT_TEXT) return problem(strings.problem.tooLong(MAX_SHORT_TEXT));
 				fields[field.id] = text;
 			}
 			return answer(Object.keys(fields).length === 0 ? null : { fields });

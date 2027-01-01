@@ -696,10 +696,13 @@ export const strings = {
 		fields: (labels: string[]) => `Please fill in: ${labels.join(", ")}.`,
 		ranking: (count: number) => `Please put all ${count} in order.`,
 		number: "Enter a number, or leave it empty.",
+		grouped: "Enter the number without thousands separators, such as 15000.",
 		integer: "Enter a whole number.",
 		min: (min: number) => `Enter ${min} or more.`,
 		max: (max: number) => `Enter ${max} or less.`,
 		email: "Enter an email address, or leave it empty.",
+		emailLetters:
+			"Only an email address in Latin letters without accents can be used. Enter one, or leave it empty.",
 		tooLong: (max: number) => `Keep it under ${max} characters.`,
 	},
 	saving: {
