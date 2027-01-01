@@ -348,3 +348,10 @@ export const machineKey = sqliteTable(
 	},
 	(table) => [uniqueIndex("machine_key_digest_idx").on(table.digest)],
 );
+
+/** The last run of each step of the cron, for `GET /health/jobs`: its name, when, and whether it worked. */
+export const cronRun = sqliteTable("cron_run", {
+	job: text("job").primaryKey(),
+	ranAt: integer("ran_at").notNull(),
+	ok: integer("ok", { mode: "boolean" }).notNull(),
+});

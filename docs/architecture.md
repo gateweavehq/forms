@@ -496,6 +496,10 @@ things stand in the way of a flood, and a third is planned:
 - `form`: id, the owning account, title, state, the hash of the definition new responses start
   under, and when it was created and updated.
 - `retired_form_id`: the id of a deleted form and the account that had it. Nothing else.
+- `cron_run`: one row per step of the cron (`server/jobs.ts`): its name, when it last ran and
+  whether that worked. Each step has its own catch, so one that fails stops no other, and the run
+  still ends as failed. `GET /health/jobs` reads it
+  ([self-hosting](self-hosting.md#watching-the-cron)).
 - `user`, `session`, `account`, `verification`: Better Auth's tables, for the people who run
   forms. Deleting a `user` row in the database deletes their `form` rows and leaves the
   responses, which is why the app refuses to delete an account that still owns a form.
