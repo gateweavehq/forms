@@ -46,6 +46,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 					</div>
 				)}
 				{children}
+				<div data-announcer aria-live="polite" className="sr-only" />
 				<Scripts />
 			</body>
 		</html>

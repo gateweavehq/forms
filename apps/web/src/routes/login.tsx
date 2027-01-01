@@ -23,12 +23,17 @@ export const Route = createFileRoute("/login")({
 		if (await getUser()) throw redirect({ href: safeRedirect(search.redirect) ?? "/forms" });
 	},
 	loader: async () => ({ signUpClosed: await getSignUpClosed(), demo: await getDemoMode() }),
-	head: () => ({ meta: [{ title: `${strings.auth.signIn} · ${strings.product}` }] }),
+	head: ({ match, loaderData }) => ({
+		meta: [{ title: pageTitle(!loaderData?.demo && match.search.mode === "sign-up") }],
+	}),
 	component: LoginPage,
 });
 
 const field =
 	"min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground";
+
+const pageTitle = (signingUp: boolean) =>
+	`${signingUp ? strings.auth.signUp : strings.auth.signIn} · ${strings.product}`;
 
 function LoginPage() {
 	const { signUpClosed, demo } = Route.useLoaderData();
@@ -42,6 +47,11 @@ function LoginPage() {
 
 	// Also after a session that ran out: nothing loaded before is kept for who signs in here.
 	useEffect(() => forgetLoadedPages(router), [router]);
+	// The tab says which of the two the page is on, which changes without leaving it.
+	useEffect(() => {
+		// Not there where the page's effects are run without a browser, as its unit test does.
+		if (typeof document !== "undefined") document.title = pageTitle(!signingIn);
+	}, [signingIn]);
 
 	async function onSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();

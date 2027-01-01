@@ -184,7 +184,7 @@ export function BringIn({
 					<textarea
 						rows={8}
 						spellCheck={false}
-						className={`${field} font-mono text-sm font-normal`}
+						className={`${field} font-mono text-base font-normal pointer-fine:text-sm`}
 						value={text}
 						onChange={(event) => {
 							setText(event.target.value);

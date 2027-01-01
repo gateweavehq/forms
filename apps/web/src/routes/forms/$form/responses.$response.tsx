@@ -84,6 +84,7 @@ function ResponsePage() {
 					label={t.deleteResponse}
 					title={t.deleteResponseTitle}
 					confirmLabel={t.deleteResponse}
+					done={strings.done.deleted}
 					onConfirm={async () => {
 						try {
 							await owner(

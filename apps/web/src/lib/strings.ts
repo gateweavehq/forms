@@ -8,6 +8,15 @@ function counted(count: number, noun: string): string {
  */
 export const strings = {
 	product: "Gateweave Forms",
+	/** Said to a screen reader once something was confirmed and done. */
+	done: {
+		deleted: "Deleted",
+		closed: "Closed",
+		keyEnded: "Key ended",
+		linkIssued: "New link issued",
+		linkRevoked: "Link revoked",
+		entryOpened: "Open entry is on",
+	},
 	embed: {
 		purpose:
 			"This form may keep the public product details below with your answers. They help its controller understand where feedback was invited. No answer or private return link is sent to the page around this form.",

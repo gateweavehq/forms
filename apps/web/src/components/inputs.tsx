@@ -1,6 +1,8 @@
 import {
 	type Item,
+	MAX_SHORT_TEXT,
 	mergeItem,
+	needsAnswer,
 	type Option,
 	ownEntry,
 	type Question,
@@ -41,8 +43,11 @@ const box =
 /** The same look for a button that is pressed, as a ranking's are. */
 const boxPressed = "border-brand bg-brand text-brand-foreground hover:bg-brand";
 
-const field =
-	"min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground aria-invalid:border-destructive";
+const plainField =
+	"min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base placeholder:text-muted-foreground";
+
+/** A text answer's own box, which turns red with its error. */
+const field = `${plainField} aria-invalid:border-destructive`;
 
 function Tick({ className }: { className?: string }) {
 	return (
@@ -91,7 +96,7 @@ function Specify({
 	return (
 		<input
 			type="text"
-			className={cn(field, "mt-2")}
+			className={cn(plainField, "mt-2")}
 			aria-label={`${label}: ${strings.input.specify}`}
 			placeholder={strings.input.specify}
 			value={ownEntry(draft.texts, option.id) ?? ""}
@@ -129,6 +134,8 @@ function RadioList({
 			role="radiogroup"
 			aria-labelledby={labelledBy}
 			aria-describedby={problemId}
+			aria-required={question.required || undefined}
+			aria-invalid={problemId ? true : undefined}
 			className="flex flex-col gap-2"
 			// A press that began on an answer and was let go elsewhere changes nothing, and
 			// leaves the mark that a pointer was at work. The next change by keyboard would then
@@ -278,9 +285,11 @@ function Dropdown({
 	return (
 		<div>
 			<select
-				className={field}
+				className={plainField}
 				aria-labelledby={labelledBy}
 				aria-describedby={problemId}
+				aria-required={question.required || undefined}
+				aria-invalid={problemId ? true : undefined}
 				value={draft.option}
 				onChange={(event) => onDraft({ ...draft, option: event.target.value })}
 			>
@@ -374,6 +383,7 @@ function Grid({
 	question,
 	draft,
 	onDraft,
+	problemId,
 }: QuestionInputProps & { question: Extract<Question, { type: "grid" }> }) {
 	const name = useId();
 	return (
@@ -381,7 +391,7 @@ function Grid({
 			{question.rows.map((row) => (
 				<fieldset key={row.id} className="flex min-w-0 flex-col gap-2">
 					<legend className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 text-base font-medium">
-						{row.label}
+						<span id={`${name}-${row.id}-label`}>{row.label}</span>
 						{ownEntry(draft.rows, row.id) !== undefined && (
 							<Button
 								variant="ghost"
@@ -397,7 +407,17 @@ function Grid({
 						)}
 					</legend>
 					{/* Stacked on a phone, where three answers side by side would break their words. */}
-					<div className="flex flex-col gap-2 sm:flex-row">
+					<div
+						role="radiogroup"
+						aria-labelledby={`${name}-${row.id}-label`}
+						aria-required={question.required || undefined}
+						// The error is about the rows that still lack their choice.
+						aria-describedby={ownEntry(draft.rows, row.id) === undefined ? problemId : undefined}
+						aria-invalid={
+							problemId && ownEntry(draft.rows, row.id) === undefined ? true : undefined
+						}
+						className="flex flex-col gap-2 sm:flex-row"
+					>
 						{question.columns.map((column) => (
 							<label key={column.id} className={cn(box, "sm:flex-1")}>
 								<input
@@ -425,27 +445,39 @@ function Fields({
 	question,
 	draft,
 	onDraft,
+	problemId,
 }: QuestionInputProps & { question: Extract<Question, { type: "fields" }> }) {
 	const id = useId();
 	return (
 		<div className="flex flex-col gap-4">
-			{question.fields.map((entry) => (
-				<div key={entry.id} className="flex flex-col gap-1.5">
-					<label htmlFor={`${id}-${entry.id}`} className="text-base font-medium">
-						{entry.label}
-					</label>
-					<input
-						id={`${id}-${entry.id}`}
-						type="text"
-						className={field}
-						placeholder={entry.placeholder}
-						value={ownEntry(draft.rows, entry.id) ?? ""}
-						onChange={(event) =>
-							onDraft({ ...draft, rows: { ...draft.rows, [entry.id]: event.target.value } })
-						}
-					/>
-				</div>
-			))}
+			{question.fields.map((entry) => {
+				const value = ownEntry(draft.rows, entry.id) ?? "";
+				const required = question.required || entry.required;
+				// The fields the error is about: one that must be filled and is not, or is too long.
+				const wrong =
+					problemId !== undefined &&
+					((required && value.trim() === "") || Array.from(value.trim()).length > MAX_SHORT_TEXT);
+				return (
+					<div key={entry.id} className="flex flex-col gap-1.5">
+						<label htmlFor={`${id}-${entry.id}`} className="text-base font-medium">
+							{entry.label}
+						</label>
+						<input
+							id={`${id}-${entry.id}`}
+							type="text"
+							className={plainField}
+							aria-required={required || undefined}
+							aria-invalid={wrong || undefined}
+							aria-describedby={wrong ? problemId : undefined}
+							placeholder={entry.placeholder}
+							value={value}
+							onChange={(event) =>
+								onDraft({ ...draft, rows: { ...draft.rows, [entry.id]: event.target.value } })
+							}
+						/>
+					</div>
+				);
+			})}
 		</div>
 	);
 }
@@ -458,6 +490,7 @@ export function QuestionInput(props: QuestionInputProps) {
 		"aria-labelledby": labelledBy,
 		"aria-describedby": problemId,
 		"aria-invalid": problemId ? true : undefined,
+		"aria-required": needsAnswer(question) || undefined,
 		value: draft.text,
 	};
 	switch (question.type) {
