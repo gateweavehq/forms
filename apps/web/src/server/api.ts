@@ -355,11 +355,11 @@ export function getResponse(request: Request, id: string): Promise<Response> {
 	return answering(async () => {
 		const row = await responseOf(request, id);
 		const db = createDb(env.DB);
-		const form = await findForm(row.formId);
+		const [form, answers] = await Promise.all([findForm(row.formId), readAnswers(db, row.id)]);
 		const formChanged = form?.hash !== row.definitionHash;
 		return json({
 			form: row.formId,
-			answers: await readAnswers(db, row.id),
+			answers,
 			position: row.position,
 			completed: row.completedAt !== null,
 			// Whether "take my answers back" would be done if asked now. The page shows the

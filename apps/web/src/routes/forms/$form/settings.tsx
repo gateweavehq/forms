@@ -1,4 +1,4 @@
-import { createFileRoute, getRouteApi, useRouter } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi, notFound, useRouter } from "@tanstack/react-router";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import * as v from "valibot";
 import { storedAddress } from "#/components/about-form";
@@ -6,13 +6,20 @@ import { LiveButton } from "#/components/live-button";
 import { BringIn, refusalText } from "#/components/owner/bring-in";
 import { ConfirmButton } from "#/components/owner/confirm";
 import { moment } from "#/lib/format";
-import { getFormKeys } from "#/lib/owner";
+import { getFormHoldings, getFormKeys } from "#/lib/owner";
 import { owner } from "#/lib/owner-client";
 import { strings } from "#/lib/strings";
 
 export const Route = createFileRoute("/forms/$form/settings")({
 	// A form that is not the person's is the parent route's "not found"; there is nothing to list.
-	loader: async ({ params }) => (await getFormKeys({ data: params.form })) ?? [],
+	loader: async ({ params }) => {
+		const [keys, holds] = await Promise.all([
+			getFormKeys({ data: params.form }),
+			getFormHoldings({ data: params.form }),
+		]);
+		if (!holds) throw notFound();
+		return { keys: keys ?? [], holds };
+	},
 	component: SettingsPage,
 });
 
@@ -124,7 +131,6 @@ function SettingsPage() {
 		controller,
 		withdrawal,
 		versions,
-		holds,
 		entryMode,
 		entryActive,
 		entryExpiresAt,
@@ -132,7 +138,7 @@ function SettingsPage() {
 		definitionHash,
 		privateEntryEnabled,
 	} = form.useLoaderData();
-	const keys = Route.useLoaderData();
+	const { keys, holds } = Route.useLoaderData();
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string>();
