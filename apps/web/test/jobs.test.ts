@@ -119,6 +119,49 @@ describe("GET /health/jobs", () => {
 	});
 });
 
+describe("ended sessions past what one run deletes", () => {
+	let forms: Forms;
+	beforeAll(async () => {
+		forms = await startForms();
+	});
+	afterAll(() => forms.dispose());
+
+	it("leaves the rest to the next run, and says that it did", async () => {
+		await forms.db.batch([
+			forms.db.prepare(
+				"INSERT INTO user (id, name, email) VALUES ('u', 'Made Up', 'made-up@example.test')",
+			),
+			forms.db.prepare(
+				`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 10001)
+				INSERT INTO session (id, expires_at, token, updated_at, user_id)
+				SELECT 'ended-' || i, 1, 't-' || i, 1, 'u' FROM n`,
+			),
+		]);
+
+		await expect(forms.scheduled()).rejects.toThrow();
+		expect(await sessions(forms)).toBe(1);
+		expect((await health(forms)).body.jobs[0]?.state).toBe("failed");
+
+		await forms.scheduled();
+		expect(await sessions(forms)).toBe(0);
+		expect((await health(forms)).body.jobs[0]?.state).toBe("ok");
+	});
+});
+
+describe("a new or upgraded deployment", () => {
+	let forms: Forms;
+	beforeAll(async () => {
+		forms = await startForms();
+	});
+	afterAll(() => forms.dispose());
+
+	it("is ok before its first cron", async () => {
+		const { response, body } = await health(forms);
+		expect(response.status).toBe(200);
+		expect(body.jobs).toEqual([{ name: "ended-sessions", ageMinutes: 0, state: "ok" }]);
+	});
+});
+
 describe("the demo's cron", () => {
 	let forms: Forms;
 	beforeAll(async () => {
