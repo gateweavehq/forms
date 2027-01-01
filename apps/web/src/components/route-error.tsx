@@ -5,6 +5,14 @@ import { Notice } from "./notice";
 import { Button } from "./ui/button";
 
 /**
+ * What Chrome, Firefox and Safari say when a code file of the page cannot be loaded, as after a
+ * release. The router loads the page new once for each such text; Safari's names no file, so a tab
+ * that lives through a second release gets this screen instead.
+ */
+const CODE_NOT_LOADED =
+	/^(?:(?:Failed to fetch|error loading) dynamically imported module|Importing a module script failed)/;
+
+/**
  * What a page shows when it fails to load, with a retry. No more than that it failed, never the
  * error's own message: it comes from the server, and what failed there may have put anything in
  * it, as a failed database query once put its statement and values. A reference, if the failure
@@ -17,7 +25,15 @@ export function RouteError({ error }: ErrorComponentProps) {
 		<Notice
 			title={strings.error.title}
 			action={
-				<Button variant="outline" onClick={() => void router.invalidate()}>
+				<Button
+					variant="outline"
+					onClick={() => {
+						// Asking again would ask for the same missing file: only a new page has the new names.
+						if (error instanceof Error && CODE_NOT_LOADED.test(error.message))
+							window.location.reload();
+						else void router.invalidate();
+					}}
+				>
 					{strings.error.retry}
 				</Button>
 			}
