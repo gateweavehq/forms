@@ -1,8 +1,11 @@
 import { expect, test } from "./fixtures";
-import { FORM, forward, heading, open, start } from "./helpers";
+import { CONSENT, FORM, forward, heading, open, start } from "./helpers";
 
 /** The made-up form without a consent text: a first page with next to nothing on it. */
 const HERBS = "/f/windowsill-herbs";
+
+// Response secrets are in these addresses: no trace keeps them.
+test.use({ trace: "off" });
 
 test.describe("the first page on a phone", () => {
 	test.skip(({ isMobile }) => !isMobile, "The bar stays at the bottom on a phone only.");
@@ -48,6 +51,29 @@ test.describe("the first page on a phone", () => {
 			expect(box.height).toBeGreaterThanOrEqual(44);
 		}
 	});
+});
+
+test("asks before starting again, and shows the address of the answers so far", async ({
+	page,
+}) => {
+	await start(page);
+	const earlier = page.url();
+	await page.goto(FORM);
+	await page.getByLabel(CONSENT).check();
+	await page.getByRole("button", { name: "Start again" }).click();
+	const dialog = page.getByRole("dialog", { name: "Start a new response?" });
+	await expect(dialog.getByLabel("Address of your earlier answers")).toHaveValue(earlier);
+	await dialog.getByRole("button", { name: "Cancel" }).click();
+	await expect(dialog).toBeHidden();
+	// Nothing was started: this browser still offers the same response.
+	await page.getByRole("button", { name: "Continue where you stopped" }).click();
+	await expect(page).toHaveURL(earlier);
+	await page.goto(FORM);
+	await page.getByLabel(CONSENT).check();
+	await page.getByRole("button", { name: "Start again" }).click();
+	await dialog.getByRole("button", { name: "Start a new response" }).click();
+	await expect(heading(page, "You and your kitchen")).toBeVisible();
+	expect(page.url()).not.toBe(earlier);
 });
 
 test("says something true on a first page that has no consent text", async ({ page }) => {

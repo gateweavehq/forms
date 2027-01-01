@@ -72,6 +72,33 @@ async function linkedPage(
 	return { context, page };
 }
 
+test("asks before a private link is replaced, revoked or given up", async ({ page }, info) => {
+	const id = `r1-ask-${info.project.name}-${Math.random().toString(36).slice(2, 8)}`;
+	await ownedFeedback(page, id);
+	const link = page.getByLabel("New private link. Copy it now; it will not be shown again.");
+	const first = await link.inputValue();
+	const presses = [
+		["Issue or rotate private link", "Replace the private link?"],
+		["Revoke private link", "Revoke the private link?"],
+		["Use open entry", "Let anyone with the address start?"],
+	] as const;
+	for (const [button, title] of presses) {
+		await page.getByRole("button", { name: button }).click();
+		const dialog = page.getByRole("dialog", { name: title });
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await expect(dialog).toBeHidden();
+	}
+	// Nothing changed: the same link still stands and entry is still by link.
+	await expect(link).toHaveValue(first);
+	await expect(page.getByText("The current private link admits new responses")).toBeVisible();
+	await page.getByRole("button", { name: "Revoke private link" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Revoke private link" }).click();
+	await expect(page.getByText("No current private link.")).toBeVisible();
+	await page.getByRole("button", { name: "Use open entry" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "Use open entry" }).click();
+	await expect(page.getByText("Open entry: anyone with the form address")).toBeVisible();
+});
+
 test("FRM-8 R1c at 320 px: private entry, visible focus, large keyboard controls and optional completion", async ({
 	page: owner,
 	browser,
@@ -160,6 +187,8 @@ test("FRM-8 R1c resumes on a second device after rotation and keeps contact opti
 	const responseId = address.pathname.split("/").at(-1) ?? "";
 	const secret = address.hash.slice(1);
 	await owner.getByRole("button", { name: "Issue or rotate private link" }).click();
+	await owner.getByRole("button", { name: "Issue a new link" }).click();
+	await expect(owner.getByRole("button", { name: "Issue a new link" })).toBeHidden();
 	const second = await browser.newContext();
 	await second.addInitScript((secret) => {
 		history.replaceState(null, "", `#${secret}`);
