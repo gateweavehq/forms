@@ -176,7 +176,7 @@ export function FollowUpsIntroCard({
 			>
 				{intro ? mergeCount(intro, step.count) : strings.section.followUpsIntro(step.count)}
 			</h1>
-			<ul className="flex list-disc flex-col gap-1 pl-5">
+			<ul className="flex list-disc flex-col gap-1 px-5">
 				{items.map((item) => (
 					<li key={item.id} dir="auto" className="text-start">
 						{item.label}
