@@ -427,6 +427,9 @@ export const strings = {
 		failed: "The form could not be started. Check your connection and try again.",
 		/** The form's ceiling on new responses a minute was reached. */
 		busy: "Many people are starting this form right now. Wait a minute and press Start again.",
+		/** The network's own ceiling on starting this form was reached. */
+		busyNetwork:
+			"Too many starts are coming from this network. Wait a minute and press Start again.",
 		/** The demo's check has not answered yet. */
 		turnstileNeeded: "Wait for the check that you are a person, then start.",
 		turnstileFailed: "The check that you are a person could not be made. Try again.",
@@ -480,7 +483,7 @@ export const strings = {
 		notTitle: "What is not stored",
 		not: [
 			"Your name, unless a question asks for it and you give it.",
-			"Your network (IP) address. The app does not read or store it for anything you send. The network that carries your request to the server sees it, as with any web page.",
+			"Your network (IP) address in the app's database or logs. The app reads the address Cloudflare gives it only as the key of a one-minute protective counter, and shortens IPv6 to the network a provider usually gives one place. The network that carries your request to the server sees it, as with any web page.",
 			"Your browser, your device's make or its settings. Only whether the window was the width of a phone, a tablet or a desk screen when you started.",
 			"No cookie is set for answering. Your own browser remembers the way back to your answers, and Options on any card makes it forget.",
 		],
@@ -749,6 +752,7 @@ export const strings = {
 	},
 	saving: {
 		failed: "Your last answer has not been saved yet. Check your connection.",
+		busy: "Your answers are being sent faster than the server can keep them. Wait a minute; they will be sent again.",
 		retry: "Try again",
 		/** The server would not take an answer. It is not stored, and the person has to know. */
 		refused:
@@ -798,6 +802,8 @@ export const strings = {
 		send: "Send",
 		sendFailed: "This could not be sent. Check your connection and try again.",
 		sendBusy: "Many people are sending this right now. Wait a minute and press Send again.",
+		sendBusyNetwork:
+			"Too many sends are coming from this network. Wait a minute and press Send again.",
 		sendRefused:
 			"This was not kept: the form did not take it. What you entered is still here, to copy or to send again.",
 		detachedClosed: "We could not confirm this separate send.",

@@ -21,7 +21,7 @@ export interface SaveStore {
  */
 export class SaveQueue {
 	readonly #send: (progress: Progress) => Promise<void>;
-	readonly #onFailing: (failing: boolean) => void;
+	readonly #onFailing: (failing: boolean, status?: number) => void;
 	readonly #onRefused: (progress: Progress, status: number) => void;
 	readonly #waiting: Progress[] = [];
 	readonly #store: SaveStore | undefined;
@@ -41,7 +41,7 @@ export class SaveQueue {
 	 */
 	constructor(
 		send: (progress: Progress) => Promise<void>,
-		onFailing: (failing: boolean) => void,
+		onFailing: (failing: boolean, status?: number) => void,
 		onRefused: (progress: Progress, status: number) => void,
 		store?: SaveStore,
 	) {
@@ -114,7 +114,7 @@ export class SaveQueue {
 				// every later answer back behind it.
 				if (!refused) {
 					this.#sending = false;
-					this.#failed();
+					this.#failed(error instanceof RequestFailed ? error.status : undefined);
 					return;
 				}
 				this.#onRefused(next, (error as RequestFailed).status);
@@ -130,10 +130,10 @@ export class SaveQueue {
 		for (const resolve of this.#idle.splice(0)) resolve();
 	}
 
-	#failed(): void {
+	#failed(status?: number): void {
 		const delay = RETRY_DELAYS[Math.min(this.#failures, RETRY_DELAYS.length - 1)];
 		this.#failures++;
-		this.#onFailing(true);
+		this.#onFailing(true, status);
 		this.#timer = setTimeout(() => void this.#drain(), delay);
 	}
 }

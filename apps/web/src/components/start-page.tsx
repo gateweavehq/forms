@@ -198,7 +198,11 @@ export function StartPage({
 			// A token is good once, so a start that failed gets the widget again for the next one.
 			setTurnstileReset((reset) => reset + 1);
 			const busy = error instanceof RequestFailed && error.status === 429;
-			setProblem(busy ? strings.start.busy : strings.start.failed);
+			const network =
+				error instanceof RequestFailed && error.status === 429 && error.details.limit === "network";
+			setProblem(
+				network ? strings.start.busyNetwork : busy ? strings.start.busy : strings.start.failed,
+			);
 		}
 	};
 

@@ -54,7 +54,8 @@ You need a Cloudflare account, Node.js 26 and Bun 1.5.
 4. **Set the rest**: in the Worker's settings in the dashboard, add `BETTER_AUTH_URL` (the
    address the Worker was deployed to) and `SIGN_UP_ALLOW` (your own address), then sign up
    straight away. `keep_vars` keeps what you set through later deploys.
-5. **Set the edge rules** below, which need a domain of your own.
+5. **Optionally set the edge rules** below, which need a domain of your own and reduce what a
+   flood costs; the Worker already limits use without them.
 
 The top level of `wrangler.jsonc` is what this deploys. To deploy an environment of it, set
 `CLOUDFLARE_ENV` first.
@@ -163,23 +164,25 @@ Start still expects `TURNSTILE_HOSTNAME`.
 
 Two addresses of the app can be called by anyone, with no secret: starting a response
 (`POST /api/forms/<form>/responses`) and storing an answer a form keeps apart
-(`POST /api/forms/<form>/detached`). Signing in and signing up (`/api/auth/*`) take guesses.
+(`POST /api/forms/<form>/detached`). Saving progress needs only a response's own secret, which is
+free to mint. Signing in and signing up (`/api/auth/*`) take guesses.
 
 The Worker limits these itself, through the Rate Limiting bindings in `wrangler.jsonc`:
 
 - per form, 120 starts and 60 kept-apart answers a minute;
+- per network and form, 60 starts and 30 kept-apart answers a minute, so that one sender cannot
+  spend everyone else's allowance;
 - per response, 240 saves a minute;
 - per email address tried, ten tries a minute at signing in or up; per account, ten tries a
   minute at changing a password;
 - per sender, thirty requests a minute to `/api/auth/*` that are not reads.
 
-What the Worker cannot do is tell one respondent from another. It reads no network address for
-anything a respondent sends, so its ceiling on a form is for everyone together: one sender
-flooding a form's start address fills the ceiling and keeps real people out for as long as the
-flood lasts. Stopping one sender without stopping everyone is the job of a rule at Cloudflare's
-edge, which counts by network address before the request reaches the Worker, and so keeps the
-address out of the Worker, its database and its logs. **A deployment without these rules has
-the ceilings only.**
+For the respondent counters the Worker reads `CF-Connecting-IP` only as the key of a counter,
+never `X-Forwarded-For`. That address goes into no table or log; IPv6 is shortened to the /64
+a provider usually gives one network. Sixty starts a minute leaves room for a class or an office behind
+one address answering together. **A deployment is protected without edge rules.** Rules at
+Cloudflare's edge are still worth setting because they stop a flood before it costs a Worker
+invocation; they are cost protection, not what makes the sharing fair.
 
 Set them in the Cloudflare dashboard as rate limiting rules, among the security rules of the
 zone the Worker's domain is in. They belong to a zone, so the Worker needs a domain of your
@@ -191,7 +194,7 @@ own for them: a `workers.dev` address is not in a zone of yours. Two rules:
 | ---------------------------- | --------------------------- |
 | When incoming requests match | the expression below        |
 | With the same                | IP                          |
-| Requests                     | 10                          |
+| Requests                     | 120                         |
 | Period                       | 1 minute                    |
 | Then                         | Block (a 429), for 1 minute |
 
@@ -201,8 +204,8 @@ starts_with(http.request.uri.path, "/api/forms/") and (ends_with(http.request.ur
 
 The form page also reads from `/api/forms/` (its entry and disclosure addresses), so the rule
 names the two open addresses and leaves those reads out. A person starts a form once and sends
-what is kept apart once; ten a minute leaves room for a household or an office behind one address, and for a class answering
-together you would raise it for the session. A response's own addresses (`/api/responses/*`)
+what is kept apart once. The Worker's own smaller counter is what shares the minute fairly; this
+higher edge number only cuts off a flood before it costs invocations. A response's own addresses (`/api/responses/*`)
 are deliberately not in the rule: they need the response's secret, and a long form sends an
 answer every few seconds.
 
@@ -212,7 +215,7 @@ answer every few seconds.
 | ---------------------------- | -------------------------------------------------- |
 | When incoming requests match | `starts_with(http.request.uri.path, "/api/auth/")` |
 | With the same                | IP                                                 |
-| Requests                     | 20                                                 |
+| Requests                     | 60                                                 |
 | Period                       | 1 minute                                           |
 | Then                         | Block (a 429), for 1 minute                        |
 
@@ -224,7 +227,7 @@ What your plan allows decides how close you can get to this:
 - **Free**: one rule, a period of 10 seconds, a block of 10 seconds, and the expression may
   only look at the path. Use one rule for both paths
   (`(starts_with(http.request.uri.path, "/api/forms/") and (ends_with(http.request.uri.path, "/responses") or ends_with(http.request.uri.path, "/detached"))) or starts_with(http.request.uri.path, "/api/auth/")`)
-  with, say, 5 requests in 10 seconds.
+  with, say, 20 requests in 10 seconds.
 - **Pro**: two rules, periods up to a minute, blocks up to an hour: the two rules above as
   written.
 - **Business** and up can also match on the method (add `http.request.method eq "POST"`), which
@@ -233,7 +236,7 @@ What your plan allows decides how close you can get to this:
 These numbers are a starting point, not a measurement: watch the rule's events after a form
 has had real traffic, and adjust. The app checks with Turnstile that a person starts a response
 only in the public demo (`FORMS_DEMO`, with the `TURNSTILE_*` settings); a self-hosted
-deployment relies on these rules alone.
+deployment already has the Worker counters; these rules only reduce what a flood costs.
 
 Whatever you set there, Cloudflare keeps its own events for the rule, with the network
 addresses it blocked. That is outside the app, and belongs in what you tell respondents if you

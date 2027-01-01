@@ -138,6 +138,40 @@ describe("a save as the page sends it", () => {
 		expect(sent[0]?.headers.get("Authorization")).toBe("Bearer a-secret");
 	});
 
+	it("says when a save waits for the server's minute, then sends it again", async () => {
+		const sent: Sent[] = [];
+		let first = true;
+		vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+			sent.push({
+				path,
+				headers: new Headers(init.headers),
+				body: JSON.parse(String(init.body)),
+			});
+			if (first) {
+				first = false;
+				return Response.json({ error: "busy" }, { status: 429 });
+			}
+			return Response.json({ saved: true });
+		});
+		const states: Array<[boolean, number | undefined]> = [];
+		const queue = new SaveQueue(
+			(progress: Progress) => sendProgress("a-response", "a-secret", progress),
+			(failing, status) => states.push([failing, status]),
+			() => {},
+		);
+		queue.push({ answer: { question: "often", value: { option: "weekly" }, activeMs: 900 } });
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		queue.retry();
+		await queue.settled();
+		queue.stop();
+
+		expect(states).toEqual([
+			[true, 429],
+			[false, undefined],
+		]);
+		expect(sent).toHaveLength(2);
+	});
+
 	it("is the same request when it is sent again: the same body and the same mark", async () => {
 		const sent = serverThatFails(1);
 		const queue = queueOf();
