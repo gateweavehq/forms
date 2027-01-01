@@ -12,6 +12,17 @@ describe("the local development mode", () => {
 		expect(source).toMatch(/vars:\s*\{\s*GATEWEAVE_ENVIRONMENT:\s*"local"/);
 	});
 
+	it("passes on every optional setting .dev.vars.example offers", () => {
+		const example = readFileSync(
+			resolve(import.meta.dirname, "../../../.dev.vars.example"),
+			"utf8",
+		);
+		const offered = [...example.matchAll(/^# ([A-Z][A-Z0-9_]+)=/gm)].map((match) => match[1] ?? "");
+		// Local development switches private entry on by itself (vite.config.ts).
+		const wanted = offered.filter((name) => name !== "FORMS_PRIVATE_ENTRY");
+		expect(devSecrets([], new Set(wanted)).sort()).toEqual([...wanted].sort());
+	});
+
 	it("lets a mode in .dev.vars through the secrets filter", () => {
 		expect(devSecrets(["BETTER_AUTH_SECRET"], new Set(["GATEWEAVE_ENVIRONMENT"]))).toContain(
 			"GATEWEAVE_ENVIRONMENT",

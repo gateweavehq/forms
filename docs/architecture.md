@@ -261,8 +261,8 @@ part and no write: what is kept apart is the owner's alone, and a machine key ch
 A wrong token, a revoked one, another form and a missing form get the same 404, byte for byte,
 so an answer says nothing about what exists. The token travels in the header only, like the
 response secret: never in a path, a query or a log. The machine addresses answer only on the
-owner origin exactly as `BETTER_AUTH_URL` configures it, in a single-origin deployment as in a
-split one; a deployment without it serves none of them.
+origin of `BETTER_AUTH_URL`, in a single-origin deployment as in a split one; a deployment
+without it serves none of them and issues no key.
 
 Deleting a form takes what the person typed to confirm (`{ "confirm": … }`), the form's id:
 the page asks for it, and the server does not take the page's word that it did. Deleting an

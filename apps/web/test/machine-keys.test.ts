@@ -423,11 +423,10 @@ describe("the owner origin pin", () => {
 	});
 
 	it("serves nothing anywhere when no canonical owner origin is configured", async () => {
-		// exactOrigin refuses the trailing slash, so that deployment has no canonical owner
-		// origin at all. The seed is a legitimate one — valid stored definition, correct seal
+		// An address that is not https names no owner origin at all. The seed is a legitimate one — valid stored definition, correct seal
 		// and digest — and the control instance proves the very same rows are readable when
 		// the canonical origin is configured.
-		const unpinned = await startForms({ settings: { BETTER_AUTH_URL: "https://forms.test/" } });
+		const unpinned = await startForms({ settings: { BETTER_AUTH_URL: "http://forms.test" } });
 		const pinned = await startForms();
 		try {
 			const seeded = await seedMachineKey(unpinned.db, "seeded-form");
@@ -445,6 +444,39 @@ describe("the owner origin pin", () => {
 		} finally {
 			await unpinned.dispose();
 			await pinned.dispose();
+		}
+	});
+
+	it("reads on the owner origin when the setting ends in a slash", async () => {
+		const slash = await startForms({ settings: { BETTER_AUTH_URL: "https://forms.test/" } });
+		try {
+			const seeded = await seedMachineKey(slash.db, "seeded-form");
+			const headers = { Authorization: `Bearer ${seeded.token}` };
+			const path = "/api/machine/forms/seeded-form/definition";
+			expect((await slash.fetch(`${ORIGIN}${path}`, { headers })).status).toBe(200);
+			expect((await slash.fetch(`https://evil.example${path}`, { headers })).status).toBe(404);
+		} finally {
+			await slash.dispose();
+		}
+	});
+
+	it("issues no key while no address would accept it, and says why", async () => {
+		const unset = await startForms({ settings: { BETTER_AUTH_URL: "" } });
+		try {
+			const cookie = await signUp(unset);
+			const created = await unset.fetch(
+				"/api/owner/forms",
+				as(cookie, { method: "POST", body: JSON.stringify({ definition: plantForm("unset") }) }),
+			);
+			expect(created.status).toBe(201);
+			const refused = await unset.fetch(
+				"/api/owner/forms/unset/machine-keys",
+				as(cookie, { method: "POST" }),
+			);
+			expect(refused.status).toBe(409);
+			expect(((await refused.json()) as { error: string }).error).toContain("BETTER_AUTH_URL");
+		} finally {
+			await unset.dispose();
 		}
 	});
 

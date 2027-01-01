@@ -10,6 +10,7 @@ import { readCapped, TooLarge } from "./body";
 import { runBatch } from "./db";
 import { canEnablePrivateEntry } from "./forms";
 import { issueMachineKey, listMachineKeys, revokeMachineKey } from "./machine";
+import { machineOrigin } from "./machine-api";
 import {
 	addExamples,
 	createForm,
@@ -317,6 +318,13 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		"forms/:/machine-keys",
 		async (user, _request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
+			// A key nothing would accept is not handed out.
+			if (!machineOrigin()) {
+				throw new Refused(
+					409,
+					"A machine key is read at the address in BETTER_AUTH_URL, and this server has no usable one. Whoever runs it can set it to the https address the forms are run from.",
+				);
+			}
 			const issued = await issueMachineKey(db, user, row);
 			// The one time the token is ever shown. It is not in the database, the logs or any
 			// later answer: losing it means revoking and issuing another, which costs nothing.
