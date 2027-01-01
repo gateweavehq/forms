@@ -118,12 +118,16 @@ export const strings = {
 			definition: "A definition (JSON)",
 			tally: "A Tally form's page",
 			definitionHelp:
-				"A definition is a JSON document in the shape docs/architecture.md describes. Its id becomes the form's address.",
+				"A definition is a JSON document in the shape docs/architecture.md describes. Its id becomes the form's address. Up to 4 MB.",
 			tallyHelp:
-				"Open the form on Tally, save the page, and upload it here; or copy the JSON inside its __NEXT_DATA__ script. Only bring in forms you have the right to use.",
+				"Open the form on Tally, save the page, and upload it here; or copy the JSON inside its __NEXT_DATA__ script. Up to 4 MB: if the saved page is larger, paste only that JSON. Only bring in forms you have the right to use.",
 			file: "Upload a file",
 			paste: "Or paste it",
-			fromFile: (name: string, characters: number) => `${name} (${characters} characters)`,
+			fromFile: (name: string, size: string) => `${name} (${size})`,
+			fileTooLarge: (name: string, size: string) =>
+				`${name} is ${size}, and the limit is 4 MB. For a saved Tally page, paste only the JSON inside its __NEXT_DATA__ script.`,
+			tooLargeToSend: (size: string) =>
+				`This takes ${size} to send, and the limit is 4 MB. For a saved Tally page, paste only the JSON inside its __NEXT_DATA__ script.`,
 			clearFile: "Remove the file",
 			acceptDifferences:
 				"Fold repeated questions even where copies differ, taking what most copies have",
@@ -230,7 +234,7 @@ export const strings = {
 			activeTime: "Active time",
 			signals: "Worth a look",
 			signalsLead: (median: string) =>
-				`"Fast" is a completed response with under 30% of the median active time (${median}). "Same answer" is a group where three or more items got the same status. Neither proves anything.`,
+				`"Fast" is a completed response with under 30% of the median active time (${median}). "Same answer" is a group where every answered item, at least three, got the same status. Neither proves anything.`,
 			medianPending: "Median active time is still being prepared for completed responses.",
 			continueMedian: "Continue preparing median",
 			fast: "Fast",

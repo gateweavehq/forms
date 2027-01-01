@@ -27,7 +27,7 @@ import { definition as definitions, detachedAnswer, response, responseSave } fro
 import { completionCopy, feedbackPreviewCurrent, feedbackStale } from "./feedback";
 import type { Form } from "./forms";
 import { Refusal } from "./refusal";
-import { markedToken, randomToken, sealSecret, secretMatches } from "./secret";
+import { asId, markedToken, randomToken, sealSecret, secretMatches } from "./secret";
 import {
 	completeStatements,
 	type DetachedAuthority,
@@ -69,8 +69,10 @@ export async function createResponse(
 	// A page marks each form it opened. The primary key then decides: however often the start
 	// arrives, at once or after a lost reply, one response is made and each is answered with it.
 	const formId = form.definition.id;
-	const id = mark ? await markedToken(mark, `id ${formId}`, 12) : randomToken(12);
+	const token = mark ? await markedToken(mark, `id ${formId}`, 12) : randomToken(12);
 	const secret = mark ? await markedToken(mark, `secret ${formId}`, 32) : randomToken(32);
+	// A marked start sent again keeps the id it was first given, also one an earlier version made.
+	const id = mark && (await findResponse(db, token, secret)) ? token : asId(token);
 	const now = Date.now();
 	const json = JSON.stringify(form.definition);
 	const seal = await sealSecret(id, secret);

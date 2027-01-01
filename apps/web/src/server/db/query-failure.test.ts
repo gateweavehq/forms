@@ -867,7 +867,9 @@ describe("an answer that follows a refusal by the database", () => {
 			.run();
 
 		for (const id of ["once-theirs", "once-answered", "asks-first"]) {
-			expect(await refusedWith(() => createForm(db, user, teaDefinition(id)))).toEqual({
+			// Not the definition "asks-first" holds: that one would be answered with the form.
+			const other = { ...teaDefinition(id), title: "Another title" };
+			expect(await refusedWith(() => createForm(db, user, other))).toEqual({
 				status: 409,
 				message: takenWords(id),
 			});

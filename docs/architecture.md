@@ -228,6 +228,9 @@ The owner's addresses under `/api/owner` require a session.
 | `DELETE /api/owner/forms/<form>`                    | Deletes the form and everything under its id            |
 | `DELETE /api/owner/account`                         | Deletes the account once it has no forms                |
 
+Creating a form again with the same definition, by the account that has it, answers `200` with
+that form and makes none.
+
 Bodies there may be up to 4 MB, because a Tally form's page data runs to a megabyte or two.
 
 ### Machine keys
@@ -407,7 +410,8 @@ made-up responses with the working written beside them.
   out from the answers the server holds. The position a browser saves is not used: it is the
   browser's word, and it moves when someone only looks back.
 - **Signals** mark what is worth a second look and prove nothing: a completed response under
-  30% of the median active time, and a group where three or more items got the same status.
+  30% of the median active time, and a group where every answered item, at least three, got the
+  same status.
 - **Filters** are a device class and one answer of a single-choice question asked once. They
   travel in the page's address.
 - **The wide export** has one row per response and one column per thing asked, an item's

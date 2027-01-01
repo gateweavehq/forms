@@ -1,4 +1,5 @@
 import { type ChangeEvent, useId, useState } from "react";
+import { fileSize, OWNER_BODY_MAX } from "#/lib/limits";
 import { OwnerRefused, owner } from "#/lib/owner-client";
 import { strings } from "#/lib/strings";
 import type { Preview } from "#/server/owner";
@@ -38,7 +39,7 @@ export function BringIn({
 	const id = useId();
 	const [kind, setKind] = useState<Kind>("definition");
 	const [text, setText] = useState("");
-	const [fileName, setFileName] = useState<string>();
+	const [file, setFile] = useState<{ name: string; bytes: number }>();
 	const [acceptDifferences, setAcceptDifferences] = useState(false);
 	const [detachEmail, setDetachEmail] = useState(false);
 	const [formId, setFormId] = useState("");
@@ -54,11 +55,24 @@ export function BringIn({
 	};
 
 	const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
-		const [file] = event.target.files ?? [];
-		if (!file) return;
-		setText(await file.text());
-		setFileName(file.name);
+		const input = event.target;
+		const [chosen] = input.files ?? [];
+		if (!chosen) return;
+		// A browser says nothing when the file it already holds is picked again, also after that
+		// file was changed on disk. So the box lets go of it at once.
+		const name = chosen.name;
+		const bytes = chosen.size;
+		const read = bytes > OWNER_BODY_MAX ? undefined : await chosen.text();
+		input.value = "";
 		reset();
+		if (read === undefined) {
+			setFile(undefined);
+			setText("");
+			setFailure({ message: t.fileTooLarge(name, fileSize(bytes)), problems: [] });
+			return;
+		}
+		setText(read);
+		setFile({ name, bytes });
 	};
 
 	const check = async () => {
@@ -72,7 +86,13 @@ export function BringIn({
 					? { acceptDifferences, detachEmail, ...(formId.trim() ? { id: formId.trim() } : {}) }
 					: {}),
 			};
-			setResult((await owner("POST", "preview", body)) as Preview);
+			// Quotes and letters outside English take more bytes on the way than the file has.
+			const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
+			if (bytes > OWNER_BODY_MAX) {
+				setFailure({ message: t.tooLargeToSend(fileSize(bytes)), problems: [] });
+			} else {
+				setResult((await owner("POST", "preview", body)) as Preview);
+			}
 		} catch (error) {
 			setFailure(refusalText(error));
 		}
@@ -89,7 +109,7 @@ export function BringIn({
 				setBusy(false);
 				setResult(undefined);
 				setText("");
-				setFileName(undefined);
+				setFile(undefined);
 				setAccepted(true);
 			}
 		} catch (error) {
@@ -131,13 +151,13 @@ export function BringIn({
 				/>
 			</label>
 			{/* A file's text is kept out of the box: a megabyte of JSON in a textarea stalls a phone. */}
-			{fileName ? (
+			{file ? (
 				<p className="flex flex-wrap items-center gap-3">
-					{t.fromFile(fileName, text.length)}
+					{t.fromFile(file.name, fileSize(file.bytes))}
 					<Button
 						variant="outline"
 						onClick={() => {
-							setFileName(undefined);
+							setFile(undefined);
 							setText("");
 							reset();
 						}}

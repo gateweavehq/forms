@@ -3,6 +3,7 @@ import { codebookCsv, detachedCsv, responsesCsv } from "@gateweave/forms-results
 import { controllerSchema } from "@gateweave/forms-schema";
 import { APIError } from "better-auth/api";
 import * as v from "valibot";
+import { OWNER_BODY_MAX } from "#/lib/limits";
 import { type CurrentUser, currentUser, db, getAuth } from "./auth";
 import { TOO_MANY_TRIES } from "./auth/config";
 import { readCapped, TooLarge } from "./body";
@@ -27,12 +28,6 @@ import {
 import { DETACHED_MIN, loadDetached, loadRecords, versionOf } from "./results";
 import { randomToken, sealDetached, sealEntry } from "./secret";
 import { entryStatements } from "./statements";
-
-/**
- * The most bytes an owner may send. A Tally form's page data runs to a megabyte or two, which
- * is far more than a respondent's request may be, and only someone signed in gets this far.
- */
-const MAX_BODY = 4_000_000;
 
 const previewBody = v.strictObject({
 	kind: v.picklist(["definition", "tally"]),
@@ -152,9 +147,16 @@ async function read<Shape>(
 	}
 	let text: string;
 	try {
-		text = await readCapped(request, MAX_BODY);
+		// A Tally form's page data runs to a megabyte or two, far more than a respondent's
+		// request may be, and only someone signed in gets this far.
+		text = await readCapped(request, OWNER_BODY_MAX);
 	} catch (error) {
-		if (error instanceof TooLarge) throw new Refused(413, "This is larger than a form can be.");
+		if (error instanceof TooLarge) {
+			throw new Refused(
+				413,
+				"This is larger than can be sent: the limit is 4 MB. For a saved Tally page, paste only the JSON inside its __NEXT_DATA__ script.",
+			);
+		}
 		throw error;
 	}
 	let data: unknown;
@@ -193,7 +195,8 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		"forms",
 		async (user, request) => {
 			const { definition } = await read(request, definitionBody);
-			return json(await createForm(db, user, definition), 201);
+			const { id, existing } = await createForm(db, user, definition);
+			return json({ id }, existing ? 200 : 201);
 		},
 	],
 	["POST", "examples", async (user) => json({ added: await addExamples(db, user) })],

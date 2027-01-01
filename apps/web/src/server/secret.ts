@@ -38,6 +38,14 @@ function message(responseId: string): Uint8Array<ArrayBuffer> {
 }
 
 /**
+ * A token as an id that is written out. One that begins with "-" would be taken for a formula by
+ * a spreadsheet, and an export would then have to write it differently from the id itself.
+ */
+export function asId(token: string): string {
+	return token.startsWith("-") ? `_${token.slice(1)}` : token;
+}
+
+/**
  * A token worked out from a start's mark, so that the same start sent twice names the same
  * response and gets the same secret, with nothing about either kept. The mark is the key: it is
  * as secret as what comes out of it.

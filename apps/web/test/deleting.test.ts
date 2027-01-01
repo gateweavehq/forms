@@ -147,7 +147,9 @@ describe("deleting a form", () => {
 		const stranger = await signUp(forms);
 		const inUse = await bringIn(stranger);
 		const refused = await call(stranger, "POST", "forms", { definition: plantForm(id) });
-		const taken = await call(stranger, "POST", "forms", { definition: plantForm(inUse) });
+		const taken = await call(stranger, "POST", "forms", {
+			definition: { ...plantForm(inUse), title: "Another title" },
+		});
 		expect(refused.status).toBe(409);
 		expect((await refused.text()).replaceAll(id, inUse)).toBe(await taken.text());
 		expect(await under(id)).toMatchObject({ form: 0, definition: 0 });

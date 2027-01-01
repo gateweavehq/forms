@@ -16,6 +16,10 @@ Notable changes to Gateweave Forms, newest first. The format follows
 - **Results of a form with many answers read each answer once**, and the overview of a form no
   longer reads other forms' responses.
 - **A step of the cron that fails no longer stops the others.**
+- **A file can be picked again after it was changed**, and a file that is too large is named with
+  its size and the 4 MB limit before anything is sent.
+- **Creating a form again after a lost reply opens that form** instead of calling its id taken.
+- **New response ids never begin with `-`**, so the CSV writes each id as it is.
 - **The demo deletes old responses in parts**, so a backlog too large for one batch still shrinks.
 
 ### Upgrading from 0.2.2
