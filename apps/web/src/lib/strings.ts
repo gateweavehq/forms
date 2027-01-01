@@ -294,6 +294,16 @@ export const strings = {
 			replaced: "Saved. The new definition is in use.",
 			replaceLead:
 				"Editing a form means bringing in a new definition with the same id. Responses already begun keep the one they started under.",
+			keysTitle: "Machine keys",
+			keysLead:
+				"A machine key lets code read this form's definition and responses without signing in. It works until you end it here. Changing your password does not end it.",
+			keysNone: "No key can read this form.",
+			keyName: (prefix: string) => `Key ${prefix}…`,
+			keyMade: (when: string) => `Made ${when}`,
+			keyEnd: "End key",
+			keyEndTitle: "End this key?",
+			keyEndBody: (prefix: string) =>
+				`Code that uses the key ${prefix}… can no longer read this form. This cannot be undone.`,
 			deleteTitle: "Delete every response",
 			/** `detached` is null while the form is open: how many there are is not said then. */
 			deleteLead: (responses: number, answers: number, detached: number | null) =>

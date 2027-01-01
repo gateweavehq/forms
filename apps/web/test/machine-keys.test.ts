@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { as, ORIGIN, signUp } from "./accounts";
 import { type Forms, startForms } from "./forms-worker";
 import { plantForm } from "./made-up";
+import { serverFn } from "./server-fn";
 
 /**
  * Machine keys: a form's owner issues a read-only token for exactly that form, code reads the
@@ -476,5 +477,40 @@ describe("the owner origin pin", () => {
 		} finally {
 			await split.dispose();
 		}
+	});
+});
+
+describe("the keys on the form's Settings page", () => {
+	const settings = (cookie: string) => forms.fetch(`/forms/${OTHER}/settings`, as(cookie));
+
+	it("lists each key that works, and not one that was ended", async () => {
+		const kept = (await (await issue(owner, OTHER)).json()) as Issued;
+		const ended = (await (await issue(owner, OTHER)).json()) as Issued;
+		const before = await (await settings(owner)).text();
+		expect(before).toContain(`Key ${kept.prefix}`);
+		expect(before).toContain(`Key ${ended.prefix}`);
+		expect(before).not.toContain(kept.token);
+
+		const revoked = await forms.fetch(
+			`/api/owner/forms/${OTHER}/machine-keys/${ended.id}`,
+			as(owner, { method: "DELETE" }),
+		);
+		expect(revoked.status).toBe(200);
+		const after = await (await settings(owner)).text();
+		expect(after).toContain(`Key ${kept.prefix}`);
+		expect(after).not.toContain(ended.prefix);
+		// The key that stayed still reads.
+		const path = `/api/machine/forms/${OTHER}/definition`;
+		expect((await machineGet(path, kept.token)).status).toBe(200);
+		expect((await machineGet(path, ended.token)).status).toBe(404);
+	});
+
+	it("shows another account none of them", async () => {
+		const issued = (await (await issue(owner, OTHER)).json()) as Issued;
+		expect(await (await settings(stranger)).text()).not.toContain(issued.prefix);
+		const asked = await serverFn(forms, "getFormKeys", stranger, OTHER);
+		expect(await asked.text()).not.toContain(issued.prefix);
+		const own = await serverFn(forms, "getFormKeys", owner, OTHER);
+		expect(await own.text()).toContain(issued.prefix);
 	});
 });

@@ -9,6 +9,7 @@ Notable changes to Gateweave Forms, newest first. The format follows
 
 - **`GET /health/jobs` says whether the cron still runs**, for an outside monitor: each step's name,
   age and state, and nothing else.
+- **A form's Settings lists its machine keys** and ends any one of them.
 
 ### Fixed
 

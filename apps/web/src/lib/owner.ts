@@ -63,6 +63,25 @@ export const getOwnedForm = createServerFn({ method: "GET" })
 
 export type OwnedForm = NonNullable<Awaited<ReturnType<typeof getOwnedForm>>>;
 
+/** The machine keys that work for one of the signed-in person's forms, newest first. */
+export const getFormKeys = createServerFn({ method: "GET" })
+	.validator(v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(64)))
+	.handler(async ({ data: id }) => {
+		const { currentUser, db } = await import("#/server/auth");
+		const { listMachineKeys } = await import("#/server/machine");
+		const { NotFound, ownedForm } = await import("#/server/owner");
+		try {
+			const row = await ownedForm(db, await currentUser(), id);
+			const keys = await listMachineKeys(db, row);
+			return keys
+				.filter((key) => key.revokedAt === null)
+				.map(({ id, prefix, createdAt }) => ({ id, prefix, createdAt }));
+		} catch (error) {
+			if (error instanceof NotFound) return null;
+			throw error;
+		}
+	});
+
 /** For the first page: whether someone is signed in, and the examples this server serves. */
 export const getHome = createServerFn({ method: "GET" }).handler(async () => {
 	const { currentUser } = await import("#/server/auth");
