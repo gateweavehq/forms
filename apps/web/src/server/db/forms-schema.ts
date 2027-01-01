@@ -122,6 +122,12 @@ export const response = sqliteTable(
 		index("response_form_idx").on(table.formId),
 		// One version's responses in the order of their ids, which results are read in.
 		index("response_version_idx").on(table.formId, table.definitionHash, table.id),
+		// One version's responses newest first: the results page's read and cursor walk this
+		// order, so the page no longer reads and sorts every response of the version.
+		index("response_created_idx").on(table.formId, table.definitionHash, table.createdAt, table.id),
+		// The owner's form list counts each form's responses and finished ones; both counts
+		// come from this index alone, so no response row is read for them.
+		index("response_form_completed_idx").on(table.formId, table.completedAt),
 	],
 );
 

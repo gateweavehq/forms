@@ -71,7 +71,9 @@ export async function listForms(db: Database, user: CurrentUser) {
 			title: forms.title,
 			state: forms.state,
 			createdAt: forms.createdAt,
-			started: count(response.id),
+			// form_id stands for the row: never null in one, null exactly when the join found
+			// none — the same number as count(response.id), and readable from the covering index.
+			started: count(response.formId),
 			completed: sql<number>`count(${response.completedAt})`,
 		})
 		.from(forms)
@@ -448,7 +450,9 @@ export async function versions(db: Database, row: FormRow): Promise<Version[]> {
 			hash: definitions.hash,
 			json: definitions.json,
 			withdrawn: definitions.withdrawn,
-			started: count(response.id),
+			// form_id stands for the row: never null in one, null exactly when the join found
+			// none — the same number as count(response.id), and readable from the covering index.
+			started: count(response.formId),
 			completed: sql<number>`count(${response.completedAt})`,
 		})
 		.from(definitions)

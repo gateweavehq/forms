@@ -343,6 +343,7 @@ export async function loadCountedResponsePage(
 	filter: ResponsesFilter,
 	cursorText: string | undefined,
 	definition: Definition,
+	sharedCount?: Promise<number>,
 ): Promise<{ counted: number | null; records: ResponseRecord[]; nextCursor: string | null }> {
 	const question = choiceQuestion(definition, filter);
 	if (question?.showIf) {
@@ -350,8 +351,11 @@ export async function loadCountedResponsePage(
 	}
 	// A choice outside a repeat section with no condition is always in the flow.
 	const effective = question ? filter : { device: filter.device };
+	// Without device or choice the count is the version's whole count, which the caller
+	// may already be waiting for: count once, not twice.
+	const reuse = sharedCount !== undefined && !question && filter.device === undefined;
 	const [counted, page] = await Promise.all([
-		countResponses(db, row, hash, effective),
+		reuse ? sharedCount : countResponses(db, row, hash, effective),
 		loadResponsePage(db, row, hash, effective, cursorText),
 	]);
 	return { counted, ...page };
