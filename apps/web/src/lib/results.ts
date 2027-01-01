@@ -64,7 +64,15 @@ export const getResults = createServerFn({ method: "GET" })
 				// With nothing filtered the page's count is the same count: the promise is shared.
 				const bare = filter.device === undefined && filter.question === undefined;
 				const [page, timing, allCount] = await Promise.all([
-					loadCountedResponsePage(db, row, hash, filter, data.cursor, definition, bare ? counting : undefined),
+					loadCountedResponsePage(
+						db,
+						row,
+						hash,
+						filter,
+						data.cursor,
+						definition,
+						bare ? counting : undefined,
+					),
 					medianActiveMs(db, row, hash, definition),
 					counting,
 				]);
