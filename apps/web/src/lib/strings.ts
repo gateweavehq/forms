@@ -234,7 +234,7 @@ export const strings = {
 			activeTime: "Active time",
 			signals: "Worth a look",
 			signalsLead: (median: string) =>
-				`"Fast" is a completed response with under 30% of the median active time (${median}). "Same answer" is a group where three or more items got the same status. Neither proves anything.`,
+				`"Fast" is a completed response with under 30% of the median active time (${median}). "Same answer" is a group where every answered item, at least three, got the same status. Neither proves anything.`,
 			medianPending: "Median active time is still being prepared for completed responses.",
 			continueMedian: "Continue preparing median",
 			fast: "Fast",

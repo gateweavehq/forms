@@ -410,7 +410,8 @@ made-up responses with the working written beside them.
   out from the answers the server holds. The position a browser saves is not used: it is the
   browser's word, and it moves when someone only looks back.
 - **Signals** mark what is worth a second look and prove nothing: a completed response under
-  30% of the median active time, and a group where three or more items got the same status.
+  30% of the median active time, and a group where every answered item, at least three, got the
+  same status.
 - **Filters** are a device class and one answer of a single-choice question asked once. They
   travel in the page's address.
 - **The wide export** has one row per response and one column per thing asked, an item's

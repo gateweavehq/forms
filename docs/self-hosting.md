@@ -40,7 +40,7 @@ the commands under "By hand" are the same steps one at a time.
 
 ### First deploy, step by step
 
-You need a Cloudflare account, Node.js 24 and Bun 1.5.
+You need a Cloudflare account, Node.js 26 and Bun 1.5.
 
 1. **Get the code and install**: clone the repository, then `bun install`.
 2. **Sign in to Cloudflare**: `bun run wrangler login`. In a script, set `CLOUDFLARE_API_TOKEN` and
@@ -186,17 +186,21 @@ own for them: a `workers.dev` address is not in a zone of yours. Two rules:
 
 **1. Answering, per address**
 
-| Field                        | Value                                               |
-| ---------------------------- | --------------------------------------------------- |
-| When incoming requests match | `starts_with(http.request.uri.path, "/api/forms/")` |
-| With the same                | IP                                                  |
-| Requests                     | 10                                                  |
-| Period                       | 1 minute                                            |
-| Then                         | Block (a 429), for 1 minute                         |
+| Field                        | Value                       |
+| ---------------------------- | --------------------------- |
+| When incoming requests match | the expression below        |
+| With the same                | IP                          |
+| Requests                     | 10                          |
+| Period                       | 1 minute                    |
+| Then                         | Block (a 429), for 1 minute |
 
-Only the two open addresses live under `/api/forms/`, and both are POSTs, so the path alone
-selects them. A person starts a form once and sends what is kept apart once; ten a minute
-leaves room for a household or an office behind one address, and for a class answering
+```
+starts_with(http.request.uri.path, "/api/forms/") and (ends_with(http.request.uri.path, "/responses") or ends_with(http.request.uri.path, "/detached"))
+```
+
+The form page also reads from `/api/forms/` (its entry and disclosure addresses), so the rule
+names the two open addresses and leaves those reads out. A person starts a form once and sends
+what is kept apart once; ten a minute leaves room for a household or an office behind one address, and for a class answering
 together you would raise it for the session. A response's own addresses (`/api/responses/*`)
 are deliberately not in the rule: they need the response's secret, and a long form sends an
 answer every few seconds.
@@ -218,7 +222,7 @@ What your plan allows decides how close you can get to this:
 
 - **Free**: one rule, a period of 10 seconds, a block of 10 seconds, and the expression may
   only look at the path. Use one rule for both paths
-  (`starts_with(http.request.uri.path, "/api/forms/") or starts_with(http.request.uri.path, "/api/auth/")`)
+  (`(starts_with(http.request.uri.path, "/api/forms/") and (ends_with(http.request.uri.path, "/responses") or ends_with(http.request.uri.path, "/detached"))) or starts_with(http.request.uri.path, "/api/auth/")`)
   with, say, 5 requests in 10 seconds.
 - **Pro**: two rules, periods up to a minute, blocks up to an hour: the two rules above as
   written.

@@ -304,7 +304,7 @@ describe("the signals", () => {
 		expect(of("r6")).toMatchObject({ activeMs: 0, fast: false });
 	});
 
-	it("names the groups where three or more items got the same status", () => {
+	it("names the groups where every answered item, at least three, got the same status", () => {
 		expect(of("r1")?.straight).toEqual(["Classics"]);
 		// All five the same, but the modern group has two items, which says nothing.
 		expect(of("r3")?.straight).toEqual(["Classics"]);
