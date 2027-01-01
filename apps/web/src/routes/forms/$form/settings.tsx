@@ -182,25 +182,40 @@ function SettingsPage() {
 				)}
 				{(privateEntryEnabled || entryMode === "by-link") && (
 					<div className="flex flex-wrap gap-2">
-						<LiveButton type="button" onClick={() => void changeEntry("issue")}>
-							{t.entryIssue}
-						</LiveButton>
+						{/* Where a link works now, a new one ends it, so this asks first. */}
+						{entryMode === "by-link" && entryActive ? (
+							<ConfirmButton
+								variant="primary"
+								label={t.entryIssue}
+								title={t.entryRotateTitle}
+								confirmLabel={t.entryRotateConfirm}
+								onConfirm={() => changeEntry("issue")}
+							>
+								<p>{t.entryRotateBody}</p>
+							</ConfirmButton>
+						) : (
+							<LiveButton type="button" onClick={() => void changeEntry("issue")}>
+								{t.entryIssue}
+							</LiveButton>
+						)}
 						{entryMode === "by-link" && (
 							<>
-								<LiveButton
-									type="button"
-									variant="outline"
-									onClick={() => void changeEntry("revoke")}
+								<ConfirmButton
+									label={t.entryRevoke}
+									title={t.entryRevokeTitle}
+									confirmLabel={t.entryRevoke}
+									onConfirm={() => changeEntry("revoke")}
 								>
-									{t.entryRevoke}
-								</LiveButton>
-								<LiveButton
-									type="button"
-									variant="outline"
-									onClick={() => void changeEntry("open")}
+									<p>{t.entryRevokeBody}</p>
+								</ConfirmButton>
+								<ConfirmButton
+									label={t.entryMakeOpen}
+									title={t.entryMakeOpenTitle}
+									confirmLabel={t.entryMakeOpen}
+									onConfirm={() => changeEntry("open")}
 								>
-									{t.entryMakeOpen}
-								</LiveButton>
+									<p>{t.entryMakeOpenBody}</p>
+								</ConfirmButton>
 							</>
 						)}
 					</div>

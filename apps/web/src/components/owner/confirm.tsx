@@ -1,7 +1,6 @@
-import { type ReactNode, useId, useRef, useState } from "react";
-import { strings } from "#/lib/strings";
+import { type ReactNode, useRef, useState } from "react";
+import { ConfirmDialog } from "../confirm-dialog";
 import { LiveButton } from "../live-button";
-import { Button } from "../ui/button";
 import { refusalText } from "./bring-in";
 
 /**
@@ -32,10 +31,9 @@ export function ConfirmButton({
 	 * with `password`, anything, hidden as it is typed, for the server to check.
 	 */
 	typed?: { label: string; expected: string } | { label: string; password: true };
-	variant?: "outline" | "ghost";
+	variant?: "primary" | "outline" | "ghost";
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
-	const titleId = useId();
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string>();
 	const [text, setText] = useState("");
@@ -72,49 +70,35 @@ export function ConfirmButton({
 			>
 				{label}
 			</LiveButton>
-			<dialog
+			<ConfirmDialog
 				ref={dialog}
-				aria-labelledby={titleId}
-				className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl border bg-card p-5 text-card-foreground backdrop:bg-black/50"
+				title={title}
+				confirmLabel={confirmLabel}
+				confirmClass="bg-destructive text-white hover:bg-destructive/90"
+				disabled={busy || !matches}
+				onConfirm={() => void confirm()}
 			>
-				<div className="flex flex-col gap-4">
-					<h2 id={titleId} className="text-lg font-semibold">
-						{title}
-					</h2>
-					<div className="flex flex-col gap-2 text-sm">{children}</div>
-					{typed && (
-						<label className="flex flex-col gap-1.5 text-sm font-medium break-words">
-							{typed.label}
-							<input
-								type={secret ? "password" : "text"}
-								autoComplete={secret ? "current-password" : "off"}
-								autoCapitalize="off"
-								spellCheck={false}
-								className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base font-normal"
-								value={text}
-								onChange={(event) => setText(event.target.value)}
-							/>
-						</label>
-					)}
-					{failure && (
-						<p role="alert" className="font-medium text-destructive">
-							{failure}
-						</p>
-					)}
-					<div className="flex flex-wrap gap-2">
-						<Button
-							className="bg-destructive text-white hover:bg-destructive/90"
-							disabled={busy || !matches}
-							onClick={() => void confirm()}
-						>
-							{confirmLabel}
-						</Button>
-						<Button variant="outline" onClick={() => dialog.current?.close()}>
-							{strings.owner.cancel}
-						</Button>
-					</div>
-				</div>
-			</dialog>
+				<div className="flex flex-col gap-2 text-sm">{children}</div>
+				{typed && (
+					<label className="flex flex-col gap-1.5 text-sm font-medium break-words">
+						{typed.label}
+						<input
+							type={secret ? "password" : "text"}
+							autoComplete={secret ? "current-password" : "off"}
+							autoCapitalize="off"
+							spellCheck={false}
+							className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-base font-normal"
+							value={text}
+							onChange={(event) => setText(event.target.value)}
+						/>
+					</label>
+				)}
+				{failure && (
+					<p role="alert" className="font-medium text-destructive">
+						{failure}
+					</p>
+				)}
+			</ConfirmDialog>
 		</>
 	);
 }

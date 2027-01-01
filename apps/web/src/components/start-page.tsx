@@ -5,7 +5,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
 	loadResponse,
 	RequestFailed,
@@ -19,11 +19,13 @@ import {
 	forgetResponse,
 	rememberedResponse,
 	rememberResponse,
+	responseAddress,
 	type SavedResponse,
 } from "#/lib/local";
 import { strings } from "#/lib/strings";
 import { AboutForm } from "./about-form";
 import { MadeWith } from "./card-frame";
+import { ConfirmDialog } from "./confirm-dialog";
 import { RichTextView } from "./rich-text";
 import { Turnstile } from "./turnstile";
 import { Button } from "./ui/button";
@@ -68,6 +70,9 @@ export function StartPage({
 	const accepted = useRef<EmbedContext | undefined>(undefined);
 	const frozen = useRef(false);
 	const surface = useRef<HTMLElement>(null);
+	const againDialog = useRef<HTMLDialogElement>(null);
+	/** The address of the response a new one would take this browser's place of. */
+	const [earlier, setEarlier] = useState("");
 
 	useEffect(() => {
 		if (
@@ -137,8 +142,7 @@ export function StartPage({
 		});
 	};
 
-	const start = async (event: FormEvent) => {
-		event.preventDefault();
+	const start = async (agreed: boolean) => {
 		if (consent && !box.current?.checked) {
 			setProblem(strings.start.consentNeeded);
 			box.current?.focus();
@@ -150,6 +154,13 @@ export function StartPage({
 				setTurnstileReset((reset) => reset + 1);
 			}
 			setProblem(strings.start.turnstileNeeded);
+			return;
+		}
+		// Read now, not when the page loaded: another tab may have started one since.
+		const held = rememberedResponse(definition.id);
+		if (held && !agreed) {
+			setEarlier(`${window.location.origin}${responseAddress(definition.id, held)}`);
+			againDialog.current?.showModal();
 			return;
 		}
 		setStarting(true);
@@ -210,7 +221,14 @@ export function StartPage({
 				ref={surface}
 				className="mx-auto flex min-h-svh w-full max-w-xl flex-col px-2 pt-2 sm:px-6 sm:py-10"
 			>
-				<form className="flex flex-1 flex-col" onSubmit={(event) => void start(event)} noValidate>
+				<form
+					className="flex flex-1 flex-col"
+					onSubmit={(event) => {
+						event.preventDefault();
+						void start(false);
+					}}
+					noValidate
+				>
 					{/* A page with little on it stands in the middle of a phone, not in its top corner. */}
 					<div className="my-auto flex flex-col gap-5 rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:my-0 sm:gap-6 sm:p-8">
 						<h1 className="text-3xl font-semibold tracking-tight text-balance break-words">
@@ -339,6 +357,26 @@ export function StartPage({
 					</div>
 					<MadeWith className="mt-6 max-sm:hidden" />
 				</form>
+				<ConfirmDialog
+					ref={againDialog}
+					title={strings.start.againTitle}
+					confirmLabel={strings.start.againConfirm}
+					onConfirm={() => {
+						againDialog.current?.close();
+						void start(true);
+					}}
+				>
+					<p className="text-sm">{strings.start.againBody}</p>
+					<label className="flex flex-col gap-1.5 text-sm font-medium">
+						{strings.start.againAddress}
+						<input
+							readOnly
+							value={earlier}
+							onFocus={(event) => event.currentTarget.select()}
+							className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm font-normal"
+						/>
+					</label>
+				</ConfirmDialog>
 			</main>
 		</div>
 	);

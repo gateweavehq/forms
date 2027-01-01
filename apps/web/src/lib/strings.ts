@@ -283,6 +283,16 @@ export const strings = {
 			entryRevoke: "Revoke private link",
 			entryMakeOpen: "Use open entry",
 			entryLink: "New private link. Copy it now; it will not be shown again.",
+			entryRotateTitle: "Replace the private link?",
+			entryRotateConfirm: "Issue a new link",
+			entryRotateBody:
+				"Every copy of the current private link you have sent stops admitting new responses at once, and it cannot be restored. Someone who has started can still finish, but can no longer send what the form keeps apart from their answers.",
+			entryRevokeTitle: "Revoke the private link?",
+			entryRevokeBody:
+				"Every copy of a private link you have sent stops admitting new responses at once, and it cannot be restored. Nobody new can start until you issue another. Someone who has started can still finish, but can no longer send what the form keeps apart from their answers.",
+			entryMakeOpenTitle: "Let anyone with the address start?",
+			entryMakeOpenBody:
+				"Anyone with the form address will be able to start. The private link ends and cannot be restored. Someone who has started can still finish, but can no longer send what the form keeps apart from their answers through that link.",
 			stateTitle: "Taking answers",
 			draft: "This form is a draft. Its link says it is not open yet.",
 			open: "This form is open. New responses follow the entry setting above.",
@@ -414,9 +424,14 @@ export const strings = {
 		resumeTitle: "You started this form on this device",
 		resume: "Continue where you stopped",
 		startOver:
-			"Your answers so far are kept. You can continue, or start again with a new response.",
+			"Your answers so far are kept. You can continue, or start again with a new response: this browser then remembers only the new one.",
 		/** The way to start when there is a response to continue: the quieter of the two. */
 		again: "Start again",
+		againTitle: "Start a new response?",
+		againBody:
+			"This browser will remember the new response instead of the one you have. Nothing is deleted. To come back to your earlier answers, copy their address now and keep it private.",
+		againAddress: "Address of your earlier answers",
+		againConfirm: "Start a new response",
 		/** On a form with no consent text of its own, so the first page says something true. */
 		saved: "Your answers are saved as you give them, so you can stop and continue later.",
 		forget: "Forget it on this device",
