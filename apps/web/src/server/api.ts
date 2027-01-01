@@ -180,6 +180,18 @@ async function withinCeiling(limiter: RateLimit, formId: string, busy: string): 
 	if (!success) throw new Refusal(429, busy);
 }
 
+/**
+ * Saves one response may send a minute, per Cloudflare location. A page saves once for each answer
+ * given and each step, so a person stays far below it. A page that sends what waited offline, and
+ * meets it, sends the rest a little later.
+ */
+async function withinSaveCeiling(responseId: string): Promise<void> {
+	const { success } = await env.SAVE_LIMIT.limit({ key: responseId });
+	if (!success) {
+		throw new Refusal(429, "Too many saves for this response. Wait a minute and try again.");
+	}
+}
+
 async function formOf(id: string) {
 	const form = await findForm(id);
 	if (!form) throw new Refusal(404, "There is no such form.");
@@ -401,6 +413,7 @@ export function deleteResponse(request: Request, id: string): Promise<Response> 
 export function postProgress(request: Request, id: string): Promise<Response> {
 	return answering(async () => {
 		const row = await responseOf(request, id);
+		await withinSaveCeiling(row.id);
 		const body = await readBody(request, progressBody);
 		if (body.answer) {
 			const { activeMs } = body.answer;

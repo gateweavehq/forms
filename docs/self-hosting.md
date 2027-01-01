@@ -168,6 +168,7 @@ Two addresses of the app can be called by anyone, with no secret: starting a res
 The Worker limits these itself, through the Rate Limiting bindings in `wrangler.jsonc`:
 
 - per form, 120 starts and 60 kept-apart answers a minute;
+- per response, 240 saves a minute;
 - per email address tried, ten tries a minute at signing in or up; per account, ten tries a
   minute at changing a password;
 - per sender, thirty requests a minute to `/api/auth/*` that are not reads.
