@@ -101,6 +101,10 @@ form a definition with `"withdrawal": "until-complete"` before or straight after
 That holds for responses begun from then on; those begun earlier keep `"until-closed"` until
 the form is closed. [data.md](data.md) has the reasoning.
 
+**After going back to a version before 0.3.0**, and while an update to it is still rolling out,
+reload owner pages that are already open: the older version refuses their deletes and changes
+with "This is not what this address takes".
+
 **When someone deletes their account**, take their address off `SIGN_UP_ALLOW`. The app cannot
 change a setting, and an address left on the list belongs to whoever signs up with it next.
 
