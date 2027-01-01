@@ -1,0 +1,2 @@
+CREATE INDEX `response_created_idx` ON `response` (`form_id`,`definition_hash`,`created_at`,`id`);--> statement-breakpoint
+CREATE INDEX `response_form_completed_idx` ON `response` (`form_id`,`completed_at`);

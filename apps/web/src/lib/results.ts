@@ -60,10 +60,21 @@ export const getResults = createServerFn({ method: "GET" })
 					"options" in question ? question.options.map(({ id, label }) => ({ id, label })) : [],
 			}));
 			if (data.view === "responses") {
-				const allCount = await countResponses(db, row, hash);
-				const [page, timing] = await Promise.all([
-					loadCountedResponsePage(db, row, hash, filter, data.cursor, definition),
+				const counting = countResponses(db, row, hash);
+				// With nothing filtered the page's count is the same count: the promise is shared.
+				const bare = filter.device === undefined && filter.question === undefined;
+				const [page, timing, allCount] = await Promise.all([
+					loadCountedResponsePage(
+						db,
+						row,
+						hash,
+						filter,
+						data.cursor,
+						definition,
+						bare ? counting : undefined,
+					),
 					medianActiveMs(db, row, hash, definition),
+					counting,
 				]);
 				const medianMs = timing.value;
 				const frame = {

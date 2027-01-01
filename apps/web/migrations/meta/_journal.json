@@ -169,6 +169,13 @@
       "when": 1798781718208,
       "tag": "0023_dark_ultragirl",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798815124223,
+      "tag": "0024_glossy_nick_fury",
+      "breakpoints": true
     }
   ]
 }
