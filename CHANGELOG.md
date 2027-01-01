@@ -3,31 +3,52 @@
 Notable changes to Gateweave Forms, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.3.0] - 2027-01-01
+
+Forms with many answers stay fast, a page left open no longer overwrites newer work, and an assistant can read a form.
 
 ### Added
 
-- **`GET /health/jobs` says whether the cron still runs**, for an outside monitor: each step's name,
-  age and state, and nothing else.
-- **A form's Settings lists its machine keys** and ends any one of them.
+- **Reading a form with an assistant.** With a form's machine key, an MCP client can read its questions, answers and counts
+  at `/api/machine/forms/<form>/mcp`. It writes nothing. ([#88](https://github.com/gateweavehq/forms/pull/88))
+- **A form's Settings lists its machine keys** and ends any one of them. ([#104](https://github.com/gateweavehq/forms/pull/104))
+- **`GET /health/jobs` says whether the cron still runs**, for an outside monitor: each step's name, age and state, and
+  nothing else. ([#99](https://github.com/gateweavehq/forms/pull/99), [#100](https://github.com/gateweavehq/forms/pull/100))
 
 ### Fixed
 
-- **Results of a form with many answers read each answer once**, and the overview of a form no
-  longer reads other forms' responses.
-- **A step of the cron that fails no longer stops the others.**
-- **A file can be picked again after it was changed**, and a file that is too large is named with
-  its size and the 4 MB limit before anything is sent.
-- **Creating a form again after a lost reply opens that form** instead of calling its id taken.
-- **New response ids never begin with `-`**, so the CSV writes each id as it is.
-- **The demo deletes old responses in parts**, so a backlog too large for one batch still shrinks.
+- **Two devices, one response.** Coming back to a response loads what the server holds. Two tabs no longer overwrite each
+  other, and a response finished elsewhere says so. ([#91](https://github.com/gateweavehq/forms/pull/91), [#98](https://github.com/gateweavehq/forms/pull/98), [#102](https://github.com/gateweavehq/forms/pull/102))
+- **An outdated owner page** is refused when it would delete or replace something that changed since.
+  ([#102](https://github.com/gateweavehq/forms/pull/102))
+- **Questions before a press that cannot be taken back:** replacing or revoking a private link, opening entry, and starting
+  a new response on a device that has one. ([#110](https://github.com/gateweavehq/forms/pull/110))
+- **Numbers.** "15.000" is no longer saved as 15: the form asks for the number without separators.
+  ([#101](https://github.com/gateweavehq/forms/pull/101))
+- **Many answers.** Form pages and results read far fewer rows. ([#103](https://github.com/gateweavehq/forms/pull/103))
+- **CSV.** An answer with a semicolon or a tab stays in one cell. New response ids never begin with `-`.
+  ([#92](https://github.com/gateweavehq/forms/pull/92), [#105](https://github.com/gateweavehq/forms/pull/105))
+- **Starting and creating.** A start sent twice makes one response. Creating a form again after a lost reply opens that
+  form. A file can be picked again after it was changed, and the 4 MB limit is said first.
+  ([#98](https://github.com/gateweavehq/forms/pull/98), [#105](https://github.com/gateweavehq/forms/pull/105))
+- **Signing out** leaves nothing of the last person in the page, and ended sessions are deleted.
+  ([#96](https://github.com/gateweavehq/forms/pull/96), [#107](https://github.com/gateweavehq/forms/pull/107))
+- **No answer from the server.** Signing in, signing out and changing a password say so and can be tried again.
+  ([#97](https://github.com/gateweavehq/forms/pull/97))
+- **Pages** no longer fail for everyone after a visitor left while the first one loaded.
+  ([#106](https://github.com/gateweavehq/forms/pull/106))
+- **The cron** runs each step on its own, so one that fails does not stop the others. The demo deletes old responses in
+  parts. ([#99](https://github.com/gateweavehq/forms/pull/99))
 
 ### Upgrading from 0.2.2
 
-- A second migration adds an index to `response`.
-- One migration adds the table `cron_run`. There is no new variable, secret or binding. Going back
-  to 0.2.2 loses nothing.
+- Three migrations: two for the new table `cron_run`, one adds an index to `response`. They only add. There is no new
+  variable, secret or binding.
+- The next deploy adds one cron a day, at 03:00 UTC. It counts against the cron limit of your Cloudflare account.
 - `GET /health/jobs` answers 503 until the first cron after the upgrade.
+- A definition that uses an id such as `constructor` or `prototype` is refused when it is brought in. Forms that already
+  have one keep working.
+- Importing a Tally form again can give new ids to labels with ı, đ, ß, ø or ł. ([#101](https://github.com/gateweavehq/forms/pull/101))
 
 ## [0.2.2] - 2026-12-30
 
