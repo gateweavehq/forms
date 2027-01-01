@@ -10,7 +10,8 @@ const RETRY_DELAYS = [1_000, 2_000, 5_000, 10_000, 30_000];
  */
 export interface SaveStore {
 	readonly unsent: readonly Progress[];
-	keep(waiting: readonly Progress[]): void;
+	/** `done` is the one that has just left the queue. */
+	keep(waiting: readonly Progress[], done?: Progress): void;
 }
 
 /**
@@ -28,6 +29,7 @@ export class SaveQueue {
 	#failures = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#idle: Array<() => void> = [];
+	#pushes = 0;
 
 	/**
 	 * `onFailing` hears when sending starts and stops failing for lack of a connection.
@@ -60,9 +62,20 @@ export class SaveQueue {
 	 * answer. A note of where the person is needs none: storing it twice changes nothing.
 	 */
 	push(progress: Progress): void {
+		this.#pushes++;
 		this.#waiting.push(progress.answer ? { ...progress, save: saveMark() } : progress);
 		this.#store?.keep(this.#waiting);
 		void this.#drain();
+	}
+
+	/** How many things have been pushed: whether the page saved anything since it last looked. */
+	get pushes(): number {
+		return this.#pushes;
+	}
+
+	/** Whether nothing is waiting or on its way. */
+	get idle(): boolean {
+		return this.#waiting.length === 0 && !this.#sending;
 	}
 
 	/** Tries again now instead of waiting for the next retry. */
@@ -107,7 +120,7 @@ export class SaveQueue {
 				this.#onRefused(next, (error as RequestFailed).status);
 			}
 			this.#waiting.shift();
-			this.#store?.keep(this.#waiting);
+			this.#store?.keep(this.#waiting, next);
 			if (this.#failures > 0) {
 				this.#failures = 0;
 				this.#onFailing(false);

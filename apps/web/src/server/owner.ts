@@ -7,7 +7,7 @@ import {
 	withdrawalOf,
 } from "@gateweave/forms-schema";
 import { type ImportReport, importTally } from "@gateweave/forms-tally-import";
-import { and, count, eq, inArray, isNotNull, ne, notExists, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { CurrentUser } from "./auth";
 import { type Database, runBatch } from "./db";
 import {
@@ -316,7 +316,20 @@ export async function addExamples(db: Database, user: CurrentUser): Promise<numb
  * Gives a form a new definition. Responses already begun keep the one they started under; new
  * ones start under this. The id cannot change: it is the form's address.
  */
-export async function replaceDefinition(db: Database, row: FormRow, input: unknown): Promise<void> {
+const definitionMoved = () =>
+	new Refused(
+		409,
+		"This form's definition was changed after the page was opened, so nothing was saved. Load the page again to see it.",
+	);
+
+/** `shown` names the definition the page was opened on: another one since is not written over. */
+export async function replaceDefinition(
+	db: Database,
+	row: FormRow,
+	input: unknown,
+	shown?: string,
+): Promise<void> {
+	if (shown !== undefined && shown !== row.definitionHash) throw definitionMoved();
 	const definition = checked(input);
 	if (definition.id !== row.id) {
 		throw new Refused(
@@ -340,9 +353,18 @@ export async function replaceDefinition(db: Database, row: FormRow, input: unkno
 			title: definition.title,
 			hasController: definition.controller !== undefined,
 			now: Date.now(),
+			...(shown === undefined ? {} : { expected: shown }),
 		}),
 	);
-	if (!changed.at(-1)) throw notOpenable(definition) ?? new NotFound();
+	if (!changed.at(-1)) {
+		const now = await db
+			.select({ hash: forms.definitionHash })
+			.from(forms)
+			.where(eq(forms.id, row.id))
+			.get();
+		if (now && shown !== undefined && now.hash !== shown) throw definitionMoved();
+		throw notOpenable(definition) ?? new NotFound();
+	}
 }
 
 /**
@@ -354,10 +376,12 @@ export async function setController(
 	db: Database,
 	row: FormRow,
 	controller: Controller,
+	shown?: string,
 ): Promise<void> {
+	if (shown !== undefined && shown !== row.definitionHash) throw definitionMoved();
 	const current = await definitionOfVersion(db, row, row.definitionHash);
 	if (!current) throw new Error("A form's definition is missing");
-	await replaceDefinition(db, row, { ...current, controller });
+	await replaceDefinition(db, row, { ...current, controller }, shown);
 }
 
 /** Opens or closes a form. Opening is refused while its definition does not say who runs it. */
@@ -452,25 +476,51 @@ export async function definitionOfVersion(
 	return found ? readStored(hash, found.json) : undefined;
 }
 
-/** Deletes one response of this form with its answers. Says whether there was one. */
+/**
+ * Deletes one response of this form with its answers. Says whether there was one. With
+ * `unfinished`, the page showed it as not complete: one finished since is not deleted, since
+ * nobody has read what it holds now.
+ */
 export async function deleteResponse(
 	db: Database,
 	row: FormRow,
 	responseId: string,
+	unfinished = false,
 ): Promise<boolean> {
+	const named = and(eq(response.id, responseId), eq(response.formId, row.id));
+	const which = and(named, unfinished ? isNull(response.completedAt) : undefined);
 	// `answer` refers to `response` with ON DELETE CASCADE. Everything else that names the
 	// response is deleted by name, so no database setting decides what remains.
-	const ids = db
-		.select({ id: response.id })
-		.from(response)
-		.where(and(eq(response.id, responseId), eq(response.formId, row.id)));
+	const ids = db.select({ id: response.id }).from(response).where(which);
 	const [, , , removed] = await db.batch([
 		db.delete(responseSave).where(inArray(responseSave.responseId, ids)),
 		db.delete(feedbackOutbox).where(inArray(feedbackOutbox.responseId, ids)),
 		db.delete(feedbackPreview).where(inArray(feedbackPreview.responseId, ids)),
-		db.delete(response).where(and(eq(response.id, responseId), eq(response.formId, row.id))),
+		db.delete(response).where(which),
 	]);
-	return removed.meta.changes > 0;
+	if (removed.meta.changes > 0) return true;
+	if (unfinished && (await db.select({ id: response.id }).from(response).where(named).get())) {
+		throw new Refused(
+			409,
+			"This response was finished after the page was opened, so it was not deleted. Load the page again to read it.",
+		);
+	}
+	return false;
+}
+
+const moreThanShown = (now: number, shown: number) =>
+	new Refused(
+		409,
+		`This form now holds ${now} ${now === 1 ? "response" : "responses"}, and the page showed ${shown}. Nothing was deleted. Look at the new count and decide again.`,
+	);
+
+async function responsesIn(db: Database, formId: string): Promise<number> {
+	const row = await db
+		.select({ n: count() })
+		.from(response)
+		.where(eq(response.formId, formId))
+		.get();
+	return row?.n ?? 0;
 }
 
 /**
@@ -499,19 +549,38 @@ export async function holdings(db: Database, row: FormRow) {
 
 /**
  * Deletes every response of a form, their answers, and the answers it kept apart. The form and
- * its definitions stay.
+ * its definitions stay. `shown` is how many responses the page that asked showed: with more
+ * than that in the form, nothing is deleted.
  */
-export async function deleteAllResponses(db: Database, row: FormRow): Promise<void> {
-	await allOrNothing(() => {
-		const ids = db.select({ id: response.id }).from(response).where(eq(response.formId, row.id));
-		return db.batch([
+export async function deleteAllResponses(
+	db: Database,
+	row: FormRow,
+	shown?: number,
+): Promise<void> {
+	// Asked by every statement of the batch. The count only falls as they delete.
+	const seen =
+		shown === undefined
+			? undefined
+			: sql`(SELECT count(*) FROM ${response} WHERE ${response.formId} = ${row.id}) <= ${shown}`;
+	let deleted = 0;
+	await allOrNothing(async () => {
+		const ids = db
+			.select({ id: response.id })
+			.from(response)
+			.where(and(eq(response.formId, row.id), seen));
+		const results = await db.batch([
 			db.delete(responseSave).where(inArray(responseSave.responseId, ids)),
 			db.delete(feedbackOutbox).where(inArray(feedbackOutbox.responseId, ids)),
 			db.delete(feedbackPreview).where(inArray(feedbackPreview.responseId, ids)),
-			db.delete(response).where(eq(response.formId, row.id)),
-			db.delete(detachedAnswer).where(eq(detachedAnswer.formId, row.id)),
+			db.delete(detachedAnswer).where(and(eq(detachedAnswer.formId, row.id), seen)),
+			db.delete(response).where(and(eq(response.formId, row.id), seen)),
 		]);
+		deleted = results[4].meta.changes;
 	});
+	if (shown !== undefined && deleted === 0) {
+		const now = await responsesIn(db, row.id);
+		if (now > shown) throw moreThanShown(now, shown);
+	}
 }
 
 /**
@@ -540,10 +609,21 @@ async function allOrNothing(batch: () => Promise<unknown>): Promise<void> {
  * retired to the account that had it (`retired_form_id`): old links to the form are still out
  * there, and must never open a form of someone else's.
  */
-export async function deleteForm(db: Database, row: FormRow): Promise<void> {
+export async function deleteForm(db: Database, row: FormRow, shown?: number): Promise<void> {
 	await allOrNothing(() =>
-		runBatch(db, deleteFormStatements({ id: row.id, ownerId: row.ownerId })),
+		runBatch(
+			db,
+			deleteFormStatements({
+				id: row.id,
+				ownerId: row.ownerId,
+				...(shown === undefined ? {} : { shown }),
+			}),
+		),
 	);
+	if (shown !== undefined) {
+		const now = await responsesIn(db, row.id);
+		if (now > shown) throw moreThanShown(now, shown);
+	}
 }
 
 /**

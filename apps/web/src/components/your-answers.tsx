@@ -63,7 +63,7 @@ export function YourAnswers({
 	useImperativeHandle(ref, () => ({ open }));
 
 	const forget = () => {
-		forgetResponse(formId);
+		forgetResponse(formId, responseId);
 		// Replaced, so that Back does not lead to the address that was just forgotten.
 		void navigate({ to: "/f/$form", params: { form: formId }, replace: true });
 	};
@@ -73,7 +73,7 @@ export function YourAnswers({
 		setFailed(false);
 		try {
 			await withdrawResponse(responseId, secret);
-			forgetResponse(formId);
+			forgetResponse(formId, responseId);
 			dialog.current?.close();
 			onWithdrawn();
 		} catch {

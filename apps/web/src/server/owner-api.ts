@@ -41,13 +41,30 @@ const previewBody = v.strictObject({
 	detachEmail: v.optional(v.boolean()),
 	id: v.optional(v.pipe(v.string(), v.maxCodePoints(64))),
 });
-const definitionBody = v.strictObject({ definition: v.unknown() });
+const definitionBody = v.strictObject({
+	definition: v.unknown(),
+	/** The definition the page was opened on, by its hash. */
+	shown: v.optional(v.string()),
+});
 // Not "draft": a form that was opened has been seen by people, and may have their answers.
 // Going back to a draft would make its link say it is not open yet, which would not be true.
 const stateBody = v.strictObject({ state: v.picklist(["open", "closed"]) });
-const entryBody = v.strictObject({ action: v.picklist(["open", "issue", "revoke"]) });
+const entryBody = v.strictObject({
+	action: v.picklist(["open", "issue", "revoke"]),
+	/** The entry the page showed, as its number. */
+	generation: v.optional(v.number()),
+});
 /** What the person typed to say that they mean it: the form's id. */
-const confirmBody = v.strictObject({ confirm: v.pipe(v.string(), v.maxCodePoints(320)) });
+/** How many responses the page showed before asking to delete them. */
+const shownCount = v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0)));
+const confirmBody = v.strictObject({
+	confirm: v.pipe(v.string(), v.maxCodePoints(320)),
+	shown: shownCount,
+});
+// Anything else in these two is left alone, as before they read a body at all.
+const allResponsesBody = v.looseObject({ shown: shownCount });
+const responseBody = v.looseObject({ shown: v.optional(v.picklist(["complete", "incomplete"])) });
+const controllerBody = v.looseObject({ shown: v.optional(v.string()) });
 const passwordBody = v.strictObject({
 	password: v.pipe(v.string(), v.minCodePoints(1), v.maxCodePoints(1024)),
 });
@@ -151,6 +168,17 @@ async function read<Shape>(
 	return parsed.output;
 }
 
+/** The body of a request that may come without one, as from a page that names nothing. */
+async function readOptional<Shape>(
+	request: Request,
+	schema: v.GenericSchema<unknown, Shape>,
+): Promise<Shape> {
+	if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
+		return v.parse(schema, {});
+	}
+	return read(request, schema);
+}
+
 /** What a route gets: who is asking, the request, and the parts of the path it matched. */
 type Handler = (user: CurrentUser, request: Request, parts: string[]) => Promise<Response>;
 
@@ -174,9 +202,15 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		"forms/:/entry",
 		async (user, request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
-			const { action } = await read(request, entryBody);
+			const { action, generation: shown } = await read(request, entryBody);
 			if (row.entryMode === "open" && action !== "open" && !canEnablePrivateEntry())
 				throw new Refused(409, "Private entry has not been enabled on this deployment.");
+			// Only issuing asks: closing a link or opening the form is never held back.
+			if (action === "issue" && shown !== undefined && shown !== row.entryGeneration)
+				throw new Refused(
+					409,
+					"Entry to this form was changed after the page was opened, so no new link was issued and a link given out since still works. Look at how it stands and decide again.",
+				);
 			const generation = row.entryGeneration + 1;
 			const token = action === "issue" ? randomToken(32) : null;
 			const contactToken = token ? randomToken(32) : null;
@@ -224,8 +258,8 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		"forms/:/definition",
 		async (user, request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
-			const { definition } = await read(request, definitionBody);
-			await replaceDefinition(db, row, definition);
+			const { definition, shown } = await read(request, definitionBody);
+			await replaceDefinition(db, row, definition, shown);
 			return json({ replaced: true });
 		},
 	],
@@ -308,7 +342,10 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 		"forms/:/controller",
 		async (user, request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
-			await setController(db, row, await read(request, controllerSchema));
+			const { shown, ...line } = await read(request, controllerBody);
+			const parsed = v.safeParse(controllerSchema, line);
+			if (!parsed.success) throw new Refused(400, "This is not what this address takes.");
+			await setController(db, row, parsed.output, shown);
 			return json({ replaced: true });
 		},
 	],
@@ -319,11 +356,11 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 			const row = await ownedForm(db, user, formId);
 			// The id, typed by the person: the page asks for it, and the server does not take
 			// the page's word that it did.
-			const { confirm } = await read(request, confirmBody);
+			const { confirm, shown } = await read(request, confirmBody);
 			if (confirm.trim().toLowerCase() !== row.id) {
 				throw new Refused(400, "Type the form's id exactly as it is shown to delete the form.");
 			}
-			await deleteForm(db, row);
+			await deleteForm(db, row, shown);
 			return json({ deleted: true });
 		},
 	],
@@ -348,18 +385,21 @@ const routes: Array<[method: string, path: string, handler: Handler]> = [
 	[
 		"DELETE",
 		"forms/:/responses",
-		async (user, _request, [formId = ""]) => {
+		async (user, request, [formId = ""]) => {
 			const row = await ownedForm(db, user, formId);
-			await deleteAllResponses(db, row);
+			const { shown } = await readOptional(request, allResponsesBody);
+			await deleteAllResponses(db, row, shown);
 			return json({ deleted: true });
 		},
 	],
 	[
 		"DELETE",
 		"forms/:/responses/:",
-		async (user, _request, [formId = "", responseId = ""]) => {
+		async (user, request, [formId = "", responseId = ""]) => {
 			const row = await ownedForm(db, user, formId);
-			if (!(await deleteResponse(db, row, responseId))) throw new NotFound();
+			const { shown } = await readOptional(request, responseBody);
+			const unfinished = shown === "incomplete";
+			if (!(await deleteResponse(db, row, responseId, unfinished))) throw new NotFound();
 			return json({ deleted: true });
 		},
 	],

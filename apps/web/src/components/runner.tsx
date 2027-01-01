@@ -30,11 +30,14 @@ import {
 import { asks, deckOf, firstOf, positionOf } from "#/lib/deck";
 import {
 	autoAdvancePreferred,
+	dropUnsent,
 	forgetResponse,
 	keepUnsent,
 	preferAutoAdvance,
 	rememberedResponse,
 	rememberResponse,
+	sameValue,
+	stillCurrent,
 	unsentProgress,
 	withUnsent,
 } from "#/lib/local";
@@ -92,7 +95,7 @@ export function Runner({
 			(response) => {
 				if (!current) return;
 				// Deleted answers are not offered as kept on the form's first page.
-				if (!response && rememberedResponse(formId)?.id === responseId) forgetResponse(formId);
+				if (!response) forgetResponse(formId, responseId);
 				if (!response || response.form !== formId || (!response.definition && !definition)) {
 					setOpened({ state: "not-found" });
 					return;
@@ -190,11 +193,19 @@ function Answering({
 	 * show it at once, so that the person does not find an answer they gave missing. A closed
 	 * response takes nothing more.
 	 */
-	const [unsent] = useState(() => {
-		if (!initial.completed) return unsentProgress(responseId);
+	const [{ current: unsent, overtaken }] = useState(() => {
+		if (!initial.completed) {
+			const split = stillCurrent(initial.answers, unsentProgress(responseId));
+			dropUnsent(responseId, split.overtaken);
+			return split;
+		}
 		keepUnsent(responseId, []);
-		return [];
+		return { current: [], overtaken: [] };
 	});
+	/** An unsent answer was left out for a newer one: the person is told. */
+	const [superseded, setSuperseded] = useState(overtaken.length > 0);
+	/** Counts the times the card on screen was given a newer answer to show. */
+	const [revision, setRevision] = useState(0);
 	const [answers, setAnswers] = useState<ResponseAnswers>(() =>
 		withUnsent(initial.answers, unsent),
 	);
@@ -222,7 +233,7 @@ function Answering({
 	const lose = () => {
 		queue.current?.stop();
 		keepUnsent(responseId, []);
-		forgetResponse(definition.id);
+		forgetResponse(definition.id, responseId);
 		onGone();
 	};
 	/**
@@ -239,7 +250,7 @@ function Answering({
 					return;
 				}
 				keepUnsent(responseId, []);
-				forgetResponse(definition.id);
+				forgetResponse(definition.id, responseId);
 				setAnswers(response.answers);
 				setCanWithdraw(response.canWithdraw);
 				setElsewhere(true);
@@ -265,7 +276,7 @@ function Answering({
 				else if (status === 409) void reloadClosed();
 				else if (progress.answer) setRefused(true);
 			},
-			{ unsent, keep: (waiting) => keepUnsent(responseId, waiting) },
+			{ unsent, keep: (waiting, done) => keepUnsent(responseId, waiting, done) },
 		);
 	}
 	const clock = useRef<ActiveClock | undefined>(undefined);
@@ -290,6 +301,51 @@ function Answering({
 	);
 	const card = cards[index];
 
+	/**
+	 * Looks again at what the server holds, when the person comes back to this page: they may
+	 * have gone on on another device, and an old card must not write over that. Only with
+	 * nothing waiting to be sent, and dropped if something is saved while it looks.
+	 */
+	const refresh = useRef(() => {});
+	refresh.current = () => {
+		const saving = queue.current;
+		if (completed || withdrawn || !saving?.idle) return;
+		const before = saving.pushes;
+		loadResponse(responseId, secret).then(
+			(response) => {
+				if (saving.pushes !== before) return;
+				if (!response) return lose();
+				if (response.completed) return void reloadClosed();
+				if (card && asks(card)) {
+					const item = itemOf(card);
+					const shown = getAnswer(answers, card.questionId, item)?.value;
+					const stored = getAnswer(response.answers, card.questionId, item)?.value;
+					// Only then: remounting a card drops what is half typed on it.
+					if (!sameValue(shown, stored)) setRevision((count) => count + 1);
+				}
+				const next = deckOf(flow(definition, response.answers));
+				if (card && !next.some((candidate) => candidate.key === card.key)) {
+					setPosition(response.position ?? undefined);
+				}
+				setAnswers(response.answers);
+				setCanWithdraw(response.canWithdraw);
+			},
+			// Without a connection the page goes on as it is.
+			() => {},
+		);
+	};
+	useEffect(() => {
+		const onReturn = () => {
+			if (document.visibilityState === "visible") refresh.current();
+		};
+		document.addEventListener("visibilitychange", onReturn);
+		window.addEventListener("focus", onReturn);
+		return () => {
+			document.removeEventListener("visibilitychange", onReturn);
+			window.removeEventListener("focus", onReturn);
+		};
+	}, []);
+
 	/** An earlier try to finish got no reply: it may be the one that did. */
 	const unanswered = useRef(false);
 
@@ -312,7 +368,7 @@ function Answering({
 				setFinishing("no");
 				return;
 			}
-			forgetResponse(definition.id);
+			forgetResponse(definition.id, responseId);
 			setCanWithdraw(done.canWithdraw);
 			setCompleted(true);
 		} catch (error) {
@@ -399,6 +455,7 @@ function Answering({
 			};
 			// A copy for this page only. What counts as a change is the server's to say.
 			const before = getAnswer(answers, card.questionId, item);
+			progress.replaced = before?.value ?? null;
 			nextAnswers = withAnswer(answers, card.questionId, item, {
 				value,
 				activeMs: (before?.activeMs ?? 0) + activeMs,
@@ -449,6 +506,7 @@ function Answering({
 		if (JSON.stringify(before?.value ?? null) === JSON.stringify(value)) return;
 		const activeMs = clock.current?.take() ?? 0;
 		queue.current?.push({
+			replaced: before?.value ?? null,
 			answer: {
 				question: card.questionId,
 				...(item === undefined ? {} : { item }),
@@ -579,7 +637,7 @@ function Answering({
 		}
 		shown = question && (
 			<AskingCard
-				key={card.key}
+				key={`${card.key} ${revision}`}
 				step={card}
 				section={section}
 				question={question}
@@ -640,6 +698,14 @@ function Answering({
 						<span>{strings.saving.failed}</span>
 						<Button variant="outline" onClick={() => queue.current?.retry()}>
 							{strings.saving.retry}
+						</Button>
+					</div>
+				)}
+				{superseded && (
+					<div role="alert" className={alert}>
+						<span>{strings.saving.superseded}</span>
+						<Button variant="outline" onClick={() => setSuperseded(false)}>
+							{strings.saving.dismiss}
 						</Button>
 					</div>
 				)}

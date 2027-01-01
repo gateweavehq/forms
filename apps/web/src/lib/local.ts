@@ -53,8 +53,12 @@ export function rememberResponse(formId: string, saved: SavedResponse): void {
 	write(responseKey(formId), JSON.stringify(saved));
 }
 
-export function forgetResponse(formId: string): void {
-	write(responseKey(formId), undefined);
+/**
+ * Forgets one response, and only that one: a second tab may have started another since, and
+ * that one is what this browser now remembers.
+ */
+export function forgetResponse(formId: string, responseId: string): void {
+	if (rememberedResponse(formId)?.id === responseId) write(responseKey(formId), undefined);
 }
 
 const unsentKey = (responseId: string) => `forms:unsent:${responseId}`;
@@ -71,6 +75,7 @@ const unsentSchema = v.array(
 		),
 		position: v.optional(filled),
 		save: v.optional(filled),
+		replaced: v.optional(v.nullable(anyAnswerValueSchema)),
 	}),
 );
 
@@ -89,9 +94,90 @@ export function unsentProgress(responseId: string): Progress[] {
 	}
 }
 
-/** Keeps what is waiting to be sent, or forgets it once nothing is. */
-export function keepUnsent(responseId: string, waiting: readonly Progress[]): void {
-	write(unsentKey(responseId), waiting.length === 0 ? undefined : JSON.stringify(waiting));
+function writeUnsent(responseId: string, entries: readonly Progress[]): void {
+	write(unsentKey(responseId), entries.length === 0 ? undefined : JSON.stringify(entries));
+}
+
+/**
+ * Keeps what this page is waiting to send. Two tabs can be open on one response, so what another
+ * tab left here stays: only this page's own saves are replaced, and `done`, the one that has
+ * just arrived or was refused, is removed. With nothing waiting and nothing done, everything goes:
+ * the response takes nothing more.
+ */
+export function keepUnsent(
+	responseId: string,
+	waiting: readonly Progress[],
+	done?: Progress,
+): void {
+	if (!done && waiting.length === 0) {
+		writeUnsent(responseId, []);
+		return;
+	}
+	const own = new Set([done?.save, ...waiting.map((progress) => progress.save)]);
+	const others = unsentProgress(responseId).filter(
+		(progress) => progress.save !== undefined && !own.has(progress.save),
+	);
+	writeUnsent(responseId, [...others, ...waiting]);
+}
+
+/** Removes these saves, which will not be sent. */
+export function dropUnsent(responseId: string, dropped: readonly Progress[]): void {
+	const marks = new Set(dropped.map((progress) => progress.save));
+	writeUnsent(
+		responseId,
+		unsentProgress(responseId).filter((progress) => !marks.has(progress.save)),
+	);
+}
+
+/** One answer as text that does not depend on the order of keys or of chosen options. */
+function comparable(value: unknown): string {
+	return JSON.stringify(value ?? null, (key, inner: unknown) => {
+		if (typeof inner === "string") return inner.trim();
+		if (Array.isArray(inner)) return key === "options" ? [...inner].sort() : inner;
+		if (typeof inner !== "object" || inner === null) return inner;
+		return Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : 1)));
+	});
+}
+
+export function sameValue(a: unknown, b: unknown): boolean {
+	return comparable(a) === comparable(b);
+}
+
+/**
+ * Splits what was left unsent into what still goes and what a newer answer has overtaken: the
+ * server holds neither what the save was made over nor what it would write, so it was answered
+ * again since, on another device. A save kept before pages noted `replaced` goes as it always did.
+ */
+export function stillCurrent(
+	answers: ResponseAnswers,
+	unsent: readonly Progress[],
+): { current: Progress[]; overtaken: Progress[] } {
+	const current: Progress[] = [];
+	const overtaken: Progress[] = [];
+	// What the server will hold once the saves before this one have arrived.
+	const held = new Map<string, unknown>();
+	for (const progress of unsent) {
+		const { answer, replaced } = progress;
+		if (!answer) {
+			current.push(progress);
+			continue;
+		}
+		const key = JSON.stringify([answer.question, answer.item ?? null]);
+		const stored = held.has(key)
+			? held.get(key)
+			: getAnswer(answers, answer.question, answer.item)?.value;
+		if (
+			replaced !== undefined &&
+			!sameValue(stored, replaced) &&
+			!sameValue(stored, answer.value)
+		) {
+			overtaken.push(progress);
+			continue;
+		}
+		held.set(key, answer.value);
+		current.push(progress);
+	}
+	return { current, overtaken };
 }
 
 const AUTO_ADVANCE = "forms:auto-advance";

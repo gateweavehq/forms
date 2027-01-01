@@ -24,11 +24,13 @@ const field =
  */
 function ControllerForm({
 	formId,
+	definitionHash,
 	controller,
 	saved,
 	onSaved,
 }: {
 	formId: string;
+	definitionHash: string;
 	controller: { name: string; contact: string } | null;
 	/** Held by the page: saving changes what is stored, which makes these fields anew. */
 	saved: boolean;
@@ -48,6 +50,7 @@ function ControllerForm({
 			await owner("POST", `forms/${encodeURIComponent(formId)}/controller`, {
 				name: String(data.get("name")),
 				contact: String(data.get("contact")),
+				shown: definitionHash,
 			});
 			onSaved(true);
 			await router.invalidate();
@@ -108,6 +111,8 @@ function SettingsPage() {
 		entryMode,
 		entryActive,
 		entryExpiresAt,
+		entryGeneration,
+		definitionHash,
 		privateEntryEnabled,
 	} = form.useLoaderData();
 	const router = useRouter();
@@ -133,12 +138,17 @@ function SettingsPage() {
 		try {
 			const result = v.parse(
 				v.object({ link: v.optional(v.string()) }),
-				await owner("POST", `forms/${encodeURIComponent(id)}/entry`, { action }),
+				await owner("POST", `forms/${encodeURIComponent(id)}/entry`, {
+					action,
+					generation: entryGeneration,
+				}),
 			);
 			setIssuedLink(result.link);
 			await router.invalidate();
 		} catch (error) {
 			setEntryFailure(refusalText(error).message);
+			// So that the page shows how entry stands, and the next press is about that.
+			await router.invalidate();
 		}
 	};
 
@@ -244,6 +254,7 @@ function SettingsPage() {
 				<ControllerForm
 					key={`${controller?.name} ${controller?.contact}`}
 					formId={id}
+					definitionHash={definitionHash}
 					controller={controller}
 					saved={controllerSaved}
 					onSaved={(saved) => {
@@ -305,7 +316,10 @@ function SettingsPage() {
 					done={t.replaced}
 					onAccept={async (definition) => {
 						setSavedOverLink(undefined);
-						await owner("POST", `forms/${encodeURIComponent(id)}/definition`, { definition });
+						await owner("POST", `forms/${encodeURIComponent(id)}/definition`, {
+							definition,
+							shown: definitionHash,
+						});
 						if (entryActive) setSavedOverLink("definition");
 						await router.invalidate();
 					}}
@@ -325,8 +339,14 @@ function SettingsPage() {
 							title={t.deleteAllTitle}
 							confirmLabel={t.deleteAllConfirm(holds.responses)}
 							onConfirm={async () => {
-								await owner("DELETE", `forms/${encodeURIComponent(id)}/responses`);
-								await router.invalidate();
+								try {
+									await owner("DELETE", `forms/${encodeURIComponent(id)}/responses`, {
+										shown: holds.responses,
+									});
+								} finally {
+									// A refusal too: the dialog then asks about what the form holds now.
+									await router.invalidate();
+								}
 							}}
 						>
 							<p>{t.deleteLead(holds.responses, holds.answers, holds.detached)}</p>
@@ -346,7 +366,15 @@ function SettingsPage() {
 						confirmLabel={t.deleteFormConfirm}
 						typed={{ label: t.deleteFormType(id), expected: id }}
 						onConfirm={async (confirm) => {
-							await owner("DELETE", `forms/${encodeURIComponent(id)}`, { confirm });
+							try {
+								await owner("DELETE", `forms/${encodeURIComponent(id)}`, {
+									confirm,
+									shown: holds.responses,
+								});
+							} catch (error) {
+								await router.invalidate();
+								throw error;
+							}
 							// The form's own pages are gone with it.
 							await router.navigate({ to: "/forms" });
 						}}
