@@ -6,10 +6,15 @@ import { LiveButton } from "#/components/live-button";
 import { BringIn, refusalText } from "#/components/owner/bring-in";
 import { ConfirmButton } from "#/components/owner/confirm";
 import { moment } from "#/lib/format";
+import { getFormKeys } from "#/lib/owner";
 import { owner } from "#/lib/owner-client";
 import { strings } from "#/lib/strings";
 
-export const Route = createFileRoute("/forms/$form/settings")({ component: SettingsPage });
+export const Route = createFileRoute("/forms/$form/settings")({
+	// A form that is not the person's is the parent route's "not found"; there is nothing to list.
+	loader: async ({ params }) => (await getFormKeys({ data: params.form })) ?? [],
+	component: SettingsPage,
+});
 
 const form = getRouteApi("/forms/$form");
 const t = strings.owner.settings;
@@ -115,6 +120,7 @@ function SettingsPage() {
 		definitionHash,
 		privateEntryEnabled,
 	} = form.useLoaderData();
+	const keys = Route.useLoaderData();
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);
 	const [failure, setFailure] = useState<string>();
@@ -325,6 +331,44 @@ function SettingsPage() {
 					}}
 				/>
 				{stopped("definition")}
+			</section>
+
+			<section className="flex flex-col gap-3">
+				<h2 className="text-lg font-semibold">{t.keysTitle}</h2>
+				<p className="text-sm text-muted-foreground">{t.keysLead}</p>
+				{keys.length === 0 ? (
+					<p>{t.keysNone}</p>
+				) : (
+					<ul className="flex flex-col gap-2">
+						{keys.map((key) => (
+							<li
+								key={key.id}
+								className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3"
+							>
+								<div>
+									<p className="font-medium break-all">{t.keyName(key.prefix)}</p>
+									<p className="text-sm text-muted-foreground">
+										{t.keyMade(moment(key.createdAt))}
+									</p>
+								</div>
+								<ConfirmButton
+									label={t.keyEnd}
+									title={t.keyEndTitle}
+									confirmLabel={t.keyEnd}
+									onConfirm={async () => {
+										await owner(
+											"DELETE",
+											`forms/${encodeURIComponent(id)}/machine-keys/${encodeURIComponent(key.id)}`,
+										);
+										await router.invalidate();
+									}}
+								>
+									<p>{t.keyEndBody(key.prefix)}</p>
+								</ConfirmButton>
+							</li>
+						))}
+					</ul>
+				)}
 			</section>
 
 			<section className="flex flex-col gap-3">

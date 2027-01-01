@@ -196,3 +196,21 @@ test("answers the pages' own server functions to nobody but the owner", async ({
 		}
 	}
 });
+
+test("the owner ends a machine key in Settings", async ({ page }, info) => {
+	await signUp(page);
+	const id = freshId(info);
+	await bringIn(page, id);
+	const prefix = await page.evaluate(async (form) => {
+		const made = await fetch(`/api/owner/forms/${form}/machine-keys`, { method: "POST" });
+		return ((await made.json()) as { prefix: string }).prefix;
+	}, id);
+	await page.reload();
+	await expect(page.getByText(`Key ${prefix}…`, { exact: true })).toBeVisible();
+	await expect
+		.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+		.toBeLessThanOrEqual(0);
+	await page.getByRole("button", { name: "End key" }).click();
+	await page.getByRole("dialog").getByRole("button", { name: "End key" }).click();
+	await expect(page.getByText("No key can read this form.")).toBeVisible();
+});

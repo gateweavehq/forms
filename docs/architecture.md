@@ -239,7 +239,9 @@ reads a form's results on a schedule, without handing the code a session. The to
 once, in the answer to issuing it. The database keeps only its SHA-256 digest, a seal made as
 the respondent secrets' seals are (`server/secret.ts`), and its first few characters so the
 owner can tell keys apart; revoking is a timestamp, and reads ask for rows without one, so the
-statement that revokes a key ends its reads.
+statement that revokes a key ends its reads. The form's Settings page lists the keys that work,
+with their first characters and when each was made, and ends one. A key has no expiry, and a
+password change does not end it.
 
 The machine addresses are under `/api/machine/forms/<form>/`:
 
