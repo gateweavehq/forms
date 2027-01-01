@@ -15,7 +15,7 @@
       "name": "@gateweave/forms-web",
       "version": "0.0.0",
       "dependencies": {
-        "@fontsource-variable/inter": "5.3.2",
+        "@fontsource-variable/inter": "6.0.1",
         "@gateweave/forms-results": "workspace:*",
         "@gateweave/forms-schema": "workspace:*",
         "@gateweave/forms-tally-import": "workspace:*",
@@ -278,7 +278,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.2", "", {}, "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="],
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@6.0.1", "", {}, "sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw=="],
 
     "@gateweave/forms-results": ["@gateweave/forms-results@workspace:packages/results"],
 
