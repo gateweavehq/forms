@@ -231,7 +231,10 @@ export function StartPage({
 				>
 					{/* A page with little on it stands in the middle of a phone, not in its top corner. */}
 					<div className="my-auto flex flex-col gap-5 rounded-xl border bg-card p-5 text-card-foreground shadow-xs sm:my-0 sm:gap-6 sm:p-8">
-						<h1 className="text-3xl font-semibold tracking-tight text-balance break-words">
+						<h1
+							dir="auto"
+							className="text-3xl font-semibold tracking-tight text-balance break-words text-start"
+						>
 							{definition.title}
 						</h1>
 						{embedded && (
@@ -240,7 +243,7 @@ export function StartPage({
 								{context &&
 									Object.entries(context).map(([key, value]) => (
 										<p key={key} className="break-words">
-											{strings.embed.fields[key as keyof EmbedContext]}: {value}
+											{strings.embed.fields[key as keyof EmbedContext]}: <bdi>{value}</bdi>
 										</p>
 									))}
 								<button
@@ -282,7 +285,11 @@ export function StartPage({
 							</p>
 						) : consent ? (
 							<>
-								{consent.title && <h2 className="text-xl font-semibold">{consent.title}</h2>}
+								{consent.title && (
+									<h2 dir="auto" className="text-xl font-semibold text-start">
+										{consent.title}
+									</h2>
+								)}
 								<RichTextView text={consent.text} />
 								<a
 									href={consentAddress(definition.id, undefined, review?.fragment)}
@@ -301,7 +308,9 @@ export function StartPage({
 										aria-describedby={problem ? problemId : undefined}
 										onChange={() => setProblem(undefined)}
 									/>
-									<span className="min-w-0 break-words">{consent.statement}</span>
+									<span dir="auto" className="min-w-0 break-words text-start">
+										{consent.statement}
+									</span>
 								</label>
 							</>
 						) : (

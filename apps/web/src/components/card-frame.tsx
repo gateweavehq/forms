@@ -72,7 +72,9 @@ export function Position({ id, lines }: { id: string; lines: PositionLine[] }) {
 				const text = typeof line === "string" ? line : line.text;
 				return (
 					<p key={text} className="flex min-w-0">
-						<span className="truncate">{text}</span>
+						<span dir="auto" className="truncate text-start">
+							{text}
+						</span>
 						{typeof line !== "string" && (
 							<span className="shrink-0 whitespace-pre">{line.tail}</span>
 						)}

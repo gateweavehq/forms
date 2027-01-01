@@ -65,7 +65,8 @@ export function EndPage({
 			<h1
 				ref={heading}
 				tabIndex={-1}
-				className="text-2xl font-semibold tracking-tight text-balance outline-none"
+				dir="auto"
+				className="text-2xl font-semibold tracking-tight text-balance outline-none text-start"
 			>
 				{definition.end?.title ?? strings.end.title}
 			</h1>
@@ -166,7 +167,10 @@ function TakeBack({
 			</p>
 			{controller && (
 				<p className="text-sm break-words">
-					{strings.about.runBy} <span className="font-medium">{controller.name}</span>
+					{strings.about.runBy}{" "}
+					<span dir="auto" className="font-medium text-start">
+						{controller.name}
+					</span>
 					{" · "}
 					<Contact contact={controller.contact} />
 				</p>
@@ -288,7 +292,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 				const problem = ownEntry(problems, question.id);
 				return (
 					<div key={question.id} className="flex flex-col gap-2">
-						<p id={labelId} className="text-base font-medium">
+						<p id={labelId} dir="auto" className="text-base font-medium text-start">
 							{question.label}
 						</p>
 						{question.description && (

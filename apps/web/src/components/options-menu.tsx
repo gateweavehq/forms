@@ -6,7 +6,7 @@ import { ContinueElsewhere, type ElsewhereHandle } from "./continue-elsewhere";
 import { YourAnswers, type YourAnswersHandle } from "./your-answers";
 
 const row =
-	"flex min-h-11 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-accent";
+	"flex min-h-11 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-md px-3 py-2 text-start text-sm hover:bg-accent";
 
 /**
  * The few things a person may want to set while answering, behind one button in the header, so

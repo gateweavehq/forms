@@ -89,7 +89,7 @@ function ConsentContent({
 		<main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-8 sm:px-6">
 			<header className="flex flex-col gap-1">
 				<p className="text-sm text-muted-foreground">{t.heading}</p>
-				<h1 className="text-2xl font-semibold tracking-tight break-words">
+				<h1 dir="auto" className="text-2xl font-semibold tracking-tight break-words text-start">
 					{consent.title ?? title}
 				</h1>
 				<p className="text-sm text-muted-foreground break-words">{t.of(title)}</p>
@@ -97,7 +97,9 @@ function ConsentContent({
 			<RichTextView text={consent.text} />
 			<section className="flex flex-col gap-1 rounded-xl border p-4">
 				<p className="text-sm text-muted-foreground">{t.statement}</p>
-				<p className="font-medium break-words">{consent.statement}</p>
+				<p dir="auto" className="font-medium break-words text-start">
+					{consent.statement}
+				</p>
 			</section>
 			{/* What the first page said beside the consent belongs to what was agreed to. */}
 			<AboutForm

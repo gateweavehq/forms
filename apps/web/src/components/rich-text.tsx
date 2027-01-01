@@ -29,7 +29,7 @@ export function RichTextView({ text, className }: { text: RichText; className?: 
 		<div className={cn("flex flex-col gap-3", className)}>
 			{text.map((paragraph, index) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: a text's paragraphs never change place
-				<p key={index} className="whitespace-pre-line break-words">
+				<p key={index} dir="auto" className="whitespace-pre-line break-words text-start">
 					{typeof paragraph === "string"
 						? paragraph
 						: paragraph.map((span, at) => (

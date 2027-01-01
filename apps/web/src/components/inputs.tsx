@@ -8,6 +8,7 @@ import {
 	type Question,
 } from "@gateweave/forms-schema";
 import { useId, useRef } from "react";
+import { directionOf } from "#/lib/bidi";
 import { cn } from "#/lib/cn";
 import type { Draft } from "#/lib/draft";
 import { strings } from "#/lib/strings";
@@ -38,7 +39,7 @@ export interface QuestionInputProps {
  * the fill does not fade in: a person who tapped should see it taken before their thumb is up.
  */
 const box =
-	"relative flex min-h-12 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-lg border border-input bg-card px-4 py-2.5 text-left text-base leading-snug select-none hover:bg-accent has-checked:border-brand has-checked:bg-brand has-checked:text-brand-foreground has-checked:hover:bg-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
+	"relative flex min-h-12 w-full cursor-pointer touch-manipulation items-center gap-3 rounded-lg border border-input bg-card px-4 py-2.5 text-start text-base leading-snug select-none hover:bg-accent has-checked:border-brand has-checked:bg-brand has-checked:text-brand-foreground has-checked:hover:bg-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring";
 
 /** The same look for a button that is pressed, as a ranking's are. */
 const boxPressed = "border-brand bg-brand text-brand-foreground hover:bg-brand";
@@ -97,6 +98,7 @@ function Specify({
 		<input
 			type="text"
 			className={cn(plainField, "mt-2")}
+			dir="auto"
 			aria-label={`${label}: ${strings.input.specify}`}
 			placeholder={strings.input.specify}
 			value={ownEntry(draft.texts, option.id) ?? ""}
@@ -169,7 +171,9 @@ function RadioList({
 								}}
 							/>
 							<Mark shape="radio" />
-							<span className="min-w-0 flex-1 break-words">{label}</span>
+							<span dir="auto" className="min-w-0 flex-1 break-words text-start">
+								{label}
+							</span>
 							{keyHints && index < 9 && (
 								// Hidden from screen readers: read after every option, "1", "2", "3" is noise,
 								// and the card says once which keys there are.
@@ -206,7 +210,7 @@ function RadioList({
 				</Button>
 				{keyHints && (
 					// For whoever has a keyboard. A phone does not, and is not told about keys.
-					<p className="hidden text-right text-sm text-muted-foreground pointer-fine:block">
+					<p className="hidden text-end text-sm text-muted-foreground pointer-fine:block">
 						{strings.card.keys(Math.min(question.options.length, 9))}
 					</p>
 				)}
@@ -262,7 +266,9 @@ function CheckboxList({
 								onChange={() => toggle(option.id)}
 							/>
 							<Mark shape="checkbox" />
-							<span className="min-w-0 flex-1 break-words">{label}</span>
+							<span dir="auto" className="min-w-0 flex-1 break-words text-start">
+								{label}
+							</span>
 						</label>
 						{option.specify && checked && (
 							<Specify option={option} label={label} draft={draft} onDraft={onDraft} />
@@ -286,6 +292,7 @@ function Dropdown({
 		<div>
 			<select
 				className={plainField}
+				dir={chosen ? directionOf(chosen.label) : undefined}
 				aria-labelledby={labelledBy}
 				aria-describedby={problemId}
 				aria-required={question.required || undefined}
@@ -295,7 +302,7 @@ function Dropdown({
 			>
 				<option value="">{strings.input.choose}</option>
 				{question.options.map((option) => (
-					<option key={option.id} value={option.id}>
+					<option key={option.id} value={option.id} dir="auto">
 						{option.label}
 					</option>
 				))}
@@ -358,7 +365,9 @@ function Ranking({
 						>
 							{rank > 0 ? rank : ""}
 						</span>
-						<span className="min-w-0 flex-1 break-words">{option.label}</span>
+						<span dir="auto" className="min-w-0 flex-1 break-words text-start">
+							{option.label}
+						</span>
 					</button>
 				);
 			})}
@@ -391,7 +400,9 @@ function Grid({
 			{question.rows.map((row) => (
 				<fieldset key={row.id} className="flex min-w-0 flex-col gap-2">
 					<legend className="mb-2 flex min-h-11 w-full items-center justify-between gap-3 text-base font-medium">
-						<span id={`${name}-${row.id}-label`}>{row.label}</span>
+						<span dir="auto" id={`${name}-${row.id}-label`} className="text-start">
+							{row.label}
+						</span>
 						{ownEntry(draft.rows, row.id) !== undefined && (
 							<Button
 								variant="ghost"
@@ -431,7 +442,9 @@ function Grid({
 									}
 								/>
 								<Mark shape="radio" />
-								<span className="min-w-0 flex-1 break-words">{column.label}</span>
+								<span dir="auto" className="min-w-0 flex-1 break-words text-start">
+									{column.label}
+								</span>
 							</label>
 						))}
 					</div>
@@ -459,13 +472,18 @@ function Fields({
 					((required && value.trim() === "") || Array.from(value.trim()).length > MAX_SHORT_TEXT);
 				return (
 					<div key={entry.id} className="flex flex-col gap-1.5">
-						<label htmlFor={`${id}-${entry.id}`} className="text-base font-medium">
+						<label
+							htmlFor={`${id}-${entry.id}`}
+							dir="auto"
+							className="text-base font-medium text-start"
+						>
 							{entry.label}
 						</label>
 						<input
 							id={`${id}-${entry.id}`}
 							type="text"
 							className={plainField}
+							dir="auto"
 							aria-required={required || undefined}
 							aria-invalid={wrong || undefined}
 							aria-describedby={wrong ? problemId : undefined}
@@ -487,6 +505,7 @@ export function QuestionInput(props: QuestionInputProps) {
 	const { question, draft, onDraft, labelledBy, problemId } = props;
 	const text = {
 		className: field,
+		dir: "auto" as const,
 		"aria-labelledby": labelledBy,
 		"aria-describedby": problemId,
 		"aria-invalid": problemId ? true : undefined,
