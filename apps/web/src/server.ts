@@ -4,6 +4,7 @@ import { inArray, lt } from "drizzle-orm";
 import { createDb, schema } from "./server/db";
 import { deleteExpiredDemoResponses, demoMode } from "./server/demo";
 import { embedFormPath, embedOrigins, registeredHost } from "./server/embed";
+import { jobsHealth, runSteps, type Step } from "./server/jobs";
 import { newNonce, withSecurityHeaders } from "./server/security-headers";
 import { refuseProductionDemoTurnstileTestKeys } from "./server/turnstile";
 
@@ -49,14 +50,36 @@ async function deleteEndedSessions(now = new Date()): Promise<void> {
 	}
 }
 
+/** The cron's steps. Only the demo deletes responses, and that step goes first. */
+function cronSteps(): Step[] {
+	const sessions: Step = { name: "ended-sessions", run: () => deleteEndedSessions() };
+	if (!demoMode()) return [sessions];
+	return [{ name: "demo-retention", run: () => deleteExpiredDemoResponses() }, sessions];
+}
+
+/** `GET /health/jobs`. The demo's cron runs every hour, every other deployment's once a day. */
+function health(): Promise<Response> {
+	return jobsHealth(
+		createDb(env.DB),
+		cronSteps().map((step) => step.name),
+		demoMode() ? 60 : 24 * 60,
+	);
+}
+
 export default {
 	async fetch(request) {
 		refuseProductionDemoTurnstileTestKeys(env);
-		if (!env.DB || !env.BETTER_AUTH_SECRET) return notSetUp();
 		const url = new URL(request.url);
+		const asksForJobs =
+			url.pathname === "/health/jobs" && (request.method === "GET" || request.method === "HEAD");
+		// Without a database the jobs cannot be read, and the answer says so with an empty list.
+		if (!env.DB || !env.BETTER_AUTH_SECRET) return asksForJobs ? health() : notSetUp();
 		const origins = embedOrigins();
 		if (env.FORMS_RESPONDENT_ORIGIN !== undefined && !origins) return denied();
 		const respondent = origins && url.origin === origins.respondent;
+		if (asksForJobs && !respondent) {
+			return withSecurityHeaders(request, await health(), newNonce());
+		}
 		let cleanRequest: Request = request;
 		// Owner origin: /login, /account, /forms/*, /api/auth/*, /api/owner/* and
 		// /_serverFn/* (including owner RPC and actions). Respondent origin: registered
@@ -157,8 +180,6 @@ export default {
 	},
 	async scheduled() {
 		if (!env.DB || !env.BETTER_AUTH_SECRET) return;
-		// Only the demo deletes responses. It goes first, so that nothing after it can stop it.
-		if (demoMode()) await deleteExpiredDemoResponses();
-		await deleteEndedSessions();
+		await runSteps(createDb(env.DB), cronSteps());
 	},
 } satisfies ExportedHandler<Cloudflare.Env>;

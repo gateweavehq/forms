@@ -241,6 +241,25 @@ about who answered depends on that: an invocation log holds each request with it
 what Cloudflare knows about where it came from. Keep it off, and do not add a Logpush job or a
 tail consumer that records requests.
 
+## Watching the cron
+
+`GET /health/jobs` says whether the cron's steps still run. It is public, reads only, sets no
+cookie and may be cached for a minute. With `FORMS_RESPONDENT_ORIGIN` set, ask the owner's
+address.
+
+```json
+{ "ok": true, "jobs": [{ "name": "ended-sessions", "ageMinutes": 12, "state": "ok" }] }
+```
+
+The answer is 200 when every job is `ok` and 503 otherwise. A job is `failed` when its last run
+failed, and `late` when that run is older than twice the cron's interval and 15 minutes: the
+interval is a day, and an hour on the demo. A job that has not run yet is `late`, so a new
+deployment, or one upgraded to have this address, answers 503 until its first cron. When the
+database cannot be read, the list is empty.
+
+The demo's `demo-retention` also reports `failed` when it reaches its bound of 10,000 responses
+or kept-apart answers in one run.
+
 ## Deleting, and the database's history
 
 Every deletion in the app removes rows from the database as it is now. D1 keeps 30 days of its

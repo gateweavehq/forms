@@ -3,6 +3,24 @@
 Notable changes to Gateweave Forms, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **`GET /health/jobs` says whether the cron still runs**, for an outside monitor: each step's name,
+  age and state, and nothing else.
+
+### Fixed
+
+- **A step of the cron that fails no longer stops the others.**
+- **The demo deletes old responses in parts**, so a backlog too large for one batch still shrinks.
+
+### Upgrading from 0.2.2
+
+- One migration adds the table `cron_run`. There is no new variable, secret or binding. Going back
+  to 0.2.2 loses nothing.
+- `GET /health/jobs` answers 503 until the first cron after the upgrade.
+
 ## [0.2.2] - 2026-12-30
 
 Shares near 0 and 100 per cent are shown truthfully, and the Tally import explains its errors.

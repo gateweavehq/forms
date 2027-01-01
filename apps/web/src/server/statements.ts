@@ -550,30 +550,26 @@ export function withdrawStatements(withdrawal: {
 }
 
 /**
- * Deletes the demo's old responses. The answers go first and by name, not left to the table's
- * ON DELETE. What is kept apart has no time by design, so the demo deletes all of it every
- * time: never with an added time that would pair it more closely with its response.
+ * Deletes one part of the demo's old responses: at most `limit` of them, the oldest first. The
+ * answers go first and by name, not left to the table's ON DELETE; until the responses go, last,
+ * every statement picks the same ones. What is kept apart has no time by design, so the demo
+ * deletes all of it every run, in parts of the same size: never with an added time that would
+ * pair it more closely with its response. The last two statements say how much was left to take:
+ * the responses', then what is kept apart.
  */
-export function demoRetentionStatements(cutoff: number): Statement[] {
+export function demoRetentionStatements(cutoff: number, limit: number): Statement[] {
+	const oldest = "SELECT id FROM response WHERE created_at < ?1 ORDER BY created_at, id LIMIT ?2";
+	const params = [cutoff, limit];
 	return [
+		{ sql: `DELETE FROM answer WHERE response_id IN (${oldest})`, params },
+		{ sql: `DELETE FROM response_save WHERE response_id IN (${oldest})`, params },
+		{ sql: `DELETE FROM feedback_outbox WHERE response_id IN (${oldest})`, params },
+		{ sql: `DELETE FROM feedback_preview WHERE response_id IN (${oldest})`, params },
+		{ sql: `DELETE FROM response WHERE id IN (${oldest})`, params },
 		{
-			sql: "DELETE FROM answer WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
-			params: [cutoff],
+			sql: "DELETE FROM detached_answer WHERE id IN (SELECT id FROM detached_answer LIMIT ?1)",
+			params: [limit],
 		},
-		{
-			sql: "DELETE FROM response_save WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
-			params: [cutoff],
-		},
-		{
-			sql: "DELETE FROM feedback_outbox WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
-			params: [cutoff],
-		},
-		{
-			sql: "DELETE FROM feedback_preview WHERE response_id IN (SELECT id FROM response WHERE created_at < ?1)",
-			params: [cutoff],
-		},
-		{ sql: "DELETE FROM response WHERE created_at < ?1", params: [cutoff] },
-		{ sql: "DELETE FROM detached_answer", params: [] },
 	];
 }
 

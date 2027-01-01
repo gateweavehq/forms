@@ -54,6 +54,12 @@ which a browser does not send.
 | `retired_form_id`     | The id of each form that was deleted and the id of the account that had it. Nothing else of the form                                                                                                                                                                                                                           |
 | `feedback_connector`  | A form's reviewed feedback destination and server-held sending authority, with its audience, measure and note question ids, approved static context, version, times and optional grant reference and approved HTTPS origin. The reference names no credential and no respondent                                                |
 
+### About the cron
+
+`cron_run` holds, for each step of the cron, its name, when it last ran and whether that worked.
+Nothing about a form or a person. `GET /health/jobs` shows it to anyone
+([self-hosting](self-hosting.md#watching-the-cron)).
+
 The controller's name and contact are part of the definition, and so of every version that has
 them.
 
@@ -128,9 +134,10 @@ session past its end is deleted by a daily cron. If a study has an end date afte
 must go, deleting the form is the step that removes all of it.
 
 Gateweave's public demo is the one exception. Its cron deletes every response that is more than
-a day old, with the answers in it. What a demo form keeps apart has no time by design — adding
-one would pair it more closely with a response — so each run deletes every such answer instead:
-sooner than a day, never later.
+a day old, with the answers in it, the oldest first, up to 10,000 a run; a run that reaches that
+bound is reported as failed, and the next one goes on. What a demo form keeps apart has no time
+by design — adding one would pair it more closely with a response — so each run deletes every such
+answer instead: sooner than a day, never later.
 
 ## What each way of deleting removes
 
