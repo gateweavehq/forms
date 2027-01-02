@@ -18,12 +18,9 @@ export default defineConfig(({ command }) => ({
 			// At the repository root, where the siblings keep theirs (see wrangler.jsonc).
 			configPath: "../../wrangler.jsonc",
 			viteEnvironment: { name: "ssr" },
-			// The browser tests keep their data apart from `bun run dev` (see e2e/server.mjs).
-			persistState: process.env.FORMS_STATE_DIR ? { path: process.env.FORMS_STATE_DIR } : true,
 			config: (config) => {
 				// The example forms are served from their files in local development and in the
 				// build the browser tests run against (e2e/build.mjs), and nowhere else.
-				const e2ePort = Number(process.env.FORMS_E2E_PORT) || 4771;
 				const localForms =
 					command === "serve" || process.env.FORMS_E2E
 						? {
@@ -31,12 +28,6 @@ export default defineConfig(({ command }) => ({
 									...config.vars,
 									FORMS_EXAMPLES: "1",
 									FORMS_PRIVATE_ENTRY: "1",
-									...(process.env.FORMS_E2E
-										? {
-												BETTER_AUTH_URL: `http://localhost:${e2ePort}`,
-												FORMS_RESPONDENT_ORIGIN: `http://127.0.0.1:${e2ePort}`,
-											}
-										: {}),
 								},
 							}
 						: {};

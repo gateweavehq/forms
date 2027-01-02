@@ -3,7 +3,7 @@ import { plantForm } from "../test/made-up";
 import { expect } from "./fixtures";
 import { choose, forward, heading, skipTo, stored } from "./helpers";
 
-/** An id no other test or project uses: they share one server and one database. */
+/** An id no other test or project uses: a worker's tests share one server and one database. */
 export function freshId(info: TestInfo): string {
 	return `plants-${info.project.name}-${Math.random().toString(36).slice(2, 8)}`;
 }

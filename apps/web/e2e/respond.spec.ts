@@ -772,10 +772,19 @@ test("moves on by itself only until the person turns that off", async ({ page })
 test("announces moving on, and honours reduced motion", async ({ page }) => {
 	await start(page);
 	await skipTo(page, "Nine breads");
-	await forward(page);
 	const card = page.locator("[data-card]");
+	// An arrival lasts a tenth of a second and its class goes with it, so the page notes the last
+	// one: looking at the card afterwards is too late on a busy machine.
+	await page.evaluate(() => {
+		document.addEventListener("animationstart", ({ target, animationName }) => {
+			if (target instanceof Element && target.matches("[data-card]"))
+				document.body.dataset.arrival = animationName;
+		});
+	});
+	const body = page.locator("body");
+	await forward(page);
 	// It came from the right, the way the form went.
-	await expect(card).toHaveCSS("animation-name", "card-from-right");
+	await expect(body).toHaveAttribute("data-arrival", "card-from-right");
 	const announcement = page.locator("p[aria-live=polite].sr-only");
 	await expect(announcement).toBeEmpty();
 
@@ -795,12 +804,14 @@ test("announces moving on, and honours reduced motion", async ({ page }) => {
 	// comes from the other side.
 	await back(page);
 	await expect(announcement).toBeEmpty();
-	await expect(card).toHaveCSS("animation-name", "card-from-left");
+	await expect(body).toHaveAttribute("data-arrival", "card-from-left");
 
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await forward(page);
 	await expect(heading(page, "Sourdough loaf")).toBeVisible();
 	await expect(card).toHaveCSS("animation-name", "none");
+	// Nothing arrived since.
+	await expect(body).toHaveAttribute("data-arrival", "card-from-left");
 });
 
 test("tells the person when the server would not take an answer", async ({ page }) => {

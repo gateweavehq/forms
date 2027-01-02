@@ -1,19 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
-
-// Port 4771 keeps clear of `bun run dev` (4770). The tests run against the production build, which
-// is what answers with the page's security policy. FORMS_E2E_PORT moves them (4772 to 4779), so
-// two checkouts can run them at once.
-const PORT = Number(process.env.FORMS_E2E_PORT) || 4771;
+import { READY } from "./e2e/own-servers.ts";
+import { PORT, WORKERS } from "./e2e/servers.ts";
 
 export default defineConfig({
 	testDir: "e2e",
 	timeout: 60_000,
 	expect: { timeout: 10_000 },
-	// Tests share one server but never data: every test starts its own response.
+	// A worker has a server of its own, and its tests share that but never data: every test starts
+	// its own response. So as many run at once as the machine has room for (e2e/servers.ts).
 	fullyParallel: true,
 	forbidOnly: Boolean(process.env.CI),
 	retries: 0,
-	workers: process.env.CI ? 2 : undefined,
+	workers: WORKERS,
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,
@@ -37,10 +35,11 @@ export default defineConfig({
 		},
 		{ name: "desk", use: { ...devices["Desktop Chrome"] } },
 	],
+	// The tests run against the production build, which is what answers with the page's security
+	// policy. One command starts every worker's server, all at the same time.
 	webServer: {
 		command: "node e2e/server.mjs",
-		url: `http://localhost:${PORT}/`,
-		reuseExistingServer: false,
+		wait: { stdout: READY },
 		timeout: 120_000,
 		stdout: "ignore",
 		stderr: "pipe",
