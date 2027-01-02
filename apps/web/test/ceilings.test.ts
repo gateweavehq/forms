@@ -40,15 +40,74 @@ describe("the ceilings on the addresses that need no secret", () => {
 		expect(other.status).toBe(201);
 	});
 
-	it("are the same for every sender: no address is read to tell them apart", async () => {
-		// The first form is at its ceiling. A request that claims another address is refused
-		// like any other, because the count is the form's.
-		const elsewhere = await post(
-			"/api/forms/home-baking/responses",
-			{ device: "desk", consent: true },
-			{ "CF-Connecting-IP": "203.0.113.9", "X-Forwarded-For": "203.0.113.9" },
-		);
-		expect(elsewhere.status).toBe(429);
+	it("count one network's starts by itself, without trusting a forwarding header", async () => {
+		const limited = await startForms({ startsPerMinute: 100, senderStartsPerMinute: 2 });
+		try {
+			await waitForRateLimitWindow();
+			const start = (sender: string, forwarded = sender) =>
+				limited.fetch("/api/forms/home-baking/responses", {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/json",
+						"CF-Connecting-IP": sender,
+						"X-Forwarded-For": forwarded,
+					},
+					body: JSON.stringify({ device: "desk", consent: true }),
+				});
+			expect((await start("203.0.113.9")).status).toBe(201);
+			expect((await start("203.0.113.9", "198.51.100.4")).status).toBe(201);
+			const held = await start("203.0.113.9", "198.51.100.5");
+			expect(held.status).toBe(429);
+			expect(await held.json()).toEqual({
+				error: "Too many starts are coming from this network. Wait a minute and try again.",
+				limit: "network",
+			});
+			expect((await start("203.0.113.10", "203.0.113.9")).status).toBe(201);
+		} finally {
+			await limited.dispose();
+		}
+	});
+
+	it("count one IPv6 network by its first 64 bits", async () => {
+		const limited = await startForms({ startsPerMinute: 100, senderStartsPerMinute: 2 });
+		try {
+			await waitForRateLimitWindow();
+			const start = (sender: string) =>
+				limited.fetch("/api/forms/home-baking/responses", {
+					method: "POST",
+					headers: { "Content-Type": "application/json", "CF-Connecting-IP": sender },
+					body: JSON.stringify({ device: "desk", consent: true }),
+				});
+			expect((await start("2001:db8:aaaa:bbbb::1")).status).toBe(201);
+			expect((await start("2001:db8:aaaa:bbbb:cccc::1")).status).toBe(201);
+			expect((await start("2001:db8:aaaa:bbbb:dddd::1")).status).toBe(429);
+			expect((await start("2001:db8:aaaa:bbbc::1")).status).toBe(201);
+		} finally {
+			await limited.dispose();
+		}
+	});
+
+	it("count one network's detached sends by itself", async () => {
+		const limited = await startForms({ detachedPerMinute: 100, senderDetachedPerMinute: 1 });
+		try {
+			await waitForRateLimitWindow();
+			const send = (sender: string) =>
+				limited.fetch("/api/forms/home-baking/detached", {
+					method: "POST",
+					headers: { "Content-Type": "application/json", "CF-Connecting-IP": sender },
+					body: JSON.stringify({ answers: { email: "one@example.test" } }),
+				});
+			expect((await send("203.0.113.20")).status).toBe(201);
+			const held = await send("203.0.113.20");
+			expect(held.status).toBe(429);
+			expect(await held.json()).toEqual({
+				error: "Too many sends are coming from this network. Wait a minute and try again.",
+				limit: "network",
+			});
+			expect((await send("203.0.113.21")).status).toBe(201);
+		} finally {
+			await limited.dispose();
+		}
 	});
 
 	it("stop a flood of detached answers, and store none of the refused", async () => {

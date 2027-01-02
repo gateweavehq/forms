@@ -215,6 +215,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 	const [state, setState] = useState<
 		"open" | "sending" | "failed" | "busy" | "refused" | "sent" | "closed"
 	>("open");
+	const [busyNetwork, setBusyNetwork] = useState(false);
 	/** A send that got no answer may have been stored, whatever a later one is told. */
 	const unanswered = useRef(false);
 	const id = useId();
@@ -246,6 +247,7 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 			return;
 		}
 		setState("sending");
+		setBusyNetwork(false);
 		const fingerprint = JSON.stringify(answers);
 		if (sendMark.current?.answers !== fingerprint) {
 			// Changed answers are another send, with a mark of their own: two rows kept after a
@@ -257,6 +259,9 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 			setState("sent");
 		} catch (error) {
 			const status = error instanceof RequestFailed ? error.status : 0;
+			setBusyNetwork(
+				error instanceof RequestFailed && error.status === 429 && error.details.limit === "network",
+			);
 			if (status === 409) sendMark.current = undefined;
 			if (status === 0 || status === 408 || status >= 500) unanswered.current = true;
 			// A lost reply may have followed a successful write. A close or a revoked link
@@ -319,7 +324,9 @@ function DetachedForm({ definition, version }: { definition: Definition; version
 			{(state === "failed" || state === "busy" || state === "refused") && (
 				<p role="alert" className="font-medium text-destructive">
 					{state === "busy"
-						? strings.end.sendBusy
+						? busyNetwork
+							? strings.end.sendBusyNetwork
+							: strings.end.sendBusy
 						: state === "refused"
 							? strings.end.sendRefused
 							: strings.end.sendFailed}

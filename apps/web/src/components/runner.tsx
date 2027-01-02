@@ -216,6 +216,7 @@ function Answering({
 	const [withdrawn, setWithdrawn] = useState(false);
 	const [finishing, setFinishing] = useState<"no" | "sending" | FinishProblem>("no");
 	const [failing, setFailing] = useState(false);
+	const [saveLimited, setSaveLimited] = useState(false);
 	const [refused, setRefused] = useState(false);
 	/** What a screen reader is told, and how many times it has been told something. */
 	const [announcement, setAnnouncement] = useState({ text: "", count: 0 });
@@ -268,7 +269,10 @@ function Answering({
 	if (!queue.current) {
 		queue.current = new SaveQueue(
 			(progress) => sendProgress(responseId, secret, progress),
-			setFailing,
+			(isFailing, status) => {
+				setFailing(isFailing);
+				setSaveLimited(isFailing && status === 429);
+			},
 			// Only an answer the server would not take is the person's business. A refused note
 			// of where they are costs them nothing.
 			(progress, status) => {
@@ -698,7 +702,7 @@ function Answering({
 				)}
 				{failing && (
 					<div role="alert" className={alert}>
-						<span>{strings.saving.failed}</span>
+						<span>{saveLimited ? strings.saving.busy : strings.saving.failed}</span>
 						<Button variant="outline" onClick={() => queue.current?.retry()}>
 							{strings.saving.retry}
 						</Button>

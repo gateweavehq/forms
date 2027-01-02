@@ -20,24 +20,33 @@
 	// about who answered has to mean its logs too.
 	"observability": { "enabled": true, "logs": { "invocation_logs": false } },
 	"upload_source_maps": true,
-	// Ceilings on the two addresses that need no secret: starting a response and storing a detached
-	// answer. Each is counted per form, never per client: the Worker reads no network address.
-	// A ceiling stops a flood from filling the tables; it cannot tell one sender from another,
-	// which is the job of a rate-limiting rule at Cloudflare's edge (docs/architecture.md).
-	// The numbers are per Cloudflare location and per minute. `namespace_id` only has to be
-	// unique within the account.
-	// SAVE_LIMIT counts the saves of one response, by its id.
+	// Ceilings on the addresses that need no secret: starting a response and storing a detached
+	// answer. Each is counted per form and per network. A form's own ceiling keeps the tables
+	// from being filled; a network's smaller one means one sender cannot spend everyone else's.
+	// Sixty starts a minute still lets a class or an office behind one address begin together;
+	// thirty detached sends are far above what a person sends. IPv6 is counted as the /64 a
+	// provider usually gives one network. The address is only the counter's key and is neither
+	// stored nor logged. The numbers are per Cloudflare location and per minute. `namespace_id`
+	// only has to be unique within the account. SAVE_LIMIT counts the saves of one response, by its id.
 	// AUTH_LIMIT counts tries at signing in and signing up per email address tried, and tries at
 	// changing a password per account: ten a minute is plenty for a person and little for
 	// guessing at a password. AUTH_SENDER_LIMIT counts every request that signs in, signs up or
 	// changes an account per network address it came from, so that one sender cannot go through
-	// a list of addresses. It is the one place the Worker reads a network address: as the key
-	// of this counter, for the accounts of people who run forms, never for a respondent, and it
-	// is neither stored nor logged.
+	// a list of addresses. Neither network counter keeps the address anywhere else.
 	"ratelimits": [
 		{ "name": "START_LIMIT", "namespace_id": "4770", "simple": { "limit": 120, "period": 60 } },
 		{ "name": "DETACHED_LIMIT", "namespace_id": "4771", "simple": { "limit": 60, "period": 60 } },
 		{ "name": "SAVE_LIMIT", "namespace_id": "4782", "simple": { "limit": 240, "period": 60 } },
+		{
+			"name": "START_SENDER_LIMIT",
+			"namespace_id": "4785",
+			"simple": { "limit": 60, "period": 60 }
+		},
+		{
+			"name": "DETACHED_SENDER_LIMIT",
+			"namespace_id": "4786",
+			"simple": { "limit": 30, "period": 60 }
+		},
 		{ "name": "AUTH_LIMIT", "namespace_id": "4774", "simple": { "limit": 10, "period": 60 } },
 		{
 			"name": "AUTH_SENDER_LIMIT",
@@ -82,6 +91,16 @@
 					"simple": { "limit": 60, "period": 60 }
 				},
 				{ "name": "SAVE_LIMIT", "namespace_id": "4783", "simple": { "limit": 240, "period": 60 } },
+				{
+					"name": "START_SENDER_LIMIT",
+					"namespace_id": "4787",
+					"simple": { "limit": 60, "period": 60 }
+				},
+				{
+					"name": "DETACHED_SENDER_LIMIT",
+					"namespace_id": "4788",
+					"simple": { "limit": 30, "period": 60 }
+				},
 				{ "name": "AUTH_LIMIT", "namespace_id": "4775", "simple": { "limit": 10, "period": 60 } },
 				{
 					"name": "AUTH_SENDER_LIMIT",
@@ -122,6 +141,16 @@
 					"simple": { "limit": 60, "period": 60 }
 				},
 				{ "name": "SAVE_LIMIT", "namespace_id": "4784", "simple": { "limit": 240, "period": 60 } },
+				{
+					"name": "START_SENDER_LIMIT",
+					"namespace_id": "4789",
+					"simple": { "limit": 60, "period": 60 }
+				},
+				{
+					"name": "DETACHED_SENDER_LIMIT",
+					"namespace_id": "4790",
+					"simple": { "limit": 30, "period": 60 }
+				},
 				{ "name": "AUTH_LIMIT", "namespace_id": "4780", "simple": { "limit": 10, "period": 60 } },
 				{
 					"name": "AUTH_SENDER_LIMIT",

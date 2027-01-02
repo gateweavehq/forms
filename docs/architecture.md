@@ -373,10 +373,10 @@ the respondent's API reads a session, and nothing on the owner's side takes a re
   - _Per account_ (the same binding), for changing a password, which asks for the current one
     and would otherwise be a way to guess at it with a stolen session.
   - _Per sender_ (`AUTH_SENDER_LIMIT`, thirty a minute), for every request to `/api/auth/*`
-    that is not a read, so that one sender cannot go through a list of addresses. This is the
-    one place the Worker reads a network address (`CF-Connecting-IP`). It is the key of that
-    counter and nothing else: not stored, not logged, and never read for anything a respondent
-    sends.
+    that is not a read, so that one sender cannot go through a list of addresses. The address
+    (`CF-Connecting-IP`) is the key of that counter and nothing else: not stored and not
+    logged. The open respondent addresses have their own counters, under "Limits on the open
+    addresses".
 - **Who may make an account** is `SIGN_UP_ALLOW`: whole email addresses. Without it anyone
   can, so a deployment should set it. Two things follow from there being no email yet, so that
   no address can be verified:
@@ -439,27 +439,33 @@ hundreds a study gets. A form with many thousands would want its counts kept as 
 
 ### Limits on the open addresses
 
-Starting a response and storing a detached answer need no secret, so anyone can call them. Two
-things stand in the way of a flood, and a third is planned:
+Starting a response and storing a detached answer need no secret, so anyone can call them.
+Saving progress needs only the response's own secret, which is free to mint. Cloudflare's Rate
+Limiting bindings (`ratelimits` in `wrangler.jsonc`) count each cost before it is stored:
 
-- **In the Worker, a ceiling per form** (`ratelimits` in `wrangler.jsonc`, Cloudflare's Rate
-  Limiting binding): so many starts and so many detached answers a minute, counted with the
-  form's id as the key. Over it, the request is refused with 429 before anything is stored, and
-  the page says to try again in a minute. The Worker reads no network address, so the ceiling
-  cannot tell one sender from another: it keeps the tables from being filled, and a flood can
-  still keep real people out for as long as it lasts. The binding counts per Cloudflare location,
-  so it is a ceiling and not an exact count.
-- **In the Worker, a ceiling per response** on its saves (`SAVE_LIMIT`, 240 a minute), counted
-  with the response's id once its secret has been checked. A page that meets it sends what is
-  left a little later.
-- **At Cloudflare's edge, a rule per address**, which the operator sets and the Worker never
-  sees: a WAF rate-limiting rule on `POST /api/forms/*` (for example, a few requests a minute
-  from one address), and one on `POST /api/auth/*` (for example, twenty a minute). The second
-  backs up the Worker's own count per sender, and stops a flood before it costs a request. This is what stops one sender without stopping everyone, and it keeps the
-  address out of the Worker, its tables and its logs. It is not part of this repository: a
-  deployment without it has the ceiling only. [self-hosting.md](self-hosting.md) gives the two
-  rules field by field, and what each Cloudflare plan allows of them.
-- **Later, Turnstile on Start**, so that a response is started by a browser a person is using.
+- **A ceiling per form**: 120 starts and 60 detached answers a minute, counted with the form's
+  id as the key. Over it, the request is refused with 429 before anything is stored, and the
+  page says to try again in a minute. This keeps the tables from being filled.
+- **A smaller ceiling per network and form**: 60 starts or 30 detached answers a minute, counted
+  with the form and the network `CF-Connecting-IP` names as the key. One sender therefore spends
+  their own allowance first, not everyone else's. Sixty starts still lets a class or an office
+  behind one address begin together. IPv4 is counted as its address; IPv6 is cut to the /64 a
+  provider usually gives one network. The address is only the counter's key: it is neither stored
+  nor logged, and `X-Forwarded-For` is never trusted. Without the edge-written header, as in a
+  local run, the network counter cannot be read and the request passes; the form's ceiling still
+  counts.
+- **A ceiling per response on saving progress**: 240 saves a minute, counted with the response's
+  id once its secret has been checked. A page that meets it keeps what is left and sends it a
+  little later.
+- **At Cloudflare's edge, an optional rule per address**, which the operator sets and the Worker
+  never sees. The Worker-side counters already keep one sender from locking others out; an edge
+  rule is still useful because it stops a flood before it costs a Worker invocation. It is not
+  part of this repository. [self-hosting.md](self-hosting.md) gives example rules field by field,
+  and what each Cloudflare plan allows of them.
+
+The binding counts per Cloudflare location, so each ceiling is approximate rather than an exact
+global count. The demo's Turnstile adds a browser check; it is not what shares the allowance
+fairly.
 
 ### Storage (D1)
 
@@ -750,10 +756,13 @@ makes its database without `createDb`, which refuses a stand-in that is no bindi
 
 ### What is stored about a person, and what is not
 
-- **No network address and no user agent** is read or stored. `device` is `phone`, `tablet` or
-  `desk`, from the viewport's width when the response began. Invocation logs are switched off in
-  `wrangler.jsonc`: they hold each request with the metadata Cloudflare has about it, and a
-  promise to store nothing about who answered has to cover logs as well.
+- **No network address or user agent is stored.** The open start and detached addresses read
+  `CF-Connecting-IP` only as the key of a one-minute counter, with IPv6 cut to its /64 network;
+  the address is in no table, response, answer, query log or invocation log. A user agent is
+  never read. `device` is `phone`, `tablet` or `desk`, from the viewport's width when the
+  response began. Invocation logs are switched off in `wrangler.jsonc`: they hold each request
+  with the metadata Cloudflare has about it, and a promise to store nothing about who answered
+  has to cover logs as well.
 - **The secret** is in the address's fragment, which browsers do not send, and in a request
   header. The database keeps a seal: the response's id signed with the secret as the key (HMAC),
   checked with `crypto.subtle.verify`, which compares in constant time.

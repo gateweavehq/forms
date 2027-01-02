@@ -83,12 +83,12 @@ agent; the columns exist and are left empty.
 ### Outside the database
 
 - **Rate Limiting counters**, held by Cloudflare for a minute at a time. Their keys are a
-  form's id (starting a response, storing a kept-apart answer), a response's id (saving its answers),
-  an email address that was tried
-  or an account's id (signing in, signing up, changing a password), and, for requests to
-  `/api/auth/*` only, the sender's network address. That last one is the one place the Worker
-  reads a network address; it is a counter's key and is neither stored nor logged. Nothing a
-  respondent sends is counted by where it came from.
+  form's id (starting a response, storing a kept-apart answer), a form with the sender's network
+  (for those two open respondent addresses), a response's id (saving its answers), an email
+  address that was tried or an account's id (signing in, signing up, changing a password), and,
+  for requests to `/api/auth/*`, the sender's network address. For a respondent, IPv4 is counted
+  as its address and IPv6 is cut to the /64 network a provider usually gives one place. These
+  addresses are only counters' keys; they are in no application table or log.
 - **Logs.** `wrangler.jsonc` keeps the Worker's own log lines and turns invocation logs off.
   The Worker writes the names of its errors, never a message that could quote what someone
   sent, and one line about entries of `SIGN_UP_ALLOW` it ignored. If you turn invocation logs

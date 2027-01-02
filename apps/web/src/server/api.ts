@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 import { strings } from "../lib/strings";
 import { readCapped, TooLarge } from "./body";
+import { withinCeiling } from "./ceiling";
 import { createDb } from "./db";
 import { DatabaseError } from "./db/query-failure";
 import { detachedCapability } from "./db/schema";
@@ -12,6 +13,7 @@ import { acceptedContext, embedOrigins, exactRegisteredHost } from "./embed";
 import { prepareFeedbackPreview } from "./feedback";
 import { findForm, findPublicVersion, hasFeedbackConnector } from "./forms";
 import { markRespondentFailure } from "./jobs";
+import { networkOf } from "./network";
 import {
 	completeResponse,
 	createResponse,
@@ -199,12 +201,15 @@ async function answering(handler: (context: SaveContext) => Promise<Response>): 
 }
 
 /**
- * Counts one more use of an open address against its form's ceiling. The key is the form, not
- * the sender: nothing about who asks is read here.
+ * One network's count within one form's. Cloudflare writes `CF-Connecting-IP` on the requests it
+ * passes on; `X-Forwarded-For` is never read. Without the edge-written header there is no network
+ * to count, so the network counter is not read and the form's own ceiling still is. The address is
+ * only the counter's key: it is neither stored nor logged, and IPv6 is cut to the /64 a provider
+ * usually gives one network.
  */
-async function withinCeiling(limiter: RateLimit, formId: string, busy: string): Promise<void> {
-	const { success } = await limiter.limit({ key: formId });
-	if (!success) throw new Refusal(429, busy);
+function senderKey(request: Request, formId: string): string | undefined {
+	const network = networkOf(request.headers.get("CF-Connecting-IP"));
+	return network ? JSON.stringify([formId, network]) : undefined;
 }
 
 /**
@@ -213,10 +218,11 @@ async function withinCeiling(limiter: RateLimit, formId: string, busy: string): 
  * meets it, sends the rest a little later.
  */
 async function withinSaveCeiling(responseId: string): Promise<void> {
-	const { success } = await env.SAVE_LIMIT.limit({ key: responseId });
-	if (!success) {
-		throw new Refusal(429, "Too many saves for this response. Wait a minute and try again.");
-	}
+	await withinCeiling(
+		env.SAVE_LIMIT,
+		responseId,
+		"Too many saves for this response. Wait a minute and try again.",
+	);
 }
 
 async function formOf(id: string) {
@@ -338,6 +344,15 @@ export function startResponse(request: Request, formId: string): Promise<Respons
 			if (!context) throw new Refusal(400, "This context is not accepted for this form.");
 		}
 		const body = await readBody(request, demoMode() ? demoCreateBody : createBody);
+		const startSender = senderKey(request, form.definition.id);
+		if (startSender) {
+			await withinCeiling(
+				env.START_SENDER_LIMIT,
+				startSender,
+				"Too many starts are coming from this network. Wait a minute and try again.",
+				{ limit: "network" },
+			);
+		}
 		await withinCeiling(
 			env.START_LIMIT,
 			form.definition.id,
@@ -538,6 +553,15 @@ export function postDetached(request: Request, formId: string): Promise<Response
 			throw new Refusal(404, "There is no such form.");
 		}
 		const body = await readBody(request, detachedBody);
+		const detachedSender = senderKey(request, form.definition.id);
+		if (detachedSender) {
+			await withinCeiling(
+				env.DETACHED_SENDER_LIMIT,
+				detachedSender,
+				"Too many sends are coming from this network. Wait a minute and try again.",
+				{ limit: "network" },
+			);
+		}
 		await withinCeiling(
 			env.DETACHED_LIMIT,
 			form.definition.id,

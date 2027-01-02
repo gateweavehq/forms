@@ -52,6 +52,20 @@ test("lists the example forms on the first page, where the server serves them", 
 	await expect(page.getByRole("heading", { level: 1, name: "Bread at home" })).toBeVisible();
 });
 
+test("says when the network's own ceiling on new responses is reached", async ({ page }) => {
+	await page.route("**/api/forms/quick-feedback/responses", (route) =>
+		route.fulfill({
+			status: 429,
+			json: { error: "Too many starts are coming from this network.", limit: "network" },
+		}),
+	);
+	await page.goto("/f/quick-feedback");
+	await page.getByRole("button", { name: "Start" }).click();
+	await expect(page.getByRole("alert")).toHaveText(
+		"Too many starts are coming from this network. Wait a minute and press Start again.",
+	);
+});
+
 test("says so when the form's ceiling on new responses is reached, and starts on the next try", async ({
 	page,
 }) => {

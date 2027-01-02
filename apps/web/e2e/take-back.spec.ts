@@ -33,7 +33,9 @@ test("says before starting who runs the form, until when answers can be taken ba
 
 	await page.goto(`${FORM}/stored`);
 	await expect(heading(page, "What is stored")).toBeVisible();
-	await expect(page.getByText("Your network (IP) address.", { exact: false })).toBeVisible();
+	await expect(
+		page.getByText("Your network (IP) address in the app's database or logs.", { exact: false }),
+	).toBeVisible();
 	await expect(page.getByText("When you finished.")).toBeVisible();
 	await expect(
 		page.getByText("How long the question was on your screen while the page was visible."),
