@@ -507,7 +507,11 @@ describe("saving answers as they are given", () => {
 
 	it("refuses a body larger than an answer can be", async () => {
 		const started = await start();
-		const response = await progress(started, answer("comments", "x".repeat(70_000)));
+		const response = await forms.refusedUpload(
+			`/api/responses/${started.id}/progress`,
+			{ ...json, ...bearer(started) },
+			JSON.stringify(answer("comments", "x".repeat(70_000))),
+		);
 		expect(response.status).toBe(413);
 	});
 

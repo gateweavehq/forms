@@ -41,6 +41,28 @@ export async function waitForRateLimitWindow() {
 	}
 }
 
+/** A POST of headers only, on a connection of its own, and the Worker's whole answer to it. */
+function answerToHeaders(base: URL, path: string, headers: HeadersInit): Promise<Response> {
+	return new Promise((resolve, reject) => {
+		const upload = request(
+			new URL(path, base),
+			{ method: "POST", headers: Object.fromEntries(new Headers(headers)), agent: false },
+			(response) => {
+				const chunks: Buffer[] = [];
+				response.on("error", reject);
+				response.on("data", (chunk: Buffer) => chunks.push(chunk));
+				response.on("end", () => {
+					resolve(new Response(Buffer.concat(chunks), { status: response.statusCode }));
+					upload.destroy();
+				});
+			},
+		);
+		upload.on("error", reject);
+		upload.setTimeout(5_000, () => upload.destroy(new Error("No response to upload headers")));
+		upload.flushHeaders();
+	});
+}
+
 /**
  * The built Worker in workerd, as deployed, with its D1 database migrated and no network: every
  * outbound request fails, and Forms makes none. Requests go in through `fetch`.
@@ -180,24 +202,17 @@ export async function startForms({
 		},
 		/** Sends the headers of an upload and waits for the Worker's response before its body. */
 		async postHeaders(path: string, headers: HeadersInit): Promise<number> {
-			const url = new URL(path, await mf.ready);
-			return new Promise((resolve, reject) => {
-				const upload = request(
-					url,
-					{ method: "POST", headers: Object.fromEntries(new Headers(headers)), agent: false },
-					(response) => {
-						response.on("error", reject);
-						response.on("end", () => {
-							resolve(response.statusCode ?? 0);
-							upload.destroy();
-						});
-						response.resume();
-					},
-				);
-				upload.on("error", reject);
-				upload.setTimeout(5_000, () => upload.destroy(new Error("No response to upload headers")));
-				upload.flushHeaders();
-			});
+			return (await answerToHeaders(await mf.ready, path, headers)).status;
+		},
+		/**
+		 * The answer to an upload the Worker refuses by its announced size. The headers say how long
+		 * `body` is and the body stays here: Node would still be uploading it when the refusal comes
+		 * back, and the connection it breaks then fails this request or the next one.
+		 */
+		async refusedUpload(path: string, headers: HeadersInit, body: string): Promise<Response> {
+			const announced = new Headers(headers);
+			announced.set("Content-Length", String(Buffer.byteLength(body)));
+			return answerToHeaders(await mf.ready, path, announced);
 		},
 		/** The D1 database, for looking at what was stored. */
 		db,

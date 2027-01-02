@@ -48,10 +48,9 @@ describe("a request that is too large", () => {
 		// A saved page with Turkish and Thai letters, under 4 million characters.
 		const page = `<!doctype html><title>Anket</title><p>${"İş ทดสอบ ".repeat(250_000)}</p>`;
 		expect(page.length).toBeLessThan(4_000_000);
-		const refused = await forms.fetch(
-			"/api/owner/preview",
-			as(owner, { method: "POST", body: JSON.stringify({ kind: "tally", text: page }) }),
-		);
+		const body = JSON.stringify({ kind: "tally", text: page });
+		const { headers = {} } = as(owner, { body });
+		const refused = await forms.refusedUpload("/api/owner/preview", headers, body);
 		expect(refused.status).toBe(413);
 		const { error } = (await refused.json()) as { error: string };
 		expect(error).toContain("the limit is 4 MB");
