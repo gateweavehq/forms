@@ -60,9 +60,11 @@
   statement or the next batch is refused with words of the test's choosing, or the next batch
   is committed and then fails, as when its reply is lost), and the Worker
   tests rename a table for the length of one request (`test/query-failure.test.ts`).
-- `apps/web/e2e` has the browser tests: Playwright drives Chromium against the production build
-  (`vite preview`, port 4771, its own empty local database), once at 390 by 844 with touch and
-  once in a desk window. The first time, run
+- `apps/web/e2e` has the browser tests: Playwright drives Chromium against the production build,
+  once at 390 by 844 with touch and once in a desk window. Every worker has a server and an empty
+  local database of its own, on ports 4771, 4871 and so on (`e2e/own-servers.ts`), as many as the
+  machine has cores and memory for, at most eight; `FORMS_E2E_WORKERS` sets another number, and
+  `--workers` can only lower it. The first time, run
   `bun run --cwd apps/web playwright install chromium`. They are not part of
   `bun run verify`. Every test starts its own response. To run them in two checkouts at once, give
   each its own port with `FORMS_E2E_PORT` (4772 to 4779).

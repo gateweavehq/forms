@@ -20,7 +20,7 @@ Node.js 26 (`.node-version`) and Bun 1.5. Run from the repository root.
 | `bun run lint`      | Oxlint with types: promises nobody waits for                 |
 | `bun run typecheck` | Type-check every package                                     |
 | `bun run test`      | Unit, Worker and script tests                                |
-| `bun run test:e2e`  | Build, then browser tests on port 4771                       |
+| `bun run test:e2e`  | Build, then browser tests on ports 4771, 4871 and so on      |
 | `bun run build`     | Production build                                             |
 | `bun run verify`    | check, lint, typecheck, test, test:bun, build                |
 | `bun run deploy`    | Build, check, migrate D1 and deploy (`docs/self-hosting.md`) |

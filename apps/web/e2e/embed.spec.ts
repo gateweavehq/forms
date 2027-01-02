@@ -4,10 +4,10 @@ import { test as browserTest } from "@playwright/test";
 import { shortFeedback } from "../test/short-feedback";
 import { expect, test } from "./fixtures";
 import { freshId, signUp } from "./owner";
+import { PORT } from "./servers.ts";
 
-const port = Number(process.env.FORMS_E2E_PORT) || 4771;
-const owner = `http://localhost:${port}`;
-const respondent = `http://127.0.0.1:${port}`;
+const owner = `http://localhost:${PORT}`;
+const respondent = `http://127.0.0.1:${PORT}`;
 // The example form names this product origin. The product's documents are mocked by Playwright.
 const host = "http://localhost:4771";
 const hostPage = `${host}/synthetic-host`;
