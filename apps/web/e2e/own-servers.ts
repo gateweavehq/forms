@@ -57,17 +57,23 @@ export function serverPort(basePort: number, index: number): number {
 	return basePort + index * PORT_STEP;
 }
 
+/** What belongs to one server: its copy of the build, its data and what it writes beside them. */
+export function serverFolder(root: string, port: number): string {
+	return resolve(root, ".wrangler", "e2e", String(port));
+}
+
 /** Where a server keeps its data. */
 export function stateFolder(root: string, port: number): string {
-	return resolve(root, ".wrangler", "e2e", String(port), "state");
+	return resolve(serverFolder(root, port), "state");
 }
 
 /**
  * Makes an empty database with every migration in it. `wrangler d1 migrations apply` starts the
  * database again for each of them, so they go in as one file. What is missing for it is Wrangler's
- * own list of what it applied, which nothing asks for in a database that lasts one run.
+ * own list of what it applied, which nothing asks for in a database that lasts one run. `seed` goes
+ * in after them.
  */
-function migrate(root: string, state: string): void {
+function migrate(root: string, state: string, seed: string): void {
 	const server = resolve(root, "dist/server");
 	const built: BuiltConfig = JSON.parse(readFileSync(resolve(server, "wrangler.json"), "utf8"));
 	const database = built.d1_databases?.[0];
@@ -78,10 +84,9 @@ function migrate(root: string, state: string): void {
 	const file = resolve(state, "migrations.sql");
 	writeFileSync(
 		file,
-		migrations
-			.sort()
-			.map((name) => readFileSync(resolve(folder, name), "utf8"))
-			.join("\n"),
+		[...migrations.sort().map((name) => readFileSync(resolve(folder, name), "utf8")), seed].join(
+			"\n",
+		),
 	);
 	// With this Node, not through a shell: Playwright stops the servers by killing this process, and
 	// a shell in between would leave the tool running.
@@ -121,6 +126,15 @@ export interface Servers {
 	basePort: number;
 	/** What a server listens on, when `localhost` is not enough. */
 	host?: string;
+	/** Statements for what the tests find in every database. They run once, before it is copied. */
+	seed?: string;
+	/**
+	 * Where a server itself listens, when something the product starts stands in front of it. That
+	 * answers at the server's port, which stays the one in every address and the one waited for.
+	 */
+	previewPort?: (port: number) => number;
+	/** Where a server keeps its data, when that is not `stateFolder`. It is emptied first. */
+	state?: (port: number) => string;
 	/** The lines of a server's `.dev.vars`, and what it changes in its copy of the built config. */
 	settings: (port: number) => { secrets: string[]; config: (built: BuiltConfig) => void };
 }
@@ -131,22 +145,25 @@ export async function startServers({
 	count,
 	basePort,
 	host = "localhost",
+	seed = "",
+	previewPort = (port) => port,
+	state = (port) => stateFolder(root, port),
 	settings,
 }: Servers): Promise<void> {
 	const ports = Array.from({ length: count }, (_, index) => serverPort(basePort, index));
-	for (const port of ports)
+	for (const port of ports.map(previewPort))
 		if (await taken(port)) throw new Error(`Port ${port} is taken, and a test server needs it.`);
 
 	// Every run begins empty. The migrations run once, for the first server, and the others start
 	// from a copy of its database.
-	for (const port of ports)
-		rmSync(resolve(root, ".wrangler", "e2e", String(port)), { recursive: true, force: true });
-	const first = stateFolder(root, basePort);
-	migrate(root, first);
-	for (const port of ports.slice(1)) cpSync(first, stateFolder(root, port), { recursive: true });
+	for (const folder of ports.flatMap((port) => [serverFolder(root, port), state(port)]))
+		rmSync(folder, { recursive: true, force: true });
+	const first = state(basePort);
+	migrate(root, first, seed);
+	for (const port of ports.slice(1)) cpSync(first, state(port), { recursive: true });
 
 	const servers = ports.map((port) => {
-		const own = resolve(root, ".wrangler", "e2e", String(port));
+		const own = serverFolder(root, port);
 		cpSync(resolve(root, "dist"), resolve(own, "dist"), { recursive: true });
 		const { secrets, config } = settings(port);
 		writeFileSync(resolve(own, "dist/server/.dev.vars"), `${secrets.join("\n")}\n`);
@@ -162,7 +179,7 @@ export async function startServers({
 		);
 		return spawn(
 			process.execPath,
-			[fileURLToPath(import.meta.url), own, stateFolder(root, port), String(port), host],
+			[fileURLToPath(import.meta.url), own, state(port), String(previewPort(port)), host],
 			{ cwd: root, stdio: ["pipe", "inherit", "inherit"] },
 		);
 	});
