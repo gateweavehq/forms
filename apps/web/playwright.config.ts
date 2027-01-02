@@ -13,8 +13,7 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: Boolean(process.env.CI),
 	retries: 0,
-	// Half of the cores: the site under test runs on the same machine and needs the rest.
-	workers: "50%",
+	workers: process.env.CI ? 2 : undefined,
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,
