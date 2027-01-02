@@ -61,11 +61,12 @@ it("records a refused save by form and reason, never by person", async () => {
 		["progress", "private answer", 400],
 		["progress", "x".repeat(64001), 413],
 	] as const) {
-		const refused = await forms.fetch(`/api/responses/${id}/${action}`, {
-			method: "POST",
-			headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
-			body,
-		});
+		const path = `/api/responses/${id}/${action}`;
+		const headers = { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" };
+		const refused =
+			status === 413
+				? await forms.refusedUpload(path, headers, body)
+				: await forms.fetch(path, { method: "POST", headers, body });
 		expect(refused.status).toBe(status);
 	}
 	const messages = forms.logs
